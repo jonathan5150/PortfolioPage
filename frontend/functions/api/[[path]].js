@@ -431,7 +431,14 @@ export async function onRequest({ request, params, env }) {
   const parts = Array.isArray(params.path) ? params.path : [params.path];
   const route = ROUTES[`${request.method} ${parts.join('/')}`];
   if (!route) return fail(404, 'Not found');
-  if (!env.DB) return fail(503, 'Accounts are not set up on this copy of the site yet.');
+  if (!env.DB) {
+    // which bindings this deployment does have (names only), to tell a missing
+    // database link from a misnamed one
+    return json(
+      { error: 'Accounts are not set up on this copy of the site yet.', bindings: Object.keys(env).sort() },
+      503,
+    );
+  }
   if (request.method !== 'GET' && !fromOwnPage(request)) return fail(403, 'Not allowed.');
   try {
     return await route(env.DB, request);
