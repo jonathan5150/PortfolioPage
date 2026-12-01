@@ -28,6 +28,12 @@ const PROXIES = [
   ['/espn/core/', 'https://sports.core.api.espn.com/'],
   ['/nflverse/', 'https://github.com/nflverse/nflverse-data/releases/download/'],
 ];
+// the graded games the site already has (precompute.js sets the site)
+const SOURCE = (process.env.MODEL_RESULTS_SOURCE || '').replace(/\/$/, '');
+if (SOURCE) {
+  PROXIES.push(['/api/model-results/', `${SOURCE}/api/model-results/`]);
+  PROXIES.push(['/model-results/', `${SOURCE}/model-results/`]);
+}
 const realFetch = globalThis.fetch;
 const stats = { requests: 0, failed: 0 };
 globalThis.__precomputeStats = stats;

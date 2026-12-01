@@ -22,11 +22,15 @@ Rules:
 - `frontend/functions/` holds Cloudflare Pages Functions (same-origin proxies for ESPN and nflverse). `functions/` at the repo root re-exports them.
 - `frontend/src/setupProxy.js` serves the same proxy paths under `npm start`.
 
-## Accounts (sign-in)
+## Accounts and model results (Cloudflare D1)
 
-- `frontend/functions/api/[[path]].js` is the accounts API (sign up / in / out, change password, delete account, saved choices). It uses a Cloudflare D1 database bound to the Pages project as `DB`; the schema is in `frontend/migrations/`.
+- `wrangler.toml` (repo root) is the Pages project's config for the build output, compatibility date and D1 bindings: the live site (`main`) uses the database `portfolio-accounts` (id `38414b3a-bc74-4195-8a3a-2494c2c2969f`), the test site (every other branch, `env.preview`) uses `portfolio-accounts-test` (id `d0739c44-5ee2-4226-abc4-a790b5d2b1ec`). Both are bound as `DB`. Once deployed the file is the source of truth (the dashboard can't edit those settings); the secrets (`SGO_API_KEY`, `ODDS_API_KEY`) stay in the dashboard. The phone dashboard has no Production / Preview switch, so change bindings here.
+- Schema: `frontend/migrations/` (apply new files to both databases).
+- `frontend/functions/api/[[path]].js`: accounts (sign up / in / out, change password, delete account, saved choices) and `GET /api/model-results/<league>?key=<grades key>`.
 - The ACCOUNT panel is `frontend/src/sports/shared/account/`. A signed-in visitor's TEAMS choices (`selectedTeams`, `selectedTeams:<league>`) sync to their account (`account.js`).
-- D1 database `portfolio-accounts-test` (id `d0739c44-5ee2-4226-abc4-a790b5d2b1ec`) is bound as `DB` for the Pages **Production** environment, so the live site uses it (since 2026-12-01). The **Preview** environment (the test site) has no `DB` binding yet: the phone dashboard showed no Production / Preview switch. Plan: give the live site its own database later and bind this one to Preview.
-- Without a `DB` binding the panel says accounts aren't available, and `/api` answers 503 with the deployment's binding names.
-- The project is configured in the dashboard, not a `wrangler.toml`: adding one would make it the source of truth and could drop dashboard variables.
+- Model results: each build grades the games the site's database doesn't have yet (`scripts/model-results/precompute.js`, reading the live or test site's `/api/model-results`) and writes them all to `/model-results/<league>.json`; the first request after a deploy reads that file into the database. The MODEL panel's SEASON TO DATE comes from the database. Changing a league's pick rules means bumping its key in `GRADES_KEYS` (`src/sports/shared/api/modelGrading.js`).
 - Local: `npm start` passes `/api` to `wrangler pages dev` on port 8788 if one is running (see `setupProxy.js`).
+
+## Backtests
+
+- `frontend/scripts/backtest/season/`: `collect.js` saves every finished game of a league's season with what the pick engine saw (`node --experimental-fetch` on Node 16); `search.js`, `combos.js`, `final.js`, `ufc.js` score rules on it. Keep the data files out of git (write them to a temp folder).

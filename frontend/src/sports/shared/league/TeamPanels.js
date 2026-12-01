@@ -159,14 +159,17 @@ export const WinBar = ({ game, chance, title = 'WIN PROBABILITY' }) => {
   );
 };
 
+// A pick: BET (a backtested spot), LEAN, or PASS (the model sits this market
+// out for this game: shown with the reason, never graded or counted).
 const PickCard = ({ pick, game, grade, leg }) => {
   if (!pick) return null;
-  const team = pick.key !== 'total' ? game[pick.side]?.team : null;
+  const team = pick.key !== 'total' && pick.side ? game[pick.side]?.team : null;
+  const kind = pick.pass ? 'pass' : pick.bet ? 'bet' : 'lean';
   return (
-    <Holdable className={`pick-line ${pick.bet ? 'is-bet' : 'lean'}`} leg={leg}>
+    <Holdable className={`pick-line ${pick.pass ? 'pass' : pick.bet ? 'is-bet' : 'lean'}`} leg={pick.pass ? null : leg}>
       <span className="pick-title-row">
-        <span className={`pick-kind ${pick.bet ? 'bet' : 'lean'}${pick.upset ? ' upset' : ''}`}>
-          {pick.bet ? 'BET' : pick.upset ? 'UPSET' : 'LEAN'}
+        <span className={`pick-kind ${kind}${pick.upset ? ' upset' : ''}`}>
+          {pick.pass ? 'PASS' : pick.bet ? 'BET' : pick.upset ? 'UPSET' : 'LEAN'}
         </span>
         <span className="pick-headline">
           {team?.logo && <img src={team.logo} alt="" className="pick-team-logo" draggable={false} />}

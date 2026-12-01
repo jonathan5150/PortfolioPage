@@ -14,7 +14,7 @@ const odds = {
   total: { line: 221.5, overOdds: -110, underOdds: -110 },
 };
 
-describe('league picks (NBA / MLB)', () => {
+describe('league picks (NBA / MLB / NHL)', () => {
   const seasoned = { total: 221.5, homeGames: 12, awayGames: 12 };
   // the same prices with the opening line and moneyline saved: bets are made at the opener
   const opening = {
@@ -42,15 +42,59 @@ describe('league picks (NBA / MLB)', () => {
     expect(winChance({ odds, predictor: null }).home).toBeCloseTo(both.market, 5);
   });
 
-  it('NBA picks all three markets (leans unless a spot applies); MLB leans', () => {
+  it('NBA picks the moneyline and spread on every game; MLB and NHL only in their spots', () => {
     const picks = buildLeaguePicks({ lg: 'nba', game: game(), odds, predictor: { home: 70, away: 30 } });
     expect(picks.winner).toMatchObject({ side: 'home', bet: false, headline: 'KNICKS TO WIN', odds: 'ML -250' });
     expect(picks.spread).toMatchObject({ side: 'home', bet: false, title: 'SPREAD' });
-    expect(picks.total).toMatchObject({ side: 'over', bet: false });
+    // no opening total to compare with: a pass, not counted
+    expect(picks.total).toMatchObject({ side: null, pass: true, headline: 'NO PICK' });
+    // a -250 favourite, a 221.5 total, no openers: none of the MLB spots apply
     const mlb = buildLeaguePicks({ lg: 'mlb', game: game(), odds, predictor: null });
-    expect(mlb.winner.bet).toBe(false);
-    expect(mlb.spread).toMatchObject({ title: 'RUN LINE', bet: false });
-    expect(mlb.total).toMatchObject({ side: 'under', bet: false });
+    expect(mlb.winner).toMatchObject({ pass: true, side: null });
+    expect(mlb.spread).toMatchObject({ title: 'RUN LINE', pass: true });
+    expect(mlb.total).toMatchObject({ pass: true });
+  });
+
+  it('MLB: the road team with a high, steady total; the under when a high total moves up', () => {
+    const mlbOdds = {
+      homeSpread: -1.5,
+      home: { moneyLine: -170, openMoneyLine: -168, spreadLine: -1.5, spreadOdds: 140 },
+      away: { moneyLine: 150, openMoneyLine: 148, spreadLine: 1.5, spreadOdds: -160 },
+      total: { line: 9.5, openLine: 9, overOdds: -105, underOdds: -115 },
+    };
+    const picks = buildLeaguePicks({ lg: 'mlb', game: game(), odds: mlbOdds, predictor: null });
+    expect(picks.winner).toMatchObject({ side: 'away', bet: true, upset: true, odds: 'ML +150' });
+    expect(picks.spread).toMatchObject({ side: 'away', bet: true, headline: 'BUCKS +1.5', odds: '-160' });
+    expect(picks.total).toMatchObject({ side: 'under', bet: true, headline: 'UNDER 9.5', odds: '-115' });
+    // a low total: every market passes
+    const low = buildLeaguePicks({ lg: 'mlb', game: game(), odds: { ...mlbOdds, total: { ...mlbOdds.total, line: 7.5, openLine: 7 } }, predictor: null });
+    expect([low.winner.pass, low.spread.pass, low.total.pass]).toEqual([true, true, true]);
+    // graded at the line at game time: the road team won 5-3 and covered +1.5
+    const bets = linePickBets(picks, game('post', 5, 3), mlbOdds);
+    expect(bets.map((b) => [b.key, b.result])).toEqual([['winner', 'W'], ['spread', 'W'], ['total', 'W']]);
+  });
+
+  it('NHL: the road team in a steady close game, its +1.5 against a small home favourite, totals follow a move', () => {
+    const nhlOdds = {
+      homeSpread: -1.5,
+      home: { moneyLine: -135, openMoneyLine: -134, spreadLine: -1.5, spreadOdds: 190 },
+      away: { moneyLine: 115, openMoneyLine: 114, spreadLine: 1.5, spreadOdds: -230 },
+      total: { line: 6.5, openLine: 6, overOdds: -110, underOdds: -110 },
+    };
+    const picks = buildLeaguePicks({ lg: 'nhl', game: game(), odds: nhlOdds, predictor: null });
+    expect(picks.winner).toMatchObject({ side: 'away', bet: true });
+    expect(picks.spread).toMatchObject({ side: 'away', bet: true, headline: 'BUCKS +1.5' });
+    expect(picks.total).toMatchObject({ side: 'over', bet: true, headline: 'OVER 6.5' });
+    // the moneyline moved 6 points toward the home team, and the total didn't move
+    const moved = buildLeaguePicks({
+      lg: 'nhl',
+      game: game(),
+      odds: { ...nhlOdds, home: { ...nhlOdds.home, openMoneyLine: -110 }, total: { ...nhlOdds.total, openLine: 6.5 } },
+      predictor: null,
+    });
+    expect(moved.winner).toMatchObject({ pass: true });
+    expect(moved.total).toMatchObject({ pass: true });
+    expect(moved.spread).toMatchObject({ side: 'away', bet: true });
   });
 
   it('NBA: the better-rested side (2+ more days, both teams 10+ games in), else the opening favourite', () => {
@@ -74,28 +118,27 @@ describe('league picks (NBA / MLB)', () => {
     expect(opener.spread).toMatchObject({ side: 'away', headline: 'BUCKS -1.5', atOpen: true });
   });
 
-  it('NBA totals: a bet 6+ points off the opener (10+ games in), else the under lean 2+ under, else the over', () => {
-    const opened = { ...odds, total: { ...odds.total, openLine: 219.5, openOverOdds: -112, openUnderOdds: -108 } };
-    const pick = (scoring) => buildLeaguePicks({ lg: 'nba', game: game(), odds: opened, predictor: null, scoring }).total;
-    expect(pick({ total: 227, homeGames: 12, awayGames: 11 })).toMatchObject({ side: 'over', bet: true, atOpen: true, headline: 'OVER 219.5', odds: '-112' });
-    expect(pick({ total: 212, homeGames: 12, awayGames: 11 })).toMatchObject({ side: 'under', bet: true, odds: '-108' });
-    // only 5 points off: a lean, the same direction rules as before
-    expect(pick({ total: 224.5, homeGames: 12, awayGames: 11 })).toMatchObject({ side: 'over', bet: false });
-    expect(pick({ total: 214.5, homeGames: 12, awayGames: 11 })).toMatchObject({ side: 'under', bet: false });
-    expect(pick({ total: 218, homeGames: 12, awayGames: 11 })).toMatchObject({ side: 'over', bet: false });
-    // too early in the season (a team under 10 games in): never a bet
-    expect(pick({ total: 230, homeGames: 12, awayGames: 9 })).toMatchObject({ side: 'over', bet: false });
-    expect(pick({ total: 205, homeGames: 3, awayGames: 4 })).toMatchObject({ side: 'under', bet: false, headline: 'UNDER 219.5' });
-    expect(pick(null)).toMatchObject({ side: 'over', bet: false });
-    // no opener saved: the current total
-    expect(buildLeaguePicks({ lg: 'nba', game: game(), odds, predictor: null, scoring: { total: 215, homeGames: 12, awayGames: 12 } }).total).toMatchObject({ side: 'under', atOpen: false, bet: false, headline: 'UNDER 221.5' }); // 6.5 under, but only an opener can be bet
-    // graded at the opening total: 220 points is over 219.5 (but under the 221.5 close)
-    const ticket = linePickBets(
-      buildLeaguePicks({ lg: 'nba', game: game(), odds: opened, predictor: null, scoring: { total: 227, homeGames: 12, awayGames: 12 } }),
+  it('NBA totals: only once the total has moved, up with the home team more rested or down in a close game', () => {
+    const moved = (openLine) => ({ ...odds, total: { ...odds.total, openLine } });
+    const pick = (o, rest, extra = {}) => buildLeaguePicks({ lg: 'nba', game: game(), odds: { ...o, ...extra }, predictor: null, rest }).total;
+    // up from 219.5 and the Knicks (home) have had a day more: the over, at the line now
+    expect(pick(moved(219.5), { home: 2, away: 1 })).toMatchObject({ side: 'over', bet: true, atOpen: false, headline: 'OVER 221.5', odds: '-110' });
+    // up, but the home team isn't more rested: a pass
+    expect(pick(moved(219.5), { home: 1, away: 1 })).toMatchObject({ pass: true, side: null });
+    // down from 223.5, but the Knicks are -250 (not a close game): a pass
+    expect(pick(moved(223.5), { home: 1, away: 1 })).toMatchObject({ pass: true });
+    // down in a close game: the under
+    const close = { home: { ...odds.home, moneyLine: -130 }, away: { ...odds.away, moneyLine: 110 } };
+    expect(pick(moved(223.5), { home: 1, away: 1 }, close)).toMatchObject({ side: 'under', bet: true, headline: 'UNDER 221.5' });
+    // no move: a pass
+    expect(pick(moved(221.5), { home: 3, away: 1 })).toMatchObject({ pass: true });
+    // a pass is never graded or counted
+    const passTickets = linePickBets(
+      buildLeaguePicks({ lg: 'nba', game: game(), odds: moved(221.5), predictor: null }),
       game('post', 108, 112),
-      opened,
-    ).find((t) => t.key === 'total');
-    expect(ticket).toMatchObject({ label: 'OVER 219.5', price: -112, result: 'W', bet: true });
+      moved(221.5),
+    );
+    expect(passTickets.map((t) => t.key)).toEqual(['winner', 'spread']);
   });
 
   it('NBA: the moneyline is priced at the opener', () => {
@@ -130,8 +173,9 @@ describe('league picks (NBA / MLB)', () => {
 
   it('grades with the shared grader once the game is final', () => {
     const final = game('post', 100, 110);
-    const picks = buildLeaguePicks({ lg: 'nba', game: final, odds, predictor: null });
-    expect(gradeLinePicks(picks, final, odds).winner).toBe('W');
-    expect(linePickBets(picks, final, odds)).toHaveLength(3);
+    const withOpener = { ...odds, total: { ...odds.total, openLine: 219.5 } };
+    const picks = buildLeaguePicks({ lg: 'nba', game: final, odds: withOpener, predictor: null, rest: { home: 2, away: 1 } });
+    expect(gradeLinePicks(picks, final, withOpener).winner).toBe('W');
+    expect(linePickBets(picks, final, withOpener)).toHaveLength(3);
   });
 });

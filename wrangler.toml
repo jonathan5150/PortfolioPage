@@ -1,0 +1,24 @@
+# Cloudflare Pages settings for the portfoliopage project. Once this file is
+# deployed it's the source of truth for these settings (the dashboard shows
+# them but can't edit them). Secrets (SGO_API_KEY, ODDS_API_KEY) aren't here:
+# they stay in the dashboard and deployments never remove them.
+#
+# The build command (cd frontend && npm install && npm run build) and the
+# branch settings stay in the dashboard too.
+
+name = "portfoliopage"
+pages_build_output_dir = "./frontend/build"
+compatibility_date = "2024-07-06"
+
+# Accounts and model results (frontend/functions/api, schema in
+# frontend/migrations). The live site (main) and the test site (every other
+# branch) each have their own database.
+[[d1_databases]]
+binding = "DB"
+database_name = "portfolio-accounts"
+database_id = "38414b3a-bc74-4195-8a3a-2494c2c2969f"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "portfolio-accounts-test"
+database_id = "d0739c44-5ee2-4226-abc4-a790b5d2b1ec"

@@ -8,6 +8,7 @@
 //   POST /api/auth/password  { current, next }   change password (signs out other devices)
 //   POST /api/auth/delete    { password }        delete the account and everything saved
 //   PUT  /api/prefs          { prefs: { key: value | null } }   save (null removes)
+//   GET  /api/model-results/<league>?key=<grades key>   every stored graded game
 //
 // Passwords are stored only as salted PBKDF2-SHA256 hashes. A signed-in browser
 // holds a random token in an HttpOnly cookie; the database keeps just its
@@ -417,6 +418,105 @@ const savePrefs = async (db, request) => {
   return json({ ok: true }, 200, session.cookie ? { 'set-cookie': session.cookie } : {});
 };
 
+// ---------- model results ----------
+//
+// Every graded game of a league's season under one version of its pick rules,
+// for the MODEL panel's SEASON TO DATE (schema: migrations/0002). The grades
+// come from each build: the build grades the games the database doesn't have
+// yet (scripts/model-results/precompute.js) and writes them all to the
+// deployment's /model-results/<league>.json, which the first request after a
+// deploy reads in here (once per file, by its ETag). Shared by everyone and
+// cached at the edge for a couple of minutes.
+
+const MODEL_LEAGUES = new Set(['nfl', 'nba', 'mlb', 'nhl']);
+const GRADES_KEY = /^[a-z]{0,6}[gG]radedPicks:v\d{1,4}$/;
+const GAME_ID = /^\d{1,15}$/;
+const MAX_GRADE_BYTES = 4096;
+
+const buildFile = async (env, url, lg) => {
+  if (!env.ASSETS) return null;
+  try {
+    const response = await env.ASSETS.fetch(new Request(new URL(`/model-results/${lg}.json`, url)));
+    if (!response.ok || !(response.headers.get('content-type') || '').includes('json')) return null;
+    return response;
+  } catch {
+    return null;
+  }
+};
+
+const importGrades = async (db, lg, key, tag, grades) => {
+  const now = Date.now();
+  const rows = Object.entries(grades).filter(
+    ([id, g]) => GAME_ID.test(id) && g && typeof g === 'object' && JSON.stringify(g).length <= MAX_GRADE_BYTES,
+  );
+  for (let i = 0; i < rows.length; i += 100) {
+    // eslint-disable-next-line no-await-in-loop
+    await db.batch(
+      rows.slice(i, i + 100).map(([id, g]) =>
+        db
+          .prepare(
+            'INSERT OR IGNORE INTO model_grades (grades_key, game_id, league, game_date, grade, graded_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .bind(key, id, lg, typeof g.date === 'string' ? g.date.slice(0, 30) : null, JSON.stringify(g), now),
+      ),
+    );
+  }
+  await db
+    .prepare('INSERT OR IGNORE INTO model_imports (grades_key, file_tag, games, imported_at) VALUES (?, ?, ?, ?)')
+    .bind(key, tag, rows.length, now)
+    .run();
+};
+
+const modelResults = async (db, request, env, waitUntil, lg) => {
+  const url = new URL(request.url);
+  const key = url.searchParams.get('key') || '';
+  if (!MODEL_LEAGUES.has(lg) || !GRADES_KEY.test(key)) return fail(400, 'Unknown league or rules version.');
+
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = new Request(url.toString(), { method: 'GET' });
+  const hit = cache && (await cache.match(cacheKey));
+  if (hit) return hit;
+
+  // this deployment's build file, read in unless it already has been
+  const extra = new Map();
+  let builtAt = null;
+  const file = await buildFile(env, url, lg);
+  if (file) {
+    const tag = file.headers.get('etag') || file.headers.get('last-modified') || '';
+    const seen = tag
+      ? await db.prepare('SELECT 1 FROM model_imports WHERE grades_key = ? AND file_tag = ?').bind(key, tag).first()
+      : null;
+    if (seen) file.body?.cancel();
+    else {
+      const data = await file.json().catch(() => null);
+      if (data?.key === key && data.grades && typeof data.grades === 'object') {
+        builtAt = typeof data.builtAt === 'string' ? data.builtAt : null;
+        Object.entries(data.grades).forEach(([id, g]) => extra.set(id, g));
+        if (tag) waitUntil(importGrades(db, lg, key, tag, data.grades).catch((e) => console.error('import', e)));
+      }
+    }
+  }
+
+  const { results } = await db
+    .prepare('SELECT game_id, grade FROM model_grades WHERE grades_key = ?')
+    .bind(key)
+    .all();
+  // the stored JSON goes out as it is (no parsing: a season is thousands of games)
+  const parts = (results || []).map((r) => {
+    extra.delete(r.game_id);
+    return `${JSON.stringify(r.game_id)}:${r.grade}`;
+  });
+  extra.forEach((g, id) => {
+    if (GAME_ID.test(id) && g && typeof g === 'object') parts.push(`${JSON.stringify(id)}:${JSON.stringify(g)}`);
+  });
+  const body = `{"key":${JSON.stringify(key)},"league":"${lg}","builtAt":${JSON.stringify(builtAt)},"games":${parts.length},"grades":{${parts.join(',')}}}`;
+  const response = new Response(body, {
+    headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=120' },
+  });
+  if (cache) waitUntil(cache.put(cacheKey, response.clone()));
+  return response;
+};
+
 const ROUTES = {
   'GET auth/me': me,
   'POST auth/signup': signup,
@@ -427,18 +527,21 @@ const ROUTES = {
   'PUT prefs': savePrefs,
 };
 
-export async function onRequest({ request, params, env }) {
+export async function onRequest({ request, params, env, waitUntil }) {
   const parts = Array.isArray(params.path) ? params.path : [params.path];
+  if (parts[0] === 'model-results' && parts.length === 2) {
+    if (request.method !== 'GET') return fail(405, 'Not allowed.');
+    if (!env.DB) return fail(503, 'Model results are not set up on this copy of the site yet.');
+    try {
+      return await modelResults(env.DB, request, env, waitUntil || (() => {}), parts[1]);
+    } catch (error) {
+      console.error('model results error', error);
+      return fail(500, 'Something went wrong. Try again.');
+    }
+  }
   const route = ROUTES[`${request.method} ${parts.join('/')}`];
   if (!route) return fail(404, 'Not found');
-  if (!env.DB) {
-    // which bindings this deployment does have (names only), to tell a missing
-    // database link from a misnamed one
-    return json(
-      { error: 'Accounts are not set up on this copy of the site yet.', bindings: Object.keys(env).sort() },
-      503,
-    );
-  }
+  if (!env.DB) return fail(503, 'Accounts are not set up on this copy of the site yet.');
   if (request.method !== 'GET' && !fromOwnPage(request)) return fail(403, 'Not allowed.');
   try {
     return await route(env.DB, request);

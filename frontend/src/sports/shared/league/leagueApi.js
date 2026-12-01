@@ -201,11 +201,12 @@ export const getEarlierGames = async (lg, game) => {
 };
 
 // Every finished regular-season (and playoff) game of the current season so far
-// (ESPN's game days up to today; preseason games left out).
-export const getSeasonFinished = async (lg) => {
+// (ESPN's game days up to today; preseason games left out). fromDay (YYYYMMDD):
+// only the game days from then on.
+export const getSeasonFinished = async (lg, { fromDay = null } = {}) => {
   const today = dayKey(new Date());
   // eslint-disable-next-line no-use-before-define
-  const keys = (await ondays(lg)).filter((k) => k <= today);
+  const keys = (await ondays(lg)).filter((k) => k <= today && (!fromDay || k >= fromDay));
   const days = await runWithConcurrency(
     keys.map((k) => () => getDayGames(lg, k)),
     3,
@@ -215,6 +216,11 @@ export const getSeasonFinished = async (lg) => {
     .flatMap((r) => (r.ok ? r.value : []))
     .filter((g) => g.status.state === 'post' && g.seasonType !== 1 && !seen.has(g.id) && seen.add(g.id));
 };
+
+// ESPN's game days of the current season (YYYYMMDD, sorted), including ones
+// still to come. In an offseason it's the next season's schedule.
+// eslint-disable-next-line no-use-before-define
+export const getSeasonDays = (lg) => ondays(lg);
 
 // The nearest day with games before (dir -1) or after (dir 1) `fromDay`.
 // ESPN's calendar only lists a few dates a season and rejects date ranges, so:

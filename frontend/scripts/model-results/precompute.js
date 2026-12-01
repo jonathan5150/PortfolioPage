@@ -1,7 +1,10 @@
-// Precomputes the MODEL RESULTS: grades every finished game of the NFL and
-// NBA seasons so far with the app's own pick engine and writes
-// build/model-results/<league>.json. The page reads that file the first time
-// someone opens SHOW MODEL RESULTS and only grades games newer than it.
+// Precomputes the MODEL RESULTS: grades every finished game of each league's
+// season so far (NFL, NBA, MLB, NHL) with the app's own pick engine and writes
+// build/model-results/<league>.json. Games the site's database already has
+// (read from the live site, or the test site for other branches) aren't graded
+// again; the file holds them all. The deployed site reads each new file into
+// its database (functions/api: /api/model-results), and the page reads the
+// database, so SEASON TO DATE is there at once.
 //
 // Runs after `react-scripts build` (npm's postbuild). It never fails the
 // build: without network, a Node without fetch, or anything else going wrong,
@@ -15,7 +18,15 @@ const path = require('path');
 const args = process.argv.slice(2);
 const outDir = path.resolve(args.find((a) => !a.startsWith('--')) || path.join(__dirname, '..', '..', 'build'));
 const opt = (name, fallback) => (args.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1] || fallback;
-const leagues = opt('leagues', 'nfl,nba').split(',');
+const leagues = opt('leagues', 'nfl,nba,mlb,nhl').split(',');
+// where the already-graded games come from: the site this build will replace
+const source =
+  opt('source', process.env.MODEL_RESULTS_SOURCE) ||
+  (process.env.CF_PAGES_BRANCH === 'main'
+    ? 'https://jonathanrainey.dev'
+    : process.env.CF_PAGES_BRANCH
+      ? 'https://test.jonathanrainey.dev'
+      : '');
 const minutes = Number(opt('minutes', process.env.MODEL_RESULTS_MINUTES || '6'));
 const log = (...m) => console.log('[model-results]', ...m);
 
@@ -58,6 +69,8 @@ const main = async () => {
   }
   const started = Date.now();
   process.env.MODEL_RESULTS_PUBLIC = path.join(__dirname, '..', '..', 'public');
+  process.env.MODEL_RESULTS_SOURCE = source;
+  log(source ? `already-graded games from ${source}` : 'grading every game (no site to read graded games from)');
   const file = process.env.MODEL_RESULTS_BUNDLE || (await bundle());
   // eslint-disable-next-line global-require, import/no-dynamic-require
   const app = require(file);

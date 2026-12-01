@@ -26,7 +26,8 @@ try {
     window.localStorage.removeItem(`nflStatsWizard:gradedPicks:${v}`),
   );
   ['nba', 'mlb'].forEach((lg) => window.localStorage.removeItem(`nflStatsWizard:${lg}GradedPicks:v1`));
-  ['v2', 'v3', 'v4', 'v5', 'v6'].forEach((v) => window.localStorage.removeItem(`nflStatsWizard:nbaGradedPicks:${v}`));
+  ['v2', 'v3', 'v4', 'v5', 'v6', 'v7'].forEach((v) => window.localStorage.removeItem(`nflStatsWizard:nbaGradedPicks:${v}`));
+  ['mlbGradedPicks:v2', 'nhlGradedPicks:v1'].forEach((k) => window.localStorage.removeItem(`nflStatsWizard:${k}`));
 } catch {
   // storage blocked
 }
@@ -73,14 +74,16 @@ const nflSeasonGames = seasonLoaderFor('nfl');
 // The season's finished games, each graded like the current ones. Grades are
 // cached, so only the first visit fetches the older games. Reports progress.
 const useSeasonGrades = (loadSeason, gradeGame) => {
-  const [state, setState] = useState({ grades: null, done: 0, total: 0, error: null });
+  const [state, setState] = useState({ grades: null, done: 0, total: 0, error: null, lastSeason: false });
   useEffect(() => {
     let active = true;
     (async () => {
       try {
         const finished = await loadSeason();
         if (!active) return;
-        setState({ grades: null, done: 0, total: finished.length, error: null });
+        // in an offseason the loader gives the season just finished
+        const lastSeason = Boolean(finished.lastSeason);
+        setState({ grades: null, done: 0, total: finished.length, error: null, lastSeason });
         let done = 0;
         const results = await runWithConcurrency(
           finished.map((g) => async () => {
@@ -93,7 +96,7 @@ const useSeasonGrades = (loadSeason, gradeGame) => {
         );
         if (active) {
           const grades = results.map((r) => (r.ok ? r.value : null)).filter(Boolean);
-          setState({ grades, done: finished.length, total: finished.length, error: null });
+          setState({ grades, done: finished.length, total: finished.length, error: null, lastSeason });
         }
       } catch (error) {
         if (active) setState((prev) => ({ ...prev, error }));
@@ -108,7 +111,7 @@ const useSeasonGrades = (loadSeason, gradeGame) => {
 
 // The model's season record and flat-bet profit for each market, at `stake`.
 const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, scope, lg }) => {
-  const { grades, done, total, error } = useSeasonGrades(loadSeason, gradeGame);
+  const { grades, done, total, error, lastSeason } = useSeasonGrades(loadSeason, gradeGame);
   // how many games came graded with the site build (shown so it's clear they're precomputed)
   const ready = useAsyncData(() => precomputedInfo(lg), [lg], { enabled: Boolean(lg) }).data;
   if (error && !grades) return <div className="prediction-record-loading">Couldn't load the season's games.</div>;
@@ -141,7 +144,9 @@ const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, 
   });
   return (
     <div className="season-totals">
-      <div className="prediction-record-title">SEASON TO DATE · {grades.length} GAMES</div>
+      <div className="prediction-record-title">
+        {lastSeason ? 'LAST SEASON' : 'SEASON TO DATE'} · {grades.length} GAMES
+      </div>
       {/* the TOTAL / MONEYLINE / SPREAD / O/U buttons pick which lines show */}
       {(filter === 'all'
         ? [...rows, { key: 'all', label: 'Total', ...all }]
@@ -159,8 +164,10 @@ const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, 
       <SkippedNote minOdds={minOdds} skipped={skipped} />
       {ready?.games ? (
         <div className="season-precomputed">
-          {ready.games} games came pre-graded with the site
-          {ready.builtAt
+          {ready.source === 'database'
+            ? `${ready.games} games came already graded from the site's database`
+            : `${ready.games} games came pre-graded with the site`}
+          {ready.source !== 'database' && ready.builtAt
             ? ` (${new Date(ready.builtAt).toLocaleDateString([], { month: 'short', day: 'numeric' })})`
             : ''}
         </div>

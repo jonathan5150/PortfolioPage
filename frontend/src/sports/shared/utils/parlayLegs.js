@@ -53,7 +53,8 @@ export const teamGameLegs = (lg, game, odds) => {
 
 // The leg a team pick card stands for.
 export const pickLeg = (legs, pick) => {
-  if (!pick) return null;
+  // a market with no pick (pass) has nothing to bet
+  if (!pick || !pick.side) return null;
   if (pick.key === 'winner') return legs.ml(pick.side);
   if (pick.key === 'spread') return legs.spread(pick.side);
   return legs.total(pick.side);

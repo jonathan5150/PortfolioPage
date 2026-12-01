@@ -1,7 +1,7 @@
 // Bundled and run by precompute.js: grades every finished game of each
-// league's season with the app's own code.
+// league's season with the app's own code (the site's stored grades first).
 import './shim';
-import { GRADES_KEYS, gradeGame, seasonLoaderFor } from '../../src/sports/shared/api/modelGrading';
+import { GRADES_KEYS, graderFor, recentSeasonGames, seasonLoaderFor } from '../../src/sports/shared/api/modelGrading';
 import { runWithConcurrency } from '../../src/sports/shared/api/http';
 
 const summarize = (grades) => {
@@ -18,7 +18,12 @@ const summarize = (grades) => {
 
 // lg -> { key, builtAt, grades: { [gameId]: grade } }
 export const precompute = async (lg, { deadline, log = () => {} }) => {
-  const games = await seasonLoaderFor(lg)();
+  let games = await seasonLoaderFor(lg)();
+  // an offseason with nothing stored yet: the season just finished
+  if (!games.length && lg !== 'nfl') {
+    games = await recentSeasonGames(lg);
+    log(`${lg}: offseason, grading the last season (${games.length} games)`);
+  }
   log(`${lg}: ${games.length} finished games`);
   const grades = {};
   let skipped = 0;
@@ -28,7 +33,8 @@ export const precompute = async (lg, { deadline, log = () => {} }) => {
         skipped += 1;
         return;
       }
-      const g = await gradeGame(lg, game).catch(() => null);
+      // already-graded games come back from the site's stored grades
+      const g = await graderFor(lg)(game).catch(() => null);
       if (g) grades[game.id] = g;
     }),
     6,

@@ -19,6 +19,7 @@ import './sports/shared/styles/SportTitles.scss';
 import './sports/ufc/styles/Ufc.scss';
 import './sports/shared/styles/Desktop.scss';
 import './sports/shared/account/Account.scss';
+import './sports/shared/styles/PullToRefresh.scss';
 import LoadingField from './sports/shared/components/LoadingField';
 // the site's font and style (Bricolage Grotesque + Poster), over the moving
 // gold contour-line background

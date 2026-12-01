@@ -2101,6 +2101,25 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   color: rgba(255, 255, 255, 0.6);
 }
 
+/* PASS: a market the model sits out for this game (leaguePicks.js) */
+.nfl-data-container .pick-kind.pass {
+  border: 1px dashed rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.nfl-data-container .pick-line.pass {
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.nfl-data-container .pick-line.pass .pick-headline {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.nfl-data-container .pick-line.pass .pick-because {
+  color: rgba(255, 255, 255, 0.5);
+}
+
 .nfl-data-container .pick-because {
   grid-column: 1 / -1;
   grid-row: 2;

@@ -99,3 +99,33 @@ or didn't hold up in 2026. Quarterback-vs-defence history isn't in the saved
 data, so it wasn't tested. The team model was trained on 2015-2024, so its
 own moneyline picks look better than they really were in those seasons; the
 tweaks are measured against that, so their gains are if anything understated.
+
+## This season's spots (December 2026)
+
+`season/` scores rules on what the app's own pick engine saw for every
+finished game (`collect.js`), at flat 1-unit stakes, this season and last
+season (`--from/--to --suffix=-prev`). `search.js` tries single rules,
+`combos.js` every pair of simple conditions ranked by the worse of the two
+seasons, `final.js` the rules now in `leaguePicks.js`, `ufc.js` the UFC winner
+picks. Rules that use the line's move are graded at the closing price (you
+can only know the move at game time); grading them at the opener would be
+lookahead.
+
+| Market | Rule | This season | Last season |
+|---|---|---|---|
+| NBA total | moved up + home more rested: over; moved down in a close game: under | 42-25, +13.5u | 153-109, +31.0u |
+| MLB moneyline | road team, total over 8.5, price steady | 220-196, +19.4u | 124-103, +18.6u |
+| MLB run line | road team, favourite -150..-199, total over 8.5 | 130-81, +23.8u | 104-59, +24.4u |
+| MLB total | under when a total over 8.5 moved up | 180-157, +3.0u | 178-149, +2.5u |
+| NHL moneyline | road team, favourite shorter than -150, price steady | 55-48, +3.5u | 189-159, +22.2u |
+| NHL puck line | road +1.5 when the home team is a favourite shorter than -150 | 97-35, +6.2u | 331-117, +24.4u |
+| NHL total | follow a move of half a goal or more | 45-34, +14.7u | 188-183, +15.9u |
+
+Everything else in those markets is a PASS. The NFL picks (+9.5u, +11.9u,
++10.7u this season) and the NBA moneyline and spread (+13.8u, +0.7u) were
+already ahead and are unchanged; the NBA rest spread BET is 9-14 this season
+(23 bets) after +9.8u last season and +7.4% over six seasons, and was left
+alone rather than fitted to 23 games. UFC (only September-November 2026 have
+prices on ESPN): winner picks +1.3u over 129 fights, the value BETs 16-8
+(+7.9u), rounds 66%, method 51%; unchanged. With two seasons and many rules
+tried, some of this is luck: treat it as a shortlist, not a guarantee.
