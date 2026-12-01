@@ -1,6 +1,7 @@
 // Dev-server version of the Cloudflare Pages proxy functions in /frontend/functions,
 // so `npm start` serves the same /espn and /nflverse paths as production.
 // Create React App loads this file automatically; it is not part of the app bundle.
+const http = require('http');
 const https = require('https');
 
 const RULES = {
@@ -65,7 +66,33 @@ const sgoApi = (req, res) => {
   forward(`${SGO_API}/events?${search}`, res);
 };
 
+// Accounts (/api): the Pages Function in frontend/functions/api runs under
+// Wrangler, not here. Start it beside `npm start` with a local D1 database:
+//   npx wrangler@3 pages dev --port 8788 --d1 DB=<any-id> -- (from frontend/)
+// and /api requests are passed to it. Without it, the ACCOUNT panel says
+// accounts aren't available.
+const ACCOUNTS_DEV = { host: '127.0.0.1', port: 8788 };
+
+const accountsApi = (req, res) => {
+  const headers = { ...req.headers, host: `${ACCOUNTS_DEV.host}:${ACCOUNTS_DEV.port}` };
+  // the function only accepts changes from its own pages; to it, this is one
+  if (headers.origin) headers.origin = `http://${headers.host}`;
+  const upstream = http.request(
+    { ...ACCOUNTS_DEV, method: req.method, path: `/api${req.url}`, headers },
+    (response) => {
+      res.writeHead(response.statusCode, response.headers);
+      response.pipe(res);
+    },
+  );
+  upstream.on('error', () => {
+    res.writeHead(503, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: 'The accounts server is not running (see setupProxy.js).' }));
+  });
+  req.pipe(upstream);
+};
+
 module.exports = function setupProxy(app) {
+  app.use('/api', accountsApi);
   app.use('/sgo', sgoApi);
   Object.entries(RULES).forEach(([prefix, target]) => {
     // Express strips the mount prefix, so req.url is the remainder (path + query).

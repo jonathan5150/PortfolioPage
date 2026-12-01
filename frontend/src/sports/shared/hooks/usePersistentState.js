@@ -13,12 +13,39 @@ export const readPreference = (key, fallback) => {
   }
 };
 
-export const writePreference = (key, value) => {
+// Signed-in visitors' choices also go to their account (account/account.js
+// listens here), and come back from it: applyPreference sets a value from the
+// account and tells every hook showing that key.
+let onWrite = null;
+export const setPreferenceWriteListener = (fn) => {
+  onWrite = fn;
+};
+
+const subscribers = new Map(); // key -> Set of setters
+const subscribe = (key, fn) => {
+  if (!subscribers.has(key)) subscribers.set(key, new Set());
+  subscribers.get(key).add(fn);
+  return () => subscribers.get(key)?.delete(fn);
+};
+
+const store = (key, value) => {
   try {
     window.localStorage.setItem(NAMESPACE + key, JSON.stringify(value));
   } catch {
     // storage full or disabled (private mode) – preferences just won't persist
   }
+};
+
+export const writePreference = (key, value) => {
+  store(key, value);
+  onWrite?.(key, value);
+};
+
+// a value from the account: saved on this device and shown at once, without
+// being sent back to the account
+export const applyPreference = (key, value) => {
+  store(key, value);
+  subscribers.get(key)?.forEach((fn) => fn(value));
 };
 
 // Like useState, but the value survives reloads.
@@ -27,6 +54,8 @@ const usePersistentState = (key, initialValue) => {
     readPreference(key, typeof initialValue === 'function' ? initialValue() : initialValue),
   );
   const keyRef = useRef(key);
+
+  useEffect(() => subscribe(key, setValue), [key]);
 
   useEffect(() => {
     if (keyRef.current !== key) {

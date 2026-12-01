@@ -21,3 +21,12 @@ Rules:
 - `frontend/` is a Create React App project (`npm start`, `npm test`, `npm run build`).
 - `frontend/functions/` holds Cloudflare Pages Functions (same-origin proxies for ESPN and nflverse). `functions/` at the repo root re-exports them.
 - `frontend/src/setupProxy.js` serves the same proxy paths under `npm start`.
+
+## Accounts (sign-in)
+
+- `frontend/functions/api/[[path]].js` is the accounts API (sign up / in / out, change password, delete account, saved choices). It uses a Cloudflare D1 database bound to the Pages project as `DB`; the schema is in `frontend/migrations/`.
+- The ACCOUNT panel is `frontend/src/sports/shared/account/`. A signed-in visitor's TEAMS choices (`selectedTeams`, `selectedTeams:<league>`) sync to their account (`account.js`).
+- Test site: D1 database `portfolio-accounts-test` (id `d0739c44-5ee2-4226-abc4-a790b5d2b1ec`), bound as `DB` for the Pages **Preview** environment in the dashboard.
+- Live site: no database yet. Before the login code reaches `main`, create a separate production database, apply the migrations to it, and bind it as `DB` for the **Production** environment (then redeploy). Without it the panel just says accounts aren't available.
+- The project is configured in the dashboard, not a `wrangler.toml`: adding one would make it the source of truth and could drop dashboard variables.
+- Local: `npm start` passes `/api` to `wrangler pages dev` on port 8788 if one is running (see `setupProxy.js`).

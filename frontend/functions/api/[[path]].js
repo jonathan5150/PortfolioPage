@@ -1,0 +1,442 @@
+// Cloudflare Pages Function: accounts for the sports pages, on the D1 database
+// bound as DB (schema: frontend/migrations/0001_accounts.sql).
+//
+//   GET  /api/auth/me        who's signed in, and their saved choices
+//   POST /api/auth/signup    { username, password }
+//   POST /api/auth/login     { username, password }
+//   POST /api/auth/logout
+//   POST /api/auth/password  { current, next }   change password (signs out other devices)
+//   POST /api/auth/delete    { password }        delete the account and everything saved
+//   PUT  /api/prefs          { prefs: { key: value | null } }   save (null removes)
+//
+// Passwords are stored only as salted PBKDF2-SHA256 hashes. A signed-in browser
+// holds a random token in an HttpOnly cookie; the database keeps just its
+// SHA-256. Every request that changes something must be JSON from this site's
+// own pages (Origin check), so another site can't act for a signed-in visitor.
+
+const COOKIE = 'sid';
+const SESSION_DAYS = 30;
+const RENEW_BELOW_DAYS = 20; // a session used with less than this left is extended
+const PBKDF2_ITERATIONS = 100000; // the most Workers allows
+const DAY = 86400000;
+
+const LIMITS = {
+  // failed sign-ins: per username and per network address, in 15 minutes
+  failsPerUser: 8,
+  failsPerIp: 30,
+  failWindow: 15 * 60000,
+  // new accounts per network address, per hour
+  signupsPerIp: 5,
+  signupWindow: 60 * 60000,
+};
+
+const USERNAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{2,19}$/;
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 128;
+const PREF_KEY = /^[A-Za-z0-9:_.-]{1,64}$/;
+const PREF_MAX_BYTES = 16 * 1024;
+const PREF_MAX_KEYS = 50;
+
+// ---------- responses ----------
+
+const json = (body, status = 200, headers = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+  });
+
+const fail = (status, error) => json({ error }, status);
+
+const sessionCookie = (token, maxAgeSeconds) =>
+  `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+
+const clearCookie = () => sessionCookie('', 0);
+
+// ---------- encoding / crypto ----------
+
+const enc = new TextEncoder();
+
+const toB64 = (bytes) => {
+  let s = '';
+  new Uint8Array(bytes).forEach((b) => {
+    s += String.fromCharCode(b);
+  });
+  return btoa(s);
+};
+
+const fromB64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+const toHex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+const randomBytes = (n) => crypto.getRandomValues(new Uint8Array(n));
+
+const sha256Hex = async (text) => toHex(await crypto.subtle.digest('SHA-256', enc.encode(text)));
+
+const sameBytes = (a, b) => {
+  if (a.byteLength !== b.byteLength) return false;
+  if (crypto.subtle.timingSafeEqual) return crypto.subtle.timingSafeEqual(a, b);
+  let diff = 0;
+  for (let i = 0; i < a.byteLength; i += 1) diff |= a[i] ^ b[i];
+  return diff === 0;
+};
+
+const pbkdf2 = async (password, salt, iterations) => {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
+  return new Uint8Array(bits);
+};
+
+const hashPassword = async (password) => {
+  const salt = randomBytes(16);
+  const hash = await pbkdf2(password, salt, PBKDF2_ITERATIONS);
+  return `pbkdf2-sha256$${PBKDF2_ITERATIONS}$${toB64(salt)}$${toB64(hash)}`;
+};
+
+// A stored hash for accounts that don't exist, so a wrong username takes as
+// long to answer as a wrong password and doesn't reveal which usernames exist.
+let decoyHash = null;
+
+const checkPassword = async (password, stored) => {
+  if (!stored) {
+    decoyHash = decoyHash || (await hashPassword('decoy-password'));
+    await checkPassword(password, decoyHash);
+    return false;
+  }
+  const [scheme, iterations, salt, hash] = stored.split('$');
+  if (scheme !== 'pbkdf2-sha256') return false;
+  const actual = await pbkdf2(password, fromB64(salt), Number(iterations));
+  return sameBytes(actual, fromB64(hash));
+};
+
+// ---------- request helpers ----------
+
+const readCookie = (request, name) => {
+  const header = request.headers.get('cookie') || '';
+  const match = header.split(/;\s*/).find((part) => part.startsWith(`${name}=`));
+  return match ? match.slice(name.length + 1) : null;
+};
+
+const clientIp = (request) => request.headers.get('cf-connecting-ip') || 'local';
+
+// Anything that changes something: JSON, sent by this site's own pages.
+// Browsers say where a request came from in Sec-Fetch-Site (and Origin);
+// anything but this same site is refused.
+const fromOwnPage = (request) => {
+  const site = request.headers.get('sec-fetch-site');
+  if (site && site !== 'same-origin') return false;
+  const origin = request.headers.get('origin');
+  if (origin) {
+    try {
+      if (new URL(origin).host !== new URL(request.url).host) return false;
+    } catch {
+      return false;
+    }
+  }
+  return (request.headers.get('content-type') || '').startsWith('application/json');
+};
+
+const readBody = async (request) => {
+  try {
+    const body = await request.json();
+    return body && typeof body === 'object' ? body : {};
+  } catch {
+    return {};
+  }
+};
+
+const cleanUsername = (value) => (typeof value === 'string' ? value.trim() : '');
+
+// ---------- sessions ----------
+
+const startSession = async (db, userId, request) => {
+  const token = toHex(randomBytes(32));
+  const now = Date.now();
+  await db
+    .prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent) VALUES (?, ?, ?, ?, ?)')
+    .bind(await sha256Hex(token), userId, now, now + SESSION_DAYS * DAY, (request.headers.get('user-agent') || '').slice(0, 200))
+    .run();
+  return sessionCookie(token, SESSION_DAYS * 86400);
+};
+
+// The signed-in user for this request (or null), and a renewed cookie when the
+// session was getting old.
+const currentSession = async (db, request) => {
+  const token = readCookie(request, COOKIE);
+  if (!token || !/^[0-9a-f]{64}$/.test(token)) return { user: null };
+  const tokenHash = await sha256Hex(token);
+  const row = await db
+    .prepare(
+      `SELECT s.expires_at, u.id, u.username, u.created_at, u.password_hash IS NOT NULL AS has_password
+         FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = ?`,
+    )
+    .bind(tokenHash)
+    .first();
+  const now = Date.now();
+  if (!row || row.expires_at <= now) {
+    if (row) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
+    return { user: null, expired: true };
+  }
+  let cookie = null;
+  if (row.expires_at - now < RENEW_BELOW_DAYS * DAY) {
+    await db
+      .prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?')
+      .bind(now + SESSION_DAYS * DAY, tokenHash)
+      .run();
+    cookie = sessionCookie(token, SESSION_DAYS * 86400);
+  }
+  return { user: row, tokenHash, cookie };
+};
+
+const publicUser = (row) => ({
+  username: row.username,
+  createdAt: row.created_at,
+  hasPassword: Boolean(row.has_password ?? row.password_hash),
+});
+
+const loadPrefs = async (db, userId) => {
+  const { results } = await db.prepare('SELECT key, value FROM prefs WHERE user_id = ?').bind(userId).all();
+  const prefs = {};
+  (results || []).forEach(({ key, value }) => {
+    try {
+      prefs[key] = JSON.parse(value);
+    } catch {
+      // a bad row is skipped rather than breaking sign-in
+    }
+  });
+  return prefs;
+};
+
+// ---------- rate limits ----------
+
+const countAttempts = async (db, kind, column, value, since) => {
+  const row = await db
+    .prepare(`SELECT COUNT(*) AS n FROM auth_attempts WHERE kind = ? AND ${column} = ? AND at > ?`)
+    .bind(kind, value, since)
+    .first();
+  return row?.n || 0;
+};
+
+const noteAttempt = (db, kind, usernameKey, ip) =>
+  db.batch([
+    db.prepare('INSERT INTO auth_attempts (kind, username_key, ip, at) VALUES (?, ?, ?, ?)').bind(kind, usernameKey, ip, Date.now()),
+    db.prepare('DELETE FROM auth_attempts WHERE at < ?').bind(Date.now() - DAY),
+  ]);
+
+// ---------- handlers ----------
+
+const me = async (db, request) => {
+  const session = await currentSession(db, request);
+  if (!session.user) {
+    return json({ user: null }, 200, session.expired ? { 'set-cookie': clearCookie() } : {});
+  }
+  const prefs = await loadPrefs(db, session.user.id);
+  return json(
+    { user: publicUser(session.user), prefs },
+    200,
+    session.cookie ? { 'set-cookie': session.cookie } : {},
+  );
+};
+
+const validateCredentials = (username, password) => {
+  if (!USERNAME.test(username)) {
+    return 'Usernames are 3 to 20 letters, numbers, dots, dashes or underscores, starting with a letter or number.';
+  }
+  if (typeof password !== 'string' || password.length < PASSWORD_MIN) {
+    return `Passwords need at least ${PASSWORD_MIN} characters.`;
+  }
+  if (password.length > PASSWORD_MAX) return `Passwords can be at most ${PASSWORD_MAX} characters.`;
+  return null;
+};
+
+const signup = async (db, request) => {
+  const body = await readBody(request);
+  const username = cleanUsername(body.username);
+  const { password } = body;
+  const problem = validateCredentials(username, password);
+  if (problem) return fail(400, problem);
+  if (password.toLowerCase() === username.toLowerCase()) return fail(400, "Your password can't be your username.");
+
+  const ip = clientIp(request);
+  if ((await countAttempts(db, 'signup', 'ip', ip, Date.now() - LIMITS.signupWindow)) >= LIMITS.signupsPerIp) {
+    return fail(429, 'Too many new accounts from here. Try again in an hour.');
+  }
+
+  const usernameKey = username.toLowerCase();
+  const taken = await db.prepare('SELECT 1 FROM users WHERE username_key = ?').bind(usernameKey).first();
+  if (taken) return fail(409, 'That username is taken.');
+
+  const now = Date.now();
+  const passwordHash = await hashPassword(password);
+  let result;
+  try {
+    result = await db
+      .prepare(
+        'INSERT INTO users (username, username_key, password_hash, created_at, updated_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .bind(username, usernameKey, passwordHash, now, now, now)
+      .run();
+  } catch (error) {
+    if (/UNIQUE/i.test(String(error?.message))) return fail(409, 'That username is taken.');
+    throw error;
+  }
+  await noteAttempt(db, 'signup', usernameKey, ip);
+  const userId = result.meta.last_row_id;
+  const cookie = await startSession(db, userId, request);
+  return json(
+    { user: { username, createdAt: now, hasPassword: true }, prefs: {} },
+    201,
+    { 'set-cookie': cookie },
+  );
+};
+
+const login = async (db, request) => {
+  const body = await readBody(request);
+  const username = cleanUsername(body.username);
+  const { password } = body;
+  if (!username || typeof password !== 'string' || !password) return fail(400, 'Enter your username and password.');
+  if (password.length > PASSWORD_MAX) return fail(401, 'Wrong username or password.');
+
+  const usernameKey = username.toLowerCase();
+  const ip = clientIp(request);
+  const since = Date.now() - LIMITS.failWindow;
+  const [userFails, ipFails] = await Promise.all([
+    countAttempts(db, 'login_fail', 'username_key', usernameKey, since),
+    countAttempts(db, 'login_fail', 'ip', ip, since),
+  ]);
+  if (userFails >= LIMITS.failsPerUser || ipFails >= LIMITS.failsPerIp) {
+    return fail(429, 'Too many tries. Wait 15 minutes and try again.');
+  }
+
+  const row = await db
+    .prepare('SELECT id, username, created_at, password_hash FROM users WHERE username_key = ?')
+    .bind(usernameKey)
+    .first();
+  const ok = await checkPassword(password, row?.password_hash);
+  if (!row || !ok) {
+    await noteAttempt(db, 'login_fail', usernameKey, ip);
+    return fail(401, 'Wrong username or password.');
+  }
+
+  const now = Date.now();
+  await db.batch([
+    db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(now, row.id),
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?').bind(row.id, now),
+    db.prepare("DELETE FROM auth_attempts WHERE kind = 'login_fail' AND username_key = ?").bind(usernameKey),
+  ]);
+  const cookie = await startSession(db, row.id, request);
+  const prefs = await loadPrefs(db, row.id);
+  return json({ user: publicUser(row), prefs }, 200, { 'set-cookie': cookie });
+};
+
+const logout = async (db, request) => {
+  const token = readCookie(request, COOKIE);
+  if (token && /^[0-9a-f]{64}$/.test(token)) {
+    await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(token)).run();
+  }
+  return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
+};
+
+const changePassword = async (db, request) => {
+  const session = await currentSession(db, request);
+  if (!session.user) return fail(401, 'Sign in first.');
+  const body = await readBody(request);
+  const row = await db.prepare('SELECT password_hash FROM users WHERE id = ?').bind(session.user.id).first();
+  if (row?.password_hash && !(await checkPassword(String(body.current || ''), row.password_hash))) {
+    return fail(401, 'Your current password is wrong.');
+  }
+  const problem = validateCredentials(session.user.username, body.next);
+  if (problem) return fail(400, problem);
+  if (body.next.toLowerCase() === session.user.username.toLowerCase()) {
+    return fail(400, "Your password can't be your username.");
+  }
+  const now = Date.now();
+  await db.batch([
+    db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').bind(await hashPassword(body.next), now, session.user.id),
+    // every other device has to sign in again with the new password
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').bind(session.user.id, session.tokenHash),
+  ]);
+  return json({ ok: true });
+};
+
+const deleteAccount = async (db, request) => {
+  const session = await currentSession(db, request);
+  if (!session.user) return fail(401, 'Sign in first.');
+  const body = await readBody(request);
+  const row = await db.prepare('SELECT password_hash FROM users WHERE id = ?').bind(session.user.id).first();
+  if (row?.password_hash && !(await checkPassword(String(body.password || ''), row.password_hash))) {
+    return fail(401, 'Wrong password.');
+  }
+  const id = session.user.id;
+  await db.batch([
+    db.prepare('DELETE FROM prefs WHERE user_id = ?').bind(id),
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
+    db.prepare('DELETE FROM users WHERE id = ?').bind(id),
+  ]);
+  return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
+};
+
+const savePrefs = async (db, request) => {
+  const session = await currentSession(db, request);
+  if (!session.user) return fail(401, 'Sign in first.');
+  const body = await readBody(request);
+  const entries = Object.entries(body.prefs && typeof body.prefs === 'object' ? body.prefs : {});
+  if (!entries.length) return json({ ok: true });
+  if (entries.length > PREF_MAX_KEYS) return fail(400, 'Too many settings at once.');
+
+  const id = session.user.id;
+  const now = Date.now();
+  const statements = [];
+  for (const [key, value] of entries) {
+    if (!PREF_KEY.test(key)) return fail(400, `Bad setting name: ${key.slice(0, 64)}`);
+    if (value === null || value === undefined) {
+      statements.push(db.prepare('DELETE FROM prefs WHERE user_id = ? AND key = ?').bind(id, key));
+    } else {
+      const text = JSON.stringify(value);
+      if (text.length > PREF_MAX_BYTES) return fail(413, `The setting ${key} is too large.`);
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO prefs (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          )
+          .bind(id, key, text, now),
+      );
+    }
+  }
+  const adding = entries.filter(([, v]) => v !== null && v !== undefined).map(([k]) => k);
+  if (adding.length) {
+    const placeholders = adding.map(() => '?').join(', ');
+    const row = await db
+      .prepare(`SELECT COUNT(*) AS n FROM prefs WHERE user_id = ? AND key NOT IN (${placeholders})`)
+      .bind(id, ...adding)
+      .first();
+    if ((row?.n || 0) + adding.length > PREF_MAX_KEYS) return fail(400, 'Too many saved settings.');
+  }
+  await db.batch(statements);
+  return json({ ok: true }, 200, session.cookie ? { 'set-cookie': session.cookie } : {});
+};
+
+const ROUTES = {
+  'GET auth/me': me,
+  'POST auth/signup': signup,
+  'POST auth/login': login,
+  'POST auth/logout': logout,
+  'POST auth/password': changePassword,
+  'POST auth/delete': deleteAccount,
+  'PUT prefs': savePrefs,
+};
+
+export async function onRequest({ request, params, env }) {
+  const parts = Array.isArray(params.path) ? params.path : [params.path];
+  const route = ROUTES[`${request.method} ${parts.join('/')}`];
+  if (!route) return fail(404, 'Not found');
+  if (!env.DB) return fail(503, 'Accounts are not set up on this copy of the site yet.');
+  if (request.method !== 'GET' && !fromOwnPage(request)) return fail(403, 'Not allowed.');
+  try {
+    return await route(env.DB, request);
+  } catch (error) {
+    console.error('accounts error', error);
+    return fail(500, 'Something went wrong. Try again.');
+  }
+}
