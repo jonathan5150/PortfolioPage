@@ -1585,18 +1585,19 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   filter: saturate(0.45); /* closer to black and white until the game is opened */
 }
 
-/* Every closed game's cells, on every sport: three quarters as vivid as an
-   open game's (saturation 75% of the open 1.45), with a slightly lifted
-   border. (While a game is open the others are faded right out, so their cells
-   are left exactly as they are: changing them repainted every game on the
-   page at the moment a game opened or closed.) */
+/* Every closed game's cells, on every sport: faded only half as far from an
+   open game's colour as they used to be (saturation 1.27 and brightness 1.06,
+   halfway between the old 1.09 / 1.04 and the open 1.45 / 1.08), with a
+   slightly lifted border. (While a game is open the others are faded right
+   out, so their cells are left exactly as they are: changing them repainted
+   every game on the page at the moment a game opened or closed.) */
 .nfl-data-container .team-cell:not(.expanded) .team-cell-bg {
   opacity: 1;
-  filter: saturate(1.09) brightness(1.04);
+  filter: saturate(1.27) brightness(1.06);
 }
 
 .nfl-data-container .team-cell:not(.expanded) .team-info-container {
-  border-color: color-mix(in srgb, var(--cell-border) 80%, white);
+  border-color: color-mix(in srgb, var(--cell-border) 90%, white);
 }
 
 /* the opened game: its team colours at full strength */
@@ -1623,7 +1624,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 }
 
 .nfl-data-container .team-cell:not(.expanded) .team-text {
-  opacity: 0.94;
+  opacity: 0.97;
 }
 
 /* Oversized, faded logo behind the team text; clipped by the cell's edges.
@@ -1632,28 +1633,28 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 .nfl-data-container .team-logo-watermark {
   --wm-opacity: 0.65; /* resting opacity; an open game adds 0.1 */
   position: absolute;
-  /* --wm-y nudges a logo that sits off-centre in its image (set per team),
-     only while the game is closed */
-  top: calc(50% + var(--wm-y, 0px));
+  top: 50%;
   left: 50%;
   width: 130px;
   height: 130px;
   object-fit: contain;
-  /* --wm-size evens out logos that read too big or small (set per team) */
-  transform: translate(-50%, -50%) scale(calc(0.48 * var(--wm-closed-size, var(--wm-size, 1))));
+  /* --wm-size evens out logos that read too big or small (set per team);
+     --wm-y nudges a logo that sits off-centre in its image (set per team),
+     only while the game is closed. Both are in the transform, so opening and
+     closing animate nothing but transform, opacity and filter: animating
+     `top` laid the team cells out again on every frame. */
+  transform: translate(-50%, calc(-50% + var(--wm-y, 0px))) scale(calc(0.48 * var(--wm-closed-size, var(--wm-size, 1))));
   opacity: var(--wm-opacity);
   z-index: 0;
   pointer-events: none;
   -webkit-user-drag: none;
   transition:
     transform 1.1s ease,
-    top 1.1s ease,
     opacity 1.1s ease,
     filter 1.1s ease;
 }
 
 .nfl-data-container .team-cell.expanded .team-logo-watermark {
-  top: 50%;
   transform: translate(-50%, -50%) scale(calc(0.54 * var(--wm-size, 1)));
   opacity: calc(var(--wm-opacity) + 0.1);
   filter: saturate(1.3);
@@ -4673,6 +4674,40 @@ html[data-theme] .nfl-data-container .kickoff-bar {
 .nfl-data-container .game-slot.open,
 .nfl-data-container .game-slot[data-focus-target],
 .nfl-data-container .game-slot[data-focus-settling] {
+  will-change: transform;
+}
+
+/* The same for what unfolds under the open game's team cells, from the moment
+   it opens until the list is at rest after it closes: the info drawer, the
+   panel below it (BOX SCORE, LINES...), the box score's sideways-scrolling
+   tables, the team names / scores, and the NFL kickoff bar's two pieces that
+   take turns (they were dropped from their layers partway through a game
+   closing, while still in view). Without this the phone gave the drawer
+   and panel a layer only while they unfolded or folded, so it made one just
+   as a fully open panel began to fold, and dropped it just as one finished
+   unfolding, redrawing the whole panel both times. And as the folding edge
+   crossed each table, the table, its frozen name column and its whole group
+   were put on and off layers of their own, several times a second. Each
+   redraw showed as the panel flashing or vanishing for a moment (worst on
+   NHL and MLB, whose box scores have two or three tables). With the layers
+   made once, while everything is still folded away, and kept until it has
+   folded away again, nothing is redrawn mid-slide. */
+.nfl-data-container :is(.game-slot.open, .game-slot[data-focus-target], .game-slot[data-focus-settling])
+  :is(.info-drawer, .stat-toggle-container, .kickoff-swap-a, .kickoff-swap-b) {
+  will-change: opacity;
+}
+
+/* (not UFC's: its name layer must stay open so the headshot can sit between
+   the name and the odds, see Ufc.scss) */
+.nfl-data-container
+  :is(.game-slot.open, .game-slot[data-focus-target], .game-slot[data-focus-settling]):not(.ufc-fight)
+  .team-text {
+  will-change: opacity;
+}
+
+.nfl-data-container
+  :is(.game-slot.open, .game-slot[data-focus-target], .game-slot[data-focus-settling])
+  :is(.league-box-scroll, .team-results-scroll, .history-scroll) {
   will-change: transform;
 }
 

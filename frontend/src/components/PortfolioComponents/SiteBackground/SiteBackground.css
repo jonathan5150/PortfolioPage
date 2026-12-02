@@ -8,17 +8,16 @@
   background-color: #0a0908;
 }
 
-/* one repeating 400 x 200 tile of lines (a stencil filled with the line
-   colour), a tile wider than the screen */
+/* one canvas of the repeating 400 x 200 tile of lines (drawn in its colour by
+   SiteBackground.js), a tile wider than the screen, and as tall as the screen
+   with the address bar hidden, so the bar showing and hiding never resizes it */
 .site-background-layer {
   position: absolute;
   top: 0;
-  bottom: 0;
+  display: block;
   width: calc(100% + 400px);
-  -webkit-mask-size: 400px 200px;
-  mask-size: 400px 200px;
-  -webkit-mask-repeat: repeat;
-  mask-repeat: repeat;
+  height: 100vh;
+  height: 100lvh;
   will-change: transform;
 }
 
@@ -35,13 +34,10 @@
 /* soft gold normally; the team-coloured copy fades in over it (at full
    strength) while a game is open, and the gold fades out under it.
    useGameFocus marks the background .team-on and sets --bg-team-a / -b on it
-   (on the background only, so nothing else on the page is restyled). The gold
-   set is always kept ready; the team set is put away once it has faded out
-   (these layers are wider than the screen, so that saves the phone a lot of
-   memory while no game is open), and it has to be drawn afresh in the new
-   team's colours each time anyway. */
+   (on the background only, so nothing else on the page is restyled), and
+   SiteBackground.js draws the team pair in those colours. The gold set is
+   always kept ready; the team set is put away once it has faded out. */
 .site-background-layer.gold {
-  background-color: #f5d16b;
   transition: opacity 0.8s ease;
 }
 
@@ -59,14 +55,6 @@
   transition:
     opacity 0.8s ease,
     visibility 0s linear 0.8s;
-}
-
-.site-background-layer.rolls-right.team {
-  background-color: var(--bg-team-a, #f5d16b);
-}
-
-.site-background-layer.rolls-left.team {
-  background-color: var(--bg-team-b, #f5d16b);
 }
 
 .site-background.team-on .site-background-layer.gold {

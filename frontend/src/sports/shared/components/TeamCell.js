@@ -64,7 +64,7 @@ const WATERMARK_STYLE = {
   // green cell behind it doesn't tint it green again
   NYJ: {
     filter: 'grayscale(1) brightness(3.6)',
-    '--wm-closed-opacity': 0.62,
+    '--wm-closed-opacity': 0.8,
     '--wm-open-opacity': 0.97,
     '--wm-y': '-14px',
   },
@@ -247,13 +247,15 @@ const TeamCell = ({
 
           borderRadius: radius,
 
-          // only opacity and filter ease, which the phone's GPU does on its own;
+          // only opacity eases, which the phone's GPU does on its own. The
 
-          // the corners switch at once (easing them made the browser redraw
+          // colour (filter) and the corners switch at once: easing the filter
 
-          // the cell every frame, and run its fade on the main thread too)
+          // redrew both team cells on every frame of opening and closing a
 
-          transition: 'opacity 0.6s ease, filter 0.6s ease',
+          // game (sports.scss means the same; this inline style overrode it)
+
+          transition: 'opacity 0.6s ease',
         }}
       />
 
@@ -265,11 +267,11 @@ const TeamCell = ({
 
           borderRadius: radius,
 
-          // the border eases between its closed and open colours with the rest
+          // the border switches between its closed and open colours at once:
 
-          // of the cell, rather than switching at once
+          // easing it redrew the cell (logo and all) on every frame
 
-          transition: 'opacity 0.6s ease, border-color 0.6s ease',
+          transition: 'opacity 0.6s ease',
 
           overflow: 'hidden',
         }}

@@ -203,18 +203,20 @@ html[data-theme-logos] .nfl-data-container .team-text .team-odds-value {
 }
 
 /* Poster logos, every sport (UFC's are fighter headshots): zoomed in and
-   centred while a game is closed, at three quarters of an open game's
-   colour (a quarter of the colour drained), and still faint enough (0.4)
-   to keep the team text easy to read; opening a
+   centred while a game is closed, in full colour and at 0.6 opacity
+   (halfway from the old 0.4 to an open game's 0.8), still faint enough to
+   keep the team text readable; opening a
    game shrinks them to fit the cell, in full colour. */
 html[data-theme='poster'] .nfl-data-container .game-slot .team-logo-watermark,
 html[data-theme='poster'] .nfl-data-container .game-container .team-logo-watermark {
-  transform: translate(-50%, -50%) scale(calc(1.5 * var(--wm-poster-closed, 1)));
+  /* --wm-y: the per-team nudge for a logo that sits off-centre in its image
+     (closed only), part of the transform so that only the transform animates */
+  transform: translate(-50%, calc(-50% + var(--wm-y, 0px))) scale(calc(1.5 * var(--wm-poster-closed, 1)));
   /* a few logos ask to be more solid (TeamCell's WATERMARK_STYLE) */
-  opacity: var(--wm-closed-opacity, 0.4);
-  filter: grayscale(0.25) contrast(1.05);
+  opacity: var(--wm-closed-opacity, 0.6);
+  filter: contrast(1.05);
   /* closing a game: the logo zooms back in a little slower than it shrank */
-  transition: transform 1.4s cubic-bezier(0.2, 0.8, 0.2, 1), top 1.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.8s ease, filter 0.8s ease;
+  transition: transform 1.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.8s ease, filter 0.8s ease;
 }
 
 html[data-theme='poster'] .nfl-data-container .game-slot .team-cell.expanded .team-logo-watermark,
@@ -223,7 +225,21 @@ html[data-theme='poster'] .nfl-data-container .game-container .team-cell.expande
   opacity: var(--wm-open-opacity, 0.8);
   filter: none;
   /* opening a game: the logo shrinks to fit in 1s */
-  transition: transform 1s cubic-bezier(0.2, 0.8, 0.2, 1), top 1s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.8s ease, filter 0.8s ease;
+  transition: transform 1s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.8s ease, filter 0.8s ease;
+}
+
+/* REVERSE LOGO SIZES (SETTINGS, utils/logoSizes.js): the two sizes swap. A
+   closed game's logo is fitted to the cell (an open game's usual size), and
+   opening the game zooms it in (a closed game's usual size). Opacity and
+   colour still follow closed / open as above. */
+html[data-theme='poster'][data-logo-sizes='reversed'] .nfl-data-container .game-slot .team-logo-watermark,
+html[data-theme='poster'][data-logo-sizes='reversed'] .nfl-data-container .game-container .team-logo-watermark {
+  transform: translate(-50%, -50%) scale(calc(0.54 * var(--wm-size, 1)));
+}
+
+html[data-theme='poster'][data-logo-sizes='reversed'] .nfl-data-container .game-slot .team-cell.expanded .team-logo-watermark,
+html[data-theme='poster'][data-logo-sizes='reversed'] .nfl-data-container .game-container .team-cell.expanded .team-logo-watermark {
+  transform: translate(-50%, calc(-50% + var(--wm-y, 0px))) scale(calc(1.5 * var(--wm-poster-closed, 1)));
 }
 
 /* UFC headshots normally sit over the names; under Poster they sit behind

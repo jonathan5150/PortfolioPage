@@ -22,6 +22,12 @@ Rules:
 - `frontend/functions/` holds Cloudflare Pages Functions (same-origin proxies for ESPN and nflverse). `functions/` at the repo root re-exports them.
 - `frontend/src/setupProxy.js` serves the same proxy paths under `npm start`.
 
+## Phone preview (dev server over Tailscale)
+
+- Jonathan works from the Claude app on his phone (Remote Control) and watches changes live on the phone at `https://<this PC>.<tailnet>.ts.net/`, which `tailscale serve` forwards to the dev server. Only devices on his Tailscale account can open it; never use `tailscale funnel` (public).
+- Start the dev server with the `frontend` entry in `.claude/launch.json` (preview_start), which runs `npm start`. `frontend/.env.development` keeps it on 127.0.0.1 and points the live-update socket at whatever address the page was opened from, so saving a file updates the phone too.
+- `frontend/scripts/phone-preview.ps1` checks Tailscale, sets up the share if it's missing and prints the phone address (`-Stop` turns the share off).
+
 ## Accounts and model results (Cloudflare D1)
 
 - `wrangler.toml` (repo root) is the Pages project's config for the build output, compatibility date and D1 bindings: the live site (`main`) uses the database `portfolio-accounts` (id `38414b3a-bc74-4195-8a3a-2494c2c2969f`), the test site (every other branch, `env.preview`) uses `portfolio-accounts-test` (id `d0739c44-5ee2-4226-abc4-a790b5d2b1ec`). Both are bound as `DB`. Once deployed the file is the source of truth (the dashboard can't edit those settings); the secrets (`SGO_API_KEY`, `ODDS_API_KEY`) stay in the dashboard. The phone dashboard has no Production / Preview switch, so change bindings here.
