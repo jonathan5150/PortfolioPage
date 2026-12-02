@@ -4663,6 +4663,14 @@ html[data-theme] .nfl-data-container .kickoff-bar {
   will-change: opacity;
 }
 
+/* What scrolls in the box (the games, and MODEL / SETTINGS under them on a
+   phone) keeps a GPU layer of its own all the time: opening and closing a game
+   glides it with a transform (useGameFocus), and a layer made only for the
+   glide would be drawn afresh just as it began and again as it ended. */
+.nfl-data-container .nfl-scroll-panel > *:not(.inline-loading) {
+  will-change: transform;
+}
+
 /* The open game sits on a GPU layer of its own from the moment it opens until
    the list is at rest again after it closes (data-focus-target while it's
    alone in the list, data-focus-settling while everything comes back and the

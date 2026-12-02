@@ -66,7 +66,7 @@ const GAP = 8; // space between the top of the box and the open game
 // 0.6-1.1s. Longer for longer distances, within limits.
 const slideUpMs = (distance) => Math.min(SLIDE_MS, 480 + Math.abs(distance) * 0.25);
 const slideBackMs = (distance) => Math.min(1080, 620 + Math.abs(distance) * 0.38);
-const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+const SLIDE_EASE = 'cubic-bezier(0.65, 0, 0.35, 1)'; // ease in and out (cubic)
 
 // ---- the open game's width (wide screens) ----
 // On a wide screen games sit side by side in a grid (Desktop.scss), and an open
@@ -222,26 +222,53 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
     const timers = [];
     const later = (fn, ms) => timers.push(setTimeout(fn, ms));
     let frame = 0;
-    // glides the box to top over duration(distance) ms, then runs done
+    // Glides the box to top over duration(distance) ms, then runs done. The
+    // GPU does the gliding: the box jumps straight to where it's going while
+    // the list is held where it was with a transform, which then eases away.
+    // The phone's compositor runs that at the screen's own rate (120 times a
+    // second on a Pixel) whatever the main thread is doing. Moving the box a
+    // step on each animation frame from here (as before) only moved when the
+    // main thread had a frame free, about 46 times a second on a Pixel while a
+    // game opened, with gaps of 25-45ms: the slide skipped.
+    let sliding = null;
+    const endSlide = () => {
+      if (!sliding) return;
+      sliding.forEach((el) => {
+        el.style.transition = '';
+        el.style.transform = '';
+      });
+      sliding = null;
+    };
     const slideTo = (top, duration, done) => {
       const from = box.scrollTop;
-      const distance = top - from;
-      const ms = duration(distance);
-      const startedAt = performance.now();
-      const step = (now) => {
-        const p = Math.min(1, (now - startedAt) / ms);
-        box.scrollTop = from + distance * easeInOut(p);
-        if (p < 1) frame = requestAnimationFrame(step);
-        else {
-          frame = 0;
-          done();
-        }
-      };
-      frame = requestAnimationFrame(step);
+      box.scrollTop = top;
+      const distance = box.scrollTop - from; // as far as the box could go
+      if (Math.abs(distance) < 1) {
+        done();
+        return;
+      }
+      const ms = Math.round(duration(distance));
+      // what scrolls (not a rail that sticks in place on a wide screen)
+      const layers = [...box.children].filter((el) => !/^(sticky|fixed)$/.test(getComputedStyle(el).position));
+      layers.forEach((el) => {
+        el.style.transition = 'none';
+        el.style.transform = `translate3d(0, ${distance}px, 0)`;
+      });
+      void box.offsetHeight; // held where it was before the glide starts
+      layers.forEach((el) => {
+        el.style.transition = `transform ${ms}ms ${SLIDE_EASE}`;
+        el.style.transform = 'translate3d(0, 0, 0)';
+      });
+      sliding = layers;
+      later(() => {
+        endSlide();
+        done();
+      }, ms + 20);
     };
     const cleanup = () => {
       timers.forEach(clearTimeout);
       cancelAnimationFrame(frame);
+      endSlide();
       unlock();
     };
 
