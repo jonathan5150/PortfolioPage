@@ -28,6 +28,12 @@ Rules:
 - Start the dev server with the `frontend` entry in `.claude/launch.json` (preview_start), which runs `npm start`. `frontend/.env.development` keeps it on 127.0.0.1 and points the live-update socket at whatever address the page was opened from, so saving a file updates the phone too.
 - `frontend/scripts/phone-preview.ps1` checks Tailscale, sets up the share if it's missing and prints the phone address (`-Stop` turns the share off).
 
+## Claude voice (dev site microphone, development only)
+
+- `tools/claude-voice/` (channel server + launcher, see its README) and `frontend/src/devtools/claudeVoice/` (the panel). `src/index.js` loads the panel only under `npm start` with `REACT_APP_CLAUDE_VOICE=on` in the git-ignored `.env.development.local`; production builds drop it.
+- Start the voice session with `tools\claude-voice\start-voice.ps1` in a terminal. Claude Code asks the user to confirm the development channel on every start; never answer that prompt or tool approvals for him.
+- Never commit `tools/claude-voice/config.json`, `mcp.json`, `history.jsonl` or `.env.development.local` (token and chat).
+
 ## Accounts and model results (Cloudflare D1)
 
 - `wrangler.toml` (repo root) is the Pages project's config for the build output, compatibility date and D1 bindings: the live site (`main`) uses the database `portfolio-accounts` (id `38414b3a-bc74-4195-8a3a-2494c2c2969f`), the test site (every other branch, `env.preview`) uses `portfolio-accounts-test` (id `d0739c44-5ee2-4226-abc4-a790b5d2b1ec`). Both are bound as `DB`. Once deployed the file is the source of truth (the dashboard can't edit those settings); the secrets (`SGO_API_KEY`, `ODDS_API_KEY`) stay in the dashboard. The phone dashboard has no Production / Preview switch, so change bindings here.

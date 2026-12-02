@@ -1,0 +1,78 @@
+# Claude voice (development only)
+
+Talk to Claude Code from the dev site in Chrome on your phone: a floating,
+draggable microphone button, an expandable chat, spoken replies, a hands-free
+mode, and Allow / Deny cards for Claude's tool approvals. None of it is part of
+the site's production builds.
+
+## Pieces
+
+| Piece | Where | What it does |
+|---|---|---|
+| Channel server | `tools/claude-voice/server.js` | A Claude Code **channel** (MCP server over stdio). Claude Code starts it. It also listens on `127.0.0.1:8790` for the phone. |
+| Launcher | `tools/claude-voice/start-voice.ps1` | Sets everything up (idempotent), then starts the Claude Code session with the channel. |
+| Panel | `frontend/src/devtools/claudeVoice/` | The button and chat, mounted in its own React root under `npm start` only. |
+| Hook | `frontend/src/index.js` (4 lines) | Loads the panel only when `NODE_ENV === 'development'` and `REACT_APP_CLAUDE_VOICE=on`. Production builds drop the branch (checked: no panel code, path or token in `build/`). |
+| Settings | `frontend/.env.development.local` (git-ignored) | `REACT_APP_CLAUDE_VOICE=on` and the per-install token. Never read by production builds. |
+| Local config | `tools/claude-voice/config.json`, `mcp.json` | Token, allowed Tailscale login, voice conversation id; the MCP config passed with `--mcp-config`. |
+| History | `tools/claude-voice/history.jsonl` | The phone's chat, so it survives restarts. |
+
+`config.json`, `mcp.json` and `history.jsonl` are git-ignored (`tools/claude-voice/.gitignore`),
+as is `frontend/.env.development.local`: the token and chat never go in the repository.
+On a new PC, `start-voice.ps1` writes them again.
+
+## Flow
+
+```
+phone (Chrome, https://<pc>.<tailnet>.ts.net)
+  -> Tailscale Serve (tailnet only)  /__claude-voice -> 127.0.0.1:8790 (server.js)
+  -> notifications/claude/channel -> the Claude Code voice session
+Claude -> reply tool / permission requests -> server.js -> event stream -> phone
+```
+
+## Security
+
+- The server listens on `127.0.0.1` only; the phone reaches it through Tailscale
+  Serve (never Funnel), so only devices on your tailnet can connect.
+- Every request needs the `Tailscale-User-Login` header that Serve sets (it
+  replaces any copy a client sends) to be your login, **and** the install's
+  token. Changes also need the dev site's own `Origin` and a JSON body
+  (16 KB max); messages are limited to 20 a minute.
+- Tool approvals work as usual: Claude Code asks in the terminal, and the
+  permission relay also shows each request on the phone. The first answer wins.
+  Only the channel's own `reply` tool (which only sends text to your phone) is
+  pre-allowed (`--allowedTools mcp__claude-voice__reply`).
+- New token: delete `"token"` from `config.json`, run
+  `start-voice.ps1 -SetupOnly`, restart `npm start`.
+
+## Start it
+
+1. The dev server: `npm --prefix frontend start` (or ask Claude to start it).
+2. In a terminal on the PC (this repo's folder):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\claude-voice\start-voice.ps1
+   ```
+
+   Claude Code asks you to confirm loading a development channel **every time**
+   (choose "I am using this for local development"). The first run of the
+   Claude CLI on this PC also shows its first-run screens (theme etc.). These
+   prompts must be answered by you; nothing answers them automatically.
+3. Leave that window open. On the phone, open the dev site: the gold
+   microphone button is bottom-right.
+
+Options: `-Fresh` (new conversation; otherwise it resumes the last voice
+conversation), `-SetupOnly`, `-RemoteControl` (also connects the voice session
+to Remote Control as "Voice").
+
+## Using it
+
+- **Tap** the button to talk; tap again to stop. **Drag** it anywhere.
+- The small chip on its corner opens the chat (and shows how many approvals are waiting).
+- Button colours: gold = ready, red pulsing = listening, spinning = Claude is
+  working, blue = needs your approval, green tick = done, red ! = error,
+  grey = the voice session isn't running.
+- **VOICE ON/OFF** reads replies aloud. **HANDS-FREE** starts listening again
+  after each reply; say "stop listening" to end it.
+- The first tap asks Chrome for the microphone (it works because the site is
+  HTTPS through Tailscale Serve).

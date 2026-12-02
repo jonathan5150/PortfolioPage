@@ -1,0 +1,5 @@
+# written by start-voice.ps1 / server.js on each PC: the token, local paths,
+# and the phone's chat history never go in the repository
+config.json
+mcp.json
+history.jsonl
