@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getTeamBackgroundStyle, getTeamColor, getTeamBorderColor } from '../utils/teamColors';
 
@@ -187,6 +187,9 @@ const LEAGUE_LOGOS = {
   },
 };
 
+// how long the shiny bar's sweep takes (teamCellShine in sports.scss), plus a margin
+const SHINE_MS = 2000;
+
 // Before a game: just the moneyline, on one row, centred in the cell.
 
 const fmtMoneyLine = (n) => (n > 0 ? `+${n}` : String(n));
@@ -234,6 +237,15 @@ const TeamCell = ({
     ? { open: leagueLogo.open * (teamTweak?.size ?? 1), closed: leagueLogo.closed * (teamTweak?.size ?? 1) }
     : null;
 
+  // the shiny bar (sports.scss, .shine) sweeps once when the cell first appears.
+  // The class comes off after the sweep: closing a game shows the other games
+  // again (they were display: none), which would restart a CSS animation.
+  const [shine, setShine] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setShine(false), SHINE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
   const radius =
     corner === 'all' ? (side === 'away' ? '6px 0 0 6px' : '0 6px 6px 0') : side === 'away' ? '6px 0 0 0' : '0 6px 0 0';
 
@@ -266,7 +278,7 @@ const TeamCell = ({
       />
 
       <div
-        className="team-info-container"
+        className={`team-info-container ${shine ? 'shine' : ''}`}
 
         style={{
           '--cell-border': getTeamBorderColor(team), // border drawn in CSS

@@ -1578,6 +1578,48 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   z-index: 1;
 }
 
+/* A shiny bar sweeps once across the team cells when they appear: when the
+   page opens, and when a section (FINISHED, LIVE, UPCOMING) is opened, since
+   SlideOpen mounts its games then. TeamCell sets .shine only for the sweep,
+   so closing a game (the other games come back from display: none) doesn't
+   replay it. A soft, slanted white band that only moves (transform), so
+   the phone's GPU slides it without redrawing the cell; it starts at once,
+   right at the cell's left edge and quickly (fast at first, easing out), takes 1.8s, and sits over the logo and under the
+   text, clipped by the cell's edges. */
+.nfl-data-container .team-info-container.shine::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  bottom: -10px;
+  left: 0;
+  width: 35%;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-150%) skewX(-20deg);
+  animation: teamCellShine 1.8s cubic-bezier(0.25, 0.6, 0.4, 1);
+}
+
+@keyframes teamCellShine {
+  0% {
+    transform: translateX(-100%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(350%) skewX(-20deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nfl-data-container .team-info-container.shine::after {
+    display: none;
+  }
+}
+
 /* Team colour wash: muted while the game is closed, full strength once it's open.
    While a game is open, every other game's cells fade to about half. */
 .nfl-data-container .team-cell-bg {
@@ -4794,8 +4836,9 @@ html[data-quality='low'] .nfl-data-container .nfl-scroll-panel .game-slot .info-
   transition: none !important;
 }
 
-/* the title's gold shine stays off */
-html[data-quality='low'] .nfl-data-container .title-shine {
+/* the title's gold shine and the team cells' shiny bar stay off */
+html[data-quality='low'] .nfl-data-container .title-shine,
+html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
   display: none;
 }
 

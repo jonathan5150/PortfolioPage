@@ -72,6 +72,14 @@ to Remote Control as "Voice").
 - Button colours: gold = ready, red pulsing = listening, spinning = Claude is
   working, blue = needs your approval, green tick = done, red ! = error,
   grey = the voice session isn't running.
+- **Usage** (under the chat's title): your plan's 5-hour and weekly usage with reset
+  times. The voice session's status line (`statusline.js`, passed by `start-voice.ps1`
+  with `--settings voice-settings.json`) saves them in `status.json`; `server.js`
+  passes changes to the phone. Both files are git-ignored.
+- **Effort drop-down** (next to VOICE): the effort level for the **next start** of the
+  voice session. `server.js` saves it in `config.json` and `start-voice.ps1` passes it
+  as `--effort`; (NOW) marks what the running session uses. A running session's effort
+  can't be changed from the phone (only `/effort` typed in its terminal does that).
 - **VOICE ON/OFF** reads replies aloud. **HANDS-FREE** starts listening again
   after each reply; say "stop listening" to end it.
 - The first tap asks Chrome for the microphone (it works because the site is

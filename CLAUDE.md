@@ -11,11 +11,12 @@
 - Optional local API: `wrangler pages dev` on 8788.
 
 **Current state:**
-- Live and test run the Dec 3 push: voice panel rework (continuous listening, 3 s pause, tap to finish, "Send this?" card, hands-free send/retry/cancel), dev gateway, NBA MIN/NY/PHI and NFL DET logo nudges. Earlier: canvas background lines (no flicker), Reverse Logo Sizes, compositor open/close slide.
+- Live and test run the Dec 4 push: Dart Sass (`sass` 1.77.8 instead of `node-sass`; the PC's Node is 26), team cell shine (once when cells appear), and the voice panel rework 2: a two-part pill (mic / chat) that morphs into the chat, chat mic, effort drop-down (applies on the next `start-voice.ps1` start), 5-hour / weekly usage from the voice session's status line (`statusline.js`), live progress line, chat kept 6 h, CLEAR, compact empty chat. Earlier: Dec 3 voice confirm card, dev gateway, logo nudges.
 - `App.test.js` fails to parse (old, unrelated); other tests pass.
 - Nothing known broken.
 
 **Key decisions:**
+- Dart Sass (`sass`) instead of `node-sass`: works on any Node version; pinned to 1.77 to avoid the newer versions' legacy-API warning flood.
 - Background lines are canvases, not CSS mask layers: the masks used ~100 MB of GPU tiles on the phone and caused missing-tile flicker.
 - Open/close slide is a transform on the panel's children after jumping `scrollTop`: the main thread can't keep up with the 120 Hz phone screen.
 - Dev gateway runs detached (started through WMI) so it survives Claude app restarts.
@@ -25,7 +26,7 @@
 **Next steps / open questions:**
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-03. Voice pause 3 s, tap keeps unfinished words; voice rework, gateway and logo nudges pushed to both sites.
+Last updated: 2026-12-04. Dart Sass, team cell shine and the voice panel pill/chat rework pushed to both sites.
 
 ## Deploy workflow: test first, then main
 

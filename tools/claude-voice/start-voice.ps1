@@ -58,6 +58,10 @@ $newConfig = [ordered]@{
   token         = $token
   sessionId     = $sessionId
 }
+# the effort level picked in the panel's drop-down (server.js saves it here)
+$effort = [string]$config.effort
+if ($effort -notin @('low', 'medium', 'high', 'xhigh', 'max')) { $effort = '' }
+if ($effort) { $newConfig.effort = $effort }
 Write-Utf8NoBom $ConfigPath ($newConfig | ConvertTo-Json)
 
 # ---------- the MCP config Claude Code loads the channel from ----------
@@ -65,6 +69,12 @@ $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { Write-Host 'Node.js is not on PATH.'; exit 1 }
 $mcp = [ordered]@{ mcpServers = [ordered]@{ 'claude-voice' = [ordered]@{ command = $node; args = @((Join-Path $Here 'server.js')) } } }
 Write-Utf8NoBom $McpPath ($mcp | ConvertTo-Json -Depth 5)
+
+# ---------- the voice session's status line (statusline.js): saves the plan's
+# 5-hour and weekly usage for the phone's chat, passed with --settings ----------
+$SettingsPath = Join-Path $Here 'voice-settings.json'
+$voiceSettings = [ordered]@{ statusLine = [ordered]@{ type = 'command'; command = "`"$node`" `"$(Join-Path $Here 'statusline.js')`"" } }
+Write-Utf8NoBom $SettingsPath ($voiceSettings | ConvertTo-Json -Depth 5)
 
 # ---------- the dev site: turn the panel on, with the token ----------
 # (.env.development.local is git-ignored and never read by production builds)
@@ -101,6 +111,7 @@ if (-not $claude) { Write-Host 'Claude Code was not found (install it, or open t
 Write-Host "Dev site:        $origin/"
 Write-Host "Voice API:       $origin$MountPath/api (tailnet only, $owner)"
 Write-Host "Claude Code:     $claude"
+Write-Host "Effort:          $(if ($effort) { $effort } else { 'default (your Claude Code setting)' })"
 if ($envChanged) { Write-Host 'The panel settings changed: restart the dev server (npm start) so it picks them up.' }
 if ($SetupOnly) { exit 0 }
 
@@ -116,4 +127,6 @@ Write-Host 'own tools\claude-voice\server.js). Then leave this window open; the 
 Write-Host 'talks to this session, and tool approvals show both here and on the phone.'
 Write-Host ''
 Set-Location $Repo
-& $claude --mcp-config "$McpPath" --dangerously-load-development-channels server:claude-voice --allowedTools mcp__claude-voice__reply @($sessionArg -split ' ') @(if ($RemoteControl) { '--remote-control', 'Voice' })
+# server.js reads this to show the session's effort in the panel
+$env:CLAUDE_VOICE_EFFORT = if ($effort) { $effort } else { 'default' }
+& $claude --mcp-config "$McpPath" --settings "$SettingsPath" --dangerously-load-development-channels server:claude-voice --allowedTools mcp__claude-voice__reply @($sessionArg -split ' ') @(if ($effort) { '--effort', $effort }) @(if ($RemoteControl) { '--remote-control', 'Voice' })

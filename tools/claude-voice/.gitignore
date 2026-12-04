@@ -3,3 +3,5 @@
 config.json
 mcp.json
 history.jsonl
+status.json
+voice-settings.json

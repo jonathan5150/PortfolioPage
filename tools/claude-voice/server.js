@@ -24,11 +24,35 @@ const http = require('http');
 const crypto = require('crypto');
 
 const DIR = __dirname;
-const CONFIG = JSON.parse(fs.readFileSync(path.join(DIR, 'config.json'), 'utf8'));
+const CONFIG_PATH = path.join(DIR, 'config.json');
+const CONFIG = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
 const HISTORY = path.join(DIR, 'history.jsonl');
 const MAX_EVENTS = 300;
 const MAX_BODY = 16 * 1024;
 const MESSAGES_PER_MINUTE = 20;
+
+// Effort: the panel's drop-down saves a level in config.json, and
+// start-voice.ps1 starts the next voice session with --effort at that level.
+// A running session's effort can't be changed from here (only /effort typed
+// in its terminal does that). SESSION_EFFORT: what this session started with.
+const EFFORTS = ['default', 'low', 'medium', 'high', 'xhigh', 'max'];
+const validEffort = (v) => (EFFORTS.includes(v) ? v : 'default');
+let savedEffort = validEffort(CONFIG.effort);
+const SESSION_EFFORT = validEffort(process.env.CLAUDE_VOICE_EFFORT);
+const effortInfo = () => ({ effort: savedEffort, sessionEffort: SESSION_EFFORT });
+
+// Usage: the session's status line (statusline.js) saves the plan's 5-hour and
+// weekly usage in status.json; the panel shows it under the chat's title.
+const STATUS_PATH = path.join(DIR, 'status.json');
+let usage = null;
+const readUsage = () => {
+  try {
+    const s = JSON.parse(fs.readFileSync(STATUS_PATH, 'utf8'));
+    return { fiveHour: s.fiveHour || null, weekly: s.weekly || null, effort: s.effort || null, at: s.at || null };
+  } catch {
+    return null;
+  }
+};
 
 const log = (...parts) => process.stderr.write(`[claude-voice] ${parts.join(' ')}\n`);
 
@@ -62,7 +86,9 @@ const INSTRUCTIONS = [
   `while he looks at the development site (${CONFIG.origin}, served by npm start with hot reload, so saved changes`,
   'show on his phone within seconds). Most are speech-to-text: expect transcription mistakes and read for intent.',
   'Answer through the reply tool, never only in the terminal: first a short acknowledgement of what you will do,',
-  'then, when the request is finished, a brief summary with final set to true. Replies may be read aloud, so keep',
+  'then, while you work, a short progress note (final false) at each notable step: the phone shows only the latest',
+  'one, in a single line that replaces itself, and does not read it aloud; when the request is finished, a brief',
+  'summary of what you did with final set to true (that one is read aloud). Replies may be read aloud, so keep',
   'them short and speakable: plain sentences, no markdown, no code, no file paths unless he asks. If you need a',
   'decision from him, ask one short question with final true. Follow CLAUDE.md: never commit, push or deploy',
   'unless his message in this conversation says to.',
@@ -233,7 +259,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && route === '/api/status') {
-    sendJson(res, 200, { ok: true, connected, connectedAt, lastEventId: nextId - 1 });
+    sendJson(res, 200, { ok: true, connected, connectedAt, lastEventId: nextId - 1, ...effortInfo() });
     return;
   }
 
@@ -246,7 +272,7 @@ const server = http.createServer(async (req, res) => {
       connection: 'keep-alive',
     });
     res.write(`retry: 2000\n\n`);
-    res.write(`event: hello\ndata: ${JSON.stringify({ connected, lastEventId: nextId - 1 })}\n\n`);
+    res.write(`event: hello\ndata: ${JSON.stringify({ connected, lastEventId: nextId - 1, ...effortInfo(), usage })}\n\n`);
     events.filter((e) => e.id > since).forEach((e) => res.write(`id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`));
     streams.add(res);
     const beat = setInterval(() => res.write(': keep-alive\n\n'), 15000);
@@ -292,6 +318,36 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'POST' && route === '/api/effort') {
+    let body;
+    try {
+      body = await readBody(req);
+    } catch (err) {
+      sendJson(res, 400, { error: err.message });
+      return;
+    }
+    if (!EFFORTS.includes(body.level)) {
+      sendJson(res, 400, { error: 'unknown effort level' });
+      return;
+    }
+    try {
+      const current = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+      if (body.level === 'default') delete current.effort;
+      else current.effort = body.level;
+      fs.writeFileSync(CONFIG_PATH, `${JSON.stringify(current, null, 2)}\n`);
+    } catch (err) {
+      sendJson(res, 500, { error: `could not save: ${err.message}` });
+      return;
+    }
+    savedEffort = body.level;
+    // not part of the chat: keeps every open panel's drop-down in step
+    const data = JSON.stringify({ type: 'effort', ...effortInfo() });
+    streams.forEach((s) => s.write(`event: effort\ndata: ${data}\n\n`));
+    log(`effort for the next start: ${savedEffort}`);
+    sendJson(res, 200, { ok: true, ...effortInfo() });
+    return;
+  }
+
   if (req.method === 'POST' && route === '/api/permission') {
     let body;
     try {
@@ -315,6 +371,16 @@ const server = http.createServer(async (req, res) => {
   }
 
   sendJson(res, 404, { error: 'not found' });
+});
+
+// status.json is rewritten whenever the status line refreshes: pass changes on
+usage = readUsage();
+fs.watchFile(STATUS_PATH, { interval: 3000 }, () => {
+  const next = readUsage();
+  if (!next || JSON.stringify(next) === JSON.stringify(usage)) return;
+  usage = next;
+  const data = JSON.stringify({ type: 'usage', usage });
+  streams.forEach((res) => res.write(`event: usage\ndata: ${data}\n\n`));
 });
 
 server.on('error', (err) => log('HTTP server error:', err.message));
