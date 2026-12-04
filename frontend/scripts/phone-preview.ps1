@@ -16,6 +16,10 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+# with the dev gateway installed (tools\dev-gateway, which starts the dev
+# server on demand), the site is shared through it instead
+$gatewayLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'PortfolioPage dev gateway.lnk'
+if (-not $PSBoundParameters.ContainsKey('Port') -and (Test-Path $gatewayLink)) { $Port = 3099 }
 $target = "http://127.0.0.1:$Port"
 
 function Find-Tailscale {

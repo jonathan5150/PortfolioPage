@@ -1,5 +1,32 @@
 # Working in this repo
 
+## Project brief
+
+**What it is:** Jonathan's portfolio site with sports pages (NFL, NBA, MLB, NHL, UFC): game cards, box scores, model picks, accounts. Create React App (`frontend/`) on Cloudflare Pages, with Pages Functions and D1 for accounts and model results.
+
+**How to run it:**
+- `npm --prefix frontend start` → dev server on 127.0.0.1:3000 (or the `frontend` entry in `.claude/launch.json`). `npm test`, `npm run build` as usual.
+- Phone preview: Tailscale Serve (tailnet only) → dev gateway on 127.0.0.1:3099 → dev server. The gateway (`tools/dev-gateway/`, `install.ps1` / `-Uninstall`) starts the dev server when the page is opened and it isn't running; it starts at Windows logon. `frontend/scripts/phone-preview.ps1` prints the phone address.
+- Voice panel: `tools\claude-voice\start-voice.ps1` in a terminal (Serve path `/__claude-voice` → 127.0.0.1:8790). Token and settings in `tools/claude-voice/config.json` and `frontend/.env.development.local`, both git-ignored.
+- Optional local API: `wrangler pages dev` on 8788.
+
+**Current state:**
+- Live and test run the Dec 3 push: voice panel rework (continuous listening, 3 s pause, tap to finish, "Send this?" card, hands-free send/retry/cancel), dev gateway, NBA MIN/NY/PHI and NFL DET logo nudges. Earlier: canvas background lines (no flicker), Reverse Logo Sizes, compositor open/close slide.
+- `App.test.js` fails to parse (old, unrelated); other tests pass.
+- Nothing known broken.
+
+**Key decisions:**
+- Background lines are canvases, not CSS mask layers: the masks used ~100 MB of GPU tiles on the phone and caused missing-tile flicker.
+- Open/close slide is a transform on the panel's children after jumping `scrollTop`: the main thread can't keep up with the 120 Hz phone screen.
+- Dev gateway runs detached (started through WMI) so it survives Claude app restarts.
+- Voice uses Claude Code Channels; Jonathan confirms the dev-channel prompt and tool approvals himself, never automated.
+- Tailscale Serve only, never Funnel: the dev server must not be public.
+
+**Next steps / open questions:**
+- Try the voice rework on the phone (it was tested in the PC browser).
+
+Last updated: 2026-12-03. Voice pause 3 s, tap keeps unfinished words; voice rework, gateway and logo nudges pushed to both sites.
+
 ## Deploy workflow: test first, then main
 
 The site deploys from Cloudflare Pages:

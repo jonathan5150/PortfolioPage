@@ -77,7 +77,7 @@ const WATERMARK_STYLE = {
   MIA: { '--wm-y': '10px' },
   ATL: { '--wm-y': '15px' },
   JAX: { '--wm-y': '10px' },
-  DET: { '--wm-y': '10px' },
+  DET: { '--wm-y': '15px' },
   CHI: { '--wm-y': '5px' },
   TEN: { '--wm-y': '-5px' },
   ARI: { '--wm-y': '-10px' },
@@ -156,9 +156,15 @@ const LEAGUE_LOGOS = {
     closed: 0.77,
 
     teams: {
+      MIN: { style: { '--wm-y': '13px' } }, // Timberwolves: nudged down while closed
+
       NO: { size: 1.5 },
 
+      NY: { style: { '--wm-y': '20px' } }, // Knicks: nudged down while closed
+
       OKC: { size: 1.25 },
+
+      PHI: { style: { '--wm-y': '-10px' } }, // 76ers: nudged up while closed
 
       UTAH: { style: { filter: 'contrast(0.9) brightness(1.9)' } },
     },

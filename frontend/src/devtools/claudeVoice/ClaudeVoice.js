@@ -10,6 +10,16 @@ import './claudeVoice.css';
 const STORE = 'claudeVoice:v1';
 const MAX_MESSAGES = 120;
 const WORK_TIMEOUT_MS = 4 * 60 * 1000;
+// how long a pause ends what you're saying (Chrome's own cutoff is about 1 s)
+const SILENCE_MS = 3000;
+// how long to wait for the first word before giving up
+const NO_SPEECH_MS = 10000;
+// hands-free: the confirm card listens for one of these
+const COMMAND_SILENCE_MS = 1200;
+const COMMAND_WAIT_MS = 8000;
+const SAY_SEND = /^(send|send it|yes|yeah|yep|go|go ahead|proceed|do it|ok|okay|confirm)\b/i;
+const SAY_RETRY = /^(retry|redo|try again|again|no|nope|start over)\b/i;
+const SAY_CANCEL = /^(cancel|never ?mind|forget it|stop)\b/i;
 const STOP_WORDS = /^(stop|stop listening|pause|that's all|that is all|hands free off|hands-free off)[.!]?$/i;
 const SpeechRecognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -36,7 +46,8 @@ const clampPos = ({ x, y }) => ({
 
 const PHASE_LABEL = {
   idle: 'Tap to talk',
-  listening: 'Listening…',
+  listening: 'Listening… (tap when done)',
+  confirm: 'Send this?',
   sending: 'Sending…',
   working: 'Claude is working…',
   approval: 'Needs your approval',
@@ -62,6 +73,9 @@ const ClaudeVoice = () => {
   );
 
   const recognition = useRef(null);
+  const sessionFinish = useRef(null);
+  const [confirm, setConfirm] = useState(null); // what was heard, waiting for Send / Retry
+  const confirmRef = useRef(null);
   const listening = useRef(false);
   const handsFreeRef = useRef(false);
   const speakRef = useRef(speakReplies);
@@ -123,86 +137,166 @@ const ClaudeVoice = () => {
     [flash],
   );
 
+  // stop listening and drop what was heard
   const stopListening = useCallback(() => {
+    sessionFinish.current?.(true);
     listening.current = false;
-    if (recognition.current) {
-      try {
-        recognition.current.abort();
-      } catch {
-        // already stopped
-      }
-    }
     setInterim('');
   }, []);
 
-  const startListening = useCallback(() => {
-    if (!SpeechRecognition) {
-      setPhase('error');
-      flash("This browser can't turn speech into text. Type in the chat instead.");
-      setOpen(true);
+  // Chrome stops listening after about a second of quiet. Instead the
+  // recogniser runs continuously (and is restarted if Chrome ends it early),
+  // and what you said ends only after SILENCE_MS without new words, or when
+  // you tap the button. Then the confirm card shows it before anything is sent.
+  const startListening = useCallback(
+    (mode = 'dictate') => {
+      if (!SpeechRecognition) {
+        setPhase('error');
+        flash("This browser can't turn speech into text. Type in the chat instead.");
+        setOpen(true);
+        return;
+      }
+      if (listening.current || pendingApproval.current) return;
+      if (canSpeak) window.speechSynthesis.cancel();
+      const command = mode === 'command';
+      const session = { base: '', heard: '', live: '', finished: false, timer: 0, failed: false, quickEnds: 0 };
+      const arm = (ms) => {
+        window.clearTimeout(session.timer);
+        session.timer = window.setTimeout(() => finish(false), ms);
+      };
+      const finish = (silent) => {
+        if (session.finished) return;
+        session.finished = true;
+        window.clearTimeout(session.timer);
+        listening.current = false;
+        try {
+          recognition.current?.abort();
+        } catch {
+          // already stopped
+        }
+        setInterim('');
+        // a tap keeps everything shown so far, including words Chrome hasn't finalized yet
+        const said = [session.heard, session.live].filter(Boolean).join(' ').trim();
+        if (!session.failed && silent !== true) onHeardRef.current(said, mode);
+      };
+      sessionFinish.current = finish;
+      const run = () => {
+        const rec = new SpeechRecognition();
+        rec.lang = navigator.language || 'en-US';
+        rec.interimResults = true;
+        rec.continuous = !command;
+        rec.maxAlternatives = 1;
+        const startedAt = Date.now();
+        let finals = '';
+        rec.onresult = (e) => {
+          // rebuilt from the whole list each time; some Android builds repeat
+          // earlier words inside later results, so a result that already
+          // contains the text so far replaces it
+          finals = '';
+          let live = '';
+          for (let i = 0; i < e.results.length; i += 1) {
+            const t = e.results[i][0].transcript.trim();
+            if (!t) continue;
+            if (e.results[i].isFinal) finals = finals && !t.startsWith(finals) ? `${finals} ${t}` : t;
+            else live = live ? `${live} ${t}` : t;
+          }
+          session.heard = [session.base, finals].filter(Boolean).join(' ');
+          session.live = live;
+          setInterim([session.heard, live].filter(Boolean).join(' '));
+          arm(command ? COMMAND_SILENCE_MS : SILENCE_MS);
+        };
+        rec.onerror = (e) => {
+          if (e.error === 'no-speech' || e.error === 'aborted') return;
+          session.failed = true;
+          finish();
+          setPhase('error');
+          flash(
+            e.error === 'not-allowed' || e.error === 'service-not-allowed'
+              ? 'Microphone permission is blocked for this site (Chrome: tap the icon left of the address, then Permissions).'
+              : `Speech recognition failed (${e.error}).`,
+          );
+        };
+        rec.onend = () => {
+          if (session.finished) return;
+          session.base = session.heard;
+          session.live = '';
+          // Chrome ended on its own before the pause was long enough: keep
+          // listening (unless it keeps ending at once, e.g. the mic is busy)
+          session.quickEnds = Date.now() - startedAt < 400 ? session.quickEnds + 1 : 0;
+          if (command || session.quickEnds >= 3) finish();
+          else window.setTimeout(() => !session.finished && run(), 120);
+        };
+        recognition.current = rec;
+        try {
+          rec.start();
+        } catch (err) {
+          session.failed = true;
+          finish();
+          setPhase('error');
+          flash(err.message);
+        }
+      };
+      listening.current = true;
+      setPhase(command ? 'confirm' : 'listening');
+      arm(command ? COMMAND_WAIT_MS : NO_SPEECH_MS);
+      run();
+    },
+    [flash],
+  );
+
+  // what to do with what was heard: dictation goes to the confirm card;
+  // in hands-free, the card also listens for "send" / "retry" / "cancel"
+  const onHeard = (text, mode) => {
+    if (mode === 'command') {
+      if (!confirmRef.current) return;
+      if (SAY_SEND.test(text)) confirmSend();
+      else if (SAY_RETRY.test(text)) confirmRetry();
+      else if (SAY_CANCEL.test(text)) confirmCancel();
+      else if (handsFreeRef.current) window.setTimeout(() => confirmRef.current && startListening('command'), 300);
       return;
     }
-    if (listening.current || pendingApproval.current) return;
-    if (canSpeak) window.speechSynthesis.cancel();
-    const rec = new SpeechRecognition();
-    rec.lang = navigator.language || 'en-US';
-    rec.interimResults = true;
-    rec.continuous = false;
-    rec.maxAlternatives = 1;
-    let finalText = '';
-    let failed = false;
-    rec.onresult = (e) => {
-      let live = '';
-      for (let i = e.resultIndex; i < e.results.length; i += 1) {
-        if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
-        else live += e.results[i][0].transcript;
-      }
-      setInterim((finalText + live).trim());
-    };
-    rec.onerror = (e) => {
-      if (e.error === 'no-speech' || e.error === 'aborted') return;
-      failed = true;
-      listening.current = false;
-      setPhase('error');
-      flash(
-        e.error === 'not-allowed' || e.error === 'service-not-allowed'
-          ? 'Microphone permission is blocked for this site (Chrome: tap the icon left of the address, then Permissions).'
-          : `Speech recognition failed (${e.error}).`,
-      );
-    };
-    rec.onend = () => {
-      const wasListening = listening.current;
-      listening.current = false;
-      setInterim('');
-      if (failed) return;
-      const text = finalText.trim();
-      if (text) {
-        if (handsFreeRef.current && STOP_WORDS.test(text)) {
-          setHandsFree(false);
-          setPhase('idle');
-          say('Hands-free is off.');
-          return;
-        }
-        send(text, 'voice');
-      } else if (wasListening && handsFreeRef.current) {
-        // nothing heard: keep listening while hands-free is on
+    if (!text) {
+      setPhase('idle');
+      // nothing heard: keep listening while hands-free is on
+      if (handsFreeRef.current) {
         window.setTimeout(() => handsFreeRef.current && !pendingApproval.current && startListening(), 400);
-        setPhase('idle');
-      } else {
-        setPhase('idle');
       }
-    };
-    recognition.current = rec;
-    listening.current = true;
-    setPhase('listening');
-    try {
-      rec.start();
-    } catch (err) {
-      listening.current = false;
-      setPhase('error');
-      flash(err.message);
+      return;
     }
-  }, [flash, say, send]);
+    if (handsFreeRef.current && STOP_WORDS.test(text)) {
+      setHandsFree(false);
+      setPhase('idle');
+      say('Hands-free is off.');
+      return;
+    }
+    setConfirm(text);
+    confirmRef.current = text;
+    setPhase('confirm');
+    if (handsFreeRef.current) say('Send it?', () => confirmRef.current && startListening('command'));
+  };
+  const onHeardRef = useRef(onHeard);
+  onHeardRef.current = onHeard;
+
+  const closeConfirm = () => {
+    if (listening.current) stopListening();
+    setConfirm(null);
+    confirmRef.current = null;
+  };
+  const confirmSend = () => {
+    const text = (confirmRef.current || '').trim();
+    closeConfirm();
+    if (text) send(text, 'voice');
+    else setPhase('idle');
+  };
+  const confirmRetry = () => {
+    closeConfirm();
+    setPhase('idle');
+    window.setTimeout(() => startListening(), 150);
+  };
+  const confirmCancel = () => {
+    closeConfirm();
+    setPhase('idle');
+  };
 
   // ---------- events from Claude ----------
   const onEvent = useCallback(
@@ -321,10 +415,11 @@ const ClaudeVoice = () => {
       setOpen((o) => !o);
       return;
     }
-    if (listening.current) {
-      stopListening();
-      setPhase('idle');
-    } else startListening();
+    // tap while talking: done now (the confirm card shows it);
+    // tap while the card is up: say it again
+    if (confirmRef.current) confirmRetry();
+    else if (listening.current) sessionFinish.current?.(false);
+    else startListening();
   };
 
   const toggleHandsFree = () => {
@@ -381,7 +476,38 @@ const ClaudeVoice = () => {
         {handsFree && <span className="cv-hf-dot" aria-hidden="true" />}
       </div>
 
-      {!open && (interim || toast) && (
+      {confirm !== null && (
+        <div className="cv-check" role="dialog" aria-label="Check what you said">
+          <div className="cv-check-title">
+            Send this to Claude?
+            {listening.current && <span className="cv-check-hint"> Say “send”, “retry” or “cancel”</span>}
+          </div>
+          <textarea
+            value={confirm}
+            onChange={(e) => {
+              setConfirm(e.target.value);
+              confirmRef.current = e.target.value;
+              // typing a fix: stop listening for "send" / "retry"
+              if (listening.current) stopListening();
+            }}
+            rows={3}
+            aria-label="What you said (you can edit it)"
+          />
+          <div className="cv-check-actions">
+            <button type="button" className="cv-c-cancel" onClick={confirmCancel}>
+              Cancel
+            </button>
+            <button type="button" className="cv-c-retry" onClick={confirmRetry}>
+              Retry
+            </button>
+            <button type="button" className="cv-c-send" onClick={confirmSend} disabled={!confirm.trim()}>
+              Send
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!open && confirm === null && (interim || toast) && (
         <div className="cv-bubble" style={{ left: Math.max(8, pos.x - 210), top: Math.max(8, pos.y - 64) }}>
           {interim || toast}
         </div>

@@ -27,3 +27,6 @@ yarn-error.log*
 
 # Python bytecode from the backtest scripts
 __pycache__/
+
+# Session notes (local only)
+notes/
