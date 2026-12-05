@@ -91,7 +91,37 @@ const accountsApi = (req, res) => {
   req.pipe(upstream);
 };
 
+// Road trips (/api/trips): passed to a deployed copy of the site, so the dev
+// server opens the same trips (and the same accounts) as the live and test
+// sites, which keep them in the live database. ROADTRIP_API in
+// frontend/.env.development.local picks another copy, e.g.
+// http://127.0.0.1:8788 for a local `wrangler pages dev`.
+const TRIPS_API = process.env.ROADTRIP_API || 'https://test.jonathanrainey.dev';
+
+const tripsApi = (req, res) => {
+  const target = new URL(`/api/trips${req.url === '/' ? '' : req.url}`, TRIPS_API);
+  const client = target.protocol === 'https:' ? https : http;
+  const headers = { ...req.headers, host: target.host };
+  // the function only accepts changes from its own pages; to it, this is one
+  if (headers.origin) headers.origin = target.origin;
+  delete headers.referer;
+  delete headers['accept-encoding'];
+  const upstream = client.request(target, { method: req.method, headers }, (response) => {
+    const out = { ...response.headers };
+    // the sign-in cookie is for this dev address; http://127.0.0.1 can't keep a Secure one
+    if (out['set-cookie']) out['set-cookie'] = out['set-cookie'].map((c) => c.replace(/;s*Secure/i, ''));
+    res.writeHead(response.statusCode, out);
+    response.pipe(res);
+  });
+  upstream.on('error', () => {
+    res.writeHead(503, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: `Couldn't reach the trips server (${TRIPS_API}).` }));
+  });
+  req.pipe(upstream);
+};
+
 module.exports = function setupProxy(app) {
+  app.use('/api/trips', tripsApi);
   app.use('/api', accountsApi);
   app.use('/sgo', sgoApi);
   Object.entries(RULES).forEach(([prefix, target]) => {

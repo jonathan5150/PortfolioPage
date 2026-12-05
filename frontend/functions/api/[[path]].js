@@ -10,12 +10,25 @@
 //   PUT  /api/prefs          { prefs: { key: value | null } }   save (null removes)
 //   GET  /api/model-results/<league>?key=<grades key>   every stored graded game
 //
+// Road trips (/roadtrip), in the trips database with their own sign-in cookie:
+//   GET  /api/trips/auth/me, POST /api/trips/auth/signup | login | logout
+//   GET  /api/trips                 the signed-in account's trips (no contents)
+//   GET  /api/trips/<id>            one trip
+//   PUT  /api/trips/<id>            { name, data, version, force? }   save
+//   DELETE /api/trips/<id>
+//
 // Passwords are stored only as salted PBKDF2-SHA256 hashes. A signed-in browser
 // holds a random token in an HttpOnly cookie; the database keeps just its
 // SHA-256. Every request that changes something must be JSON from this site's
 // own pages (Origin check), so another site can't act for a signed-in visitor.
 
-const COOKIE = 'sid';
+// Two kinds of sign-in share the users table. The sports pages' session lives
+// in this site's own database (DB) under the cookie sid. The road trip page's
+// session lives in the trips database (TRIPS_DB: the live database, also on the
+// test site; DB when not bound) under its own cookie, so the test site can hold
+// both at once without one replacing the other.
+const SPORTS = { cookie: 'sid', path: '/', prefs: true };
+const TRIPS = { cookie: 'tsid', path: '/api/trips', prefs: false };
 const SESSION_DAYS = 30;
 const RENEW_BELOW_DAYS = 20; // a session used with less than this left is extended
 const PBKDF2_ITERATIONS = 100000; // the most Workers allows
@@ -48,10 +61,10 @@ const json = (body, status = 200, headers = {}) =>
 
 const fail = (status, error) => json({ error }, status);
 
-const sessionCookie = (token, maxAgeSeconds) =>
-  `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+const sessionCookie = (token, maxAgeSeconds, realm = SPORTS) =>
+  `${realm.cookie}=${token}; Path=${realm.path}; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 
-const clearCookie = () => sessionCookie('', 0);
+const clearCookie = (realm = SPORTS) => sessionCookie('', 0, realm);
 
 // ---------- encoding / crypto ----------
 
@@ -149,20 +162,20 @@ const cleanUsername = (value) => (typeof value === 'string' ? value.trim() : '')
 
 // ---------- sessions ----------
 
-const startSession = async (db, userId, request) => {
+const startSession = async (db, userId, request, realm = SPORTS) => {
   const token = toHex(randomBytes(32));
   const now = Date.now();
   await db
     .prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent) VALUES (?, ?, ?, ?, ?)')
     .bind(await sha256Hex(token), userId, now, now + SESSION_DAYS * DAY, (request.headers.get('user-agent') || '').slice(0, 200))
     .run();
-  return sessionCookie(token, SESSION_DAYS * 86400);
+  return sessionCookie(token, SESSION_DAYS * 86400, realm);
 };
 
 // The signed-in user for this request (or null), and a renewed cookie when the
 // session was getting old.
-const currentSession = async (db, request) => {
-  const token = readCookie(request, COOKIE);
+const currentSession = async (db, request, realm = SPORTS) => {
+  const token = readCookie(request, realm.cookie);
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return { user: null };
   const tokenHash = await sha256Hex(token);
   const row = await db
@@ -184,7 +197,7 @@ const currentSession = async (db, request) => {
       .prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?')
       .bind(now + SESSION_DAYS * DAY, tokenHash)
       .run();
-    cookie = sessionCookie(token, SESSION_DAYS * 86400);
+    cookie = sessionCookie(token, SESSION_DAYS * 86400, realm);
   }
   return { user: row, tokenHash, cookie };
 };
@@ -226,12 +239,12 @@ const noteAttempt = (db, kind, usernameKey, ip) =>
 
 // ---------- handlers ----------
 
-const me = async (db, request) => {
-  const session = await currentSession(db, request);
+const me = async (db, request, realm = SPORTS) => {
+  const session = await currentSession(db, request, realm);
   if (!session.user) {
-    return json({ user: null }, 200, session.expired ? { 'set-cookie': clearCookie() } : {});
+    return json({ user: null }, 200, session.expired ? { 'set-cookie': clearCookie(realm) } : {});
   }
-  const prefs = await loadPrefs(db, session.user.id);
+  const prefs = realm.prefs ? await loadPrefs(db, session.user.id) : {};
   return json(
     { user: publicUser(session.user), prefs },
     200,
@@ -250,7 +263,7 @@ const validateCredentials = (username, password) => {
   return null;
 };
 
-const signup = async (db, request) => {
+const signup = async (db, request, realm = SPORTS) => {
   const body = await readBody(request);
   const username = cleanUsername(body.username);
   const { password } = body;
@@ -283,7 +296,7 @@ const signup = async (db, request) => {
   }
   await noteAttempt(db, 'signup', usernameKey, ip);
   const userId = result.meta.last_row_id;
-  const cookie = await startSession(db, userId, request);
+  const cookie = await startSession(db, userId, request, realm);
   return json(
     { user: { username, createdAt: now, hasPassword: true }, prefs: {} },
     201,
@@ -291,7 +304,7 @@ const signup = async (db, request) => {
   );
 };
 
-const login = async (db, request) => {
+const login = async (db, request, realm = SPORTS) => {
   const body = await readBody(request);
   const username = cleanUsername(body.username);
   const { password } = body;
@@ -325,17 +338,17 @@ const login = async (db, request) => {
     db.prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?').bind(row.id, now),
     db.prepare("DELETE FROM auth_attempts WHERE kind = 'login_fail' AND username_key = ?").bind(usernameKey),
   ]);
-  const cookie = await startSession(db, row.id, request);
-  const prefs = await loadPrefs(db, row.id);
+  const cookie = await startSession(db, row.id, request, realm);
+  const prefs = realm.prefs ? await loadPrefs(db, row.id) : {};
   return json({ user: publicUser(row), prefs }, 200, { 'set-cookie': cookie });
 };
 
-const logout = async (db, request) => {
-  const token = readCookie(request, COOKIE);
+const logout = async (db, request, realm = SPORTS) => {
+  const token = readCookie(request, realm.cookie);
   if (token && /^[0-9a-f]{64}$/.test(token)) {
     await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(token)).run();
   }
-  return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
+  return json({ ok: true }, 200, { 'set-cookie': clearCookie(realm) });
 };
 
 const changePassword = async (db, request) => {
@@ -517,6 +530,109 @@ const modelResults = async (db, request, env, waitUntil, lg) => {
   return response;
 };
 
+// ---------- road trips ----------
+//
+// A trip is saved whole (data is the trip as JSON). version is the version the
+// browser's copy was based on: a save over a newer version (made on another
+// device) is refused with 409 and the newer copy, unless force is set.
+
+const TRIP_ID = /^[a-z0-9]{10,32}$/;
+const TRIP_NAME_MAX = 80;
+const TRIP_MAX_BYTES = 512 * 1024;
+const TRIPS_PER_USER = 40;
+
+const tripOut = (row) => {
+  let data = null;
+  try {
+    data = JSON.parse(row.data);
+  } catch {
+    data = null;
+  }
+  return { id: row.id, name: row.name, version: row.version, updatedAt: row.updated_at, createdAt: row.created_at, data };
+};
+
+const listTrips = async (db, userId) => {
+  const { results } = await db
+    .prepare('SELECT id, name, version, created_at, updated_at FROM trips WHERE user_id = ? ORDER BY updated_at DESC')
+    .bind(userId)
+    .all();
+  return (results || []).map((r) => ({ id: r.id, name: r.name, version: r.version, updatedAt: r.updated_at, createdAt: r.created_at }));
+};
+
+const readTrip = (db, id) => db.prepare('SELECT * FROM trips WHERE id = ?').bind(id).first();
+
+const saveTrip = async (db, request, userId, id) => {
+  const body = await readBody(request);
+  const name = typeof body.name === 'string' ? body.name.trim().slice(0, TRIP_NAME_MAX) : '';
+  if (!name) return fail(400, 'Give the trip a name.');
+  if (!body.data || typeof body.data !== 'object') return fail(400, 'Nothing to save.');
+  const data = JSON.stringify(body.data);
+  if (data.length > TRIP_MAX_BYTES) return fail(413, 'This trip is too large to save.');
+  const base = Number(body.version) || 0;
+  const now = Date.now();
+
+  const existing = await readTrip(db, id);
+  if (existing && existing.user_id !== userId) return fail(404, 'Trip not found.');
+  if (!existing) {
+    const count = await db.prepare('SELECT COUNT(*) AS n FROM trips WHERE user_id = ?').bind(userId).first();
+    if ((count?.n || 0) >= TRIPS_PER_USER) return fail(400, `You can keep up to ${TRIPS_PER_USER} trips.`);
+    try {
+      await db
+        .prepare('INSERT INTO trips (id, user_id, name, data, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)')
+        .bind(id, userId, name, data, now, now)
+        .run();
+    } catch (error) {
+      if (/UNIQUE|PRIMARY/i.test(String(error?.message))) return fail(409, 'That trip already exists.');
+      throw error;
+    }
+    return json({ id, version: 1, updatedAt: now }, 201);
+  }
+  if (!body.force && existing.version !== base) {
+    return json({ error: 'This trip was changed on another device.', trip: tripOut(existing) }, 409);
+  }
+  const result = await db
+    .prepare('UPDATE trips SET name = ?, data = ?, version = version + 1, updated_at = ? WHERE id = ? AND user_id = ? AND version = ?')
+    .bind(name, data, now, id, userId, existing.version)
+    .run();
+  if (!result.meta?.changes) {
+    const latest = await readTrip(db, id);
+    return json({ error: 'This trip was changed on another device.', trip: latest ? tripOut(latest) : null }, 409);
+  }
+  return json({ id, version: existing.version + 1, updatedAt: now });
+};
+
+const trips = async (db, request, rest) => {
+  if (rest[0] === 'auth' && rest.length === 2) {
+    const handler = { 'GET me': me, 'POST signup': signup, 'POST login': login, 'POST logout': logout }[
+      `${request.method} ${rest[1]}`
+    ];
+    return handler ? handler(db, request, TRIPS) : fail(404, 'Not found');
+  }
+  if (rest.length > 1) return fail(404, 'Not found');
+  const session = await currentSession(db, request, TRIPS);
+  if (!session.user) return fail(401, 'Sign in first.');
+  const userId = session.user.id;
+  const extra = session.cookie ? { 'set-cookie': session.cookie } : {};
+
+  if (!rest.length) {
+    if (request.method !== 'GET') return fail(405, 'Not allowed.');
+    return json({ trips: await listTrips(db, userId) }, 200, extra);
+  }
+  const id = rest[0];
+  if (!TRIP_ID.test(id)) return fail(404, 'Trip not found.');
+  if (request.method === 'GET') {
+    const row = await readTrip(db, id);
+    if (!row || row.user_id !== userId) return fail(404, 'Trip not found.');
+    return json({ trip: tripOut(row) }, 200, extra);
+  }
+  if (request.method === 'PUT') return saveTrip(db, request, userId, id);
+  if (request.method === 'DELETE') {
+    await db.prepare('DELETE FROM trips WHERE id = ? AND user_id = ?').bind(id, userId).run();
+    return json({ ok: true });
+  }
+  return fail(405, 'Not allowed.');
+};
+
 const ROUTES = {
   'GET auth/me': me,
   'POST auth/signup': signup,
@@ -536,6 +652,17 @@ export async function onRequest({ request, params, env, waitUntil }) {
       return await modelResults(env.DB, request, env, waitUntil || (() => {}), parts[1]);
     } catch (error) {
       console.error('model results error', error);
+      return fail(500, 'Something went wrong. Try again.');
+    }
+  }
+  if (parts[0] === 'trips') {
+    const db = env.TRIPS_DB || env.DB;
+    if (!db) return fail(503, 'Trips are not set up on this copy of the site yet.');
+    if (request.method !== 'GET' && !fromOwnPage(request)) return fail(403, 'Not allowed.');
+    try {
+      return await trips(db, request, parts.slice(1).filter(Boolean));
+    } catch (error) {
+      console.error('trips error', error);
       return fail(500, 'Something went wrong. Try again.');
     }
   }

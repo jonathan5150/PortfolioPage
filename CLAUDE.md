@@ -2,7 +2,7 @@
 
 ## Project brief
 
-**What it is:** Jonathan's portfolio site with sports pages (NFL, NBA, MLB, NHL, UFC): game cards, box scores, model picks, accounts. Create React App (`frontend/`) on Cloudflare Pages, with Pages Functions and D1 for accounts and model results.
+**What it is:** Jonathan's portfolio site with sports pages (NFL, NBA, MLB, NHL, UFC): game cards, box scores, model picks, accounts; and a Road Trip Planner at `/roadtrip`. Create React App (`frontend/`) on Cloudflare Pages, with Pages Functions and D1 for accounts and model results.
 
 **How to run it:**
 - `npm --prefix frontend start` → dev server on 127.0.0.1:3000 (or the `frontend` entry in `.claude/launch.json`). `npm test`, `npm run build` as usual.
@@ -12,6 +12,7 @@
 
 **Current state:**
 - Live and test run the Dec 4 push: Dart Sass (`sass` 1.77.8 instead of `node-sass`; the PC's Node is 26), team cell shine (once when cells appear), and the voice panel rework 2: a two-part pill (mic / chat) that morphs into the chat, chat mic, effort drop-down (applies on the next `start-voice.ps1` start), 5-hour / weekly usage from the voice session's status line (`statusline.js`), live progress line, chat kept 6 h, CLEAR, compact empty chat. Earlier: Dec 3 voice confirm card, dev gateway, logo nudges.
+- Road Trip Planner (`src/roadtrip/`, local only, not pushed): Leaflet map (Esri tiles; CARTO now needs a key), Photon search, OSRM routes, Google Maps links. Trips save to accounts in the live database on every copy of the site (test site via the `TRIPS_DB` binding, dev server via `setupProxy.js` → test site; `ROADTRIP_API` overrides). Needs `migrations/0003_trips.sql` applied before it works deployed; signed out it saves in the browser.
 - `App.test.js` fails to parse (old, unrelated); other tests pass.
 - Nothing known broken.
 
@@ -22,11 +23,14 @@
 - Dev gateway runs detached (started through WMI) so it survives Claude app restarts.
 - Voice uses Claude Code Channels; Jonathan confirms the dev-channel prompt and tool approvals himself, never automated.
 - Tailscale Serve only, never Funnel: the dev server must not be public.
+- Road trips always use the live database (own cookie `tsid`): the only way one trip opens on dev, test and live.
+- Leaflet + free map services, Google only via links: no API key or billing needed.
 
 **Next steps / open questions:**
+- Road trip: apply 0003 to both databases, push to test, restart the dev server (new proxy), try it on the phone.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-04. Dart Sass, team cell shine and the voice panel pill/chat rework pushed to both sites.
+Last updated: 2026-12-05. Road Trip Planner built and tested locally (not pushed).
 
 ## Deploy workflow: test first, then main
 

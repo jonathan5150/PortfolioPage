@@ -22,3 +22,11 @@ database_id = "38414b3a-bc74-4195-8a3a-2494c2c2969f"
 binding = "DB"
 database_name = "portfolio-accounts-test"
 database_id = "d0739c44-5ee2-4226-abc4-a790b5d2b1ec"
+
+# Road trips (/roadtrip) are kept in the live database on every copy of the
+# site, so the same trips open on live, test and the dev server. The live site
+# uses DB for them; the test site gets the live database as TRIPS_DB.
+[[env.preview.d1_databases]]
+binding = "TRIPS_DB"
+database_name = "portfolio-accounts"
+database_id = "38414b3a-bc74-4195-8a3a-2494c2c2969f"

@@ -41,6 +41,7 @@ const MlbPage = lazy(() => import('./sports/mlb/MlbPage'));
 const NbaPage = lazy(() => import('./sports/nba/NbaPage'));
 const NhlPage = lazy(() => import('./sports/nhl/NhlPage'));
 const UfcPage = lazy(() => import('./sports/ufc/UfcPage'));
+const RoadTrip = lazy(() => import('./roadtrip/RoadTrip'));
 
 // while a sports page's code arrives: the same loading screen its own data
 // load shows (over the site background, the four-sport animation)
@@ -157,6 +158,8 @@ function Main() {
               </RememberSport>
             }
           />
+          {/* the road trip planner: a full-page map, no portfolio header */}
+          <Route path="/roadtrip" element={<RoadTrip />} />
           {/* old addresses: the visitor's last sport */}
           <Route path="/nfldata" element={<SportsHub />} />
           <Route path="/mlbdata" element={<SportsHub />} />
