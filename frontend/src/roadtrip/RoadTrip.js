@@ -49,16 +49,16 @@ export default function RoadTrip() {
   const [menu, setMenu] = useState(null); // 'trips' | 'account'
   const [panelOpen, setPanelOpen] = useState(true);
   const [sheet, setSheet] = useState('mid'); // 'peek' | 'mid' | 'full'
-  const [dragH, setDragH] = useState(null);
   const [fitRequest, setFitRequest] = useState(null);
   const [routeStates, setRouteStates] = useState({});
   const [routesTick, setRoutesTick] = useState(0);
   const requested = useRef(new Set());
   const scroller = useRef(null);
   const drag = useRef(null);
+  const panelRef = useRef(null);
 
   const heights = { peek: PEEK, mid: Math.round(h * 0.48), full: h - 64 };
-  const sheetH = dragH ?? heights[sheet];
+  const sheetH = heights[sheet];
 
   // ---------- page setup ----------
   useEffect(() => {
@@ -197,29 +197,62 @@ export default function RoadTrip() {
     wide ? { top: 64, left: panelOpen ? PANEL_W + 24 : 0, right: 48, bottom: 0 } : { top: 60, left: 0, right: 0, bottom: sheetH };
 
   // ---------- the phone's sheet ----------
+  // Dragged by its handle or anywhere in its top area (the trip's name row,
+  // tabs, back row), except on buttons and fields. While dragging, the
+  // panel's height is set straight on the element once per frame, without
+  // re-rendering the page (and the map) on every move, so it follows the
+  // finger. On release it settles at the nearest size, or the next one in
+  // the direction of a quick flick.
   const onHandleDown = (e) => {
-    drag.current = { y: e.clientY, h: sheetH, moved: false };
+    if (wide || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const onHandle = Boolean(e.target.closest('.rt-handle'));
+    if (!onHandle && e.target.closest('button, input, select, textarea, a, label, [role="tab"]')) return;
+    drag.current = { y: e.clientY, h: sheetH, at: sheetH, moved: false, onHandle, v: 0, t: e.timeStamp, ly: e.clientY, frame: 0 };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
   const onHandleMove = (e) => {
     const d = drag.current;
-    if (!d) return;
+    const panel = panelRef.current;
+    if (!d || !panel) return;
     const dy = e.clientY - d.y;
-    if (Math.abs(dy) > 5) d.moved = true;
-    if (d.moved) setDragH(Math.max(PEEK - 40, Math.min(heights.full, d.h - dy)));
+    if (!d.moved && Math.abs(dy) > 4) {
+      d.moved = true;
+      panel.classList.add('is-dragging');
+    }
+    if (!d.moved) return;
+    const dt = e.timeStamp - d.t;
+    if (dt > 0) d.v = 0.7 * ((e.clientY - d.ly) / dt) + 0.3 * d.v; // px per ms, + is down
+    d.t = e.timeStamp;
+    d.ly = e.clientY;
+    d.at = Math.max(PEEK - 40, Math.min(heights.full, d.h - dy));
+    if (!d.frame) {
+      d.frame = requestAnimationFrame(() => {
+        d.frame = 0;
+        panel.style.height = `${d.at}px`;
+      });
+    }
   };
   const onHandleUp = () => {
     const d = drag.current;
     drag.current = null;
-    if (!d) return;
+    const panel = panelRef.current;
+    if (!d || !panel) return;
+    cancelAnimationFrame(d.frame);
     if (!d.moved) {
-      setSheet((s) => ({ peek: 'mid', mid: 'full', full: 'peek' })[s]);
+      if (d.onHandle) setSheet((s) => ({ peek: 'mid', mid: 'full', full: 'peek' })[s]);
       return;
     }
-    const at = dragH ?? d.h;
-    const nearest = Object.entries(heights).sort((a, b) => Math.abs(a[1] - at) - Math.abs(b[1] - at))[0][0];
-    setSheet(nearest);
-    setDragH(null);
+    const sizes = Object.entries(heights).sort((a, b) => a[1] - b[1]); // smallest first
+    let next;
+    if (Math.abs(d.v) > 0.4) {
+      // a flick: the next size in its direction (up makes it taller)
+      next = d.v < 0 ? sizes.find(([, hh]) => hh > d.at + 8) || sizes[sizes.length - 1] : [...sizes].reverse().find(([, hh]) => hh < d.at - 8) || sizes[0];
+    } else {
+      next = [...sizes].sort((a, b) => Math.abs(a[1] - d.at) - Math.abs(b[1] - d.at))[0];
+    }
+    panel.classList.remove('is-dragging');
+    panel.style.height = `${next[1]}px`; // eases there (the panel's height transition)
+    setSheet(next[0]);
   };
 
   // ---------- drawing ----------
@@ -372,44 +405,44 @@ export default function RoadTrip() {
       )}
 
       <aside
-        className={`rt-panel${dragH !== null ? ' is-dragging' : ''}${!wide ? ` sheet-${sheet}` : ''}`}
+        ref={panelRef}
+        className={`rt-panel${!wide ? ` sheet-${sheet}` : ''}`}
         style={wide ? undefined : { height: sheetH }}
       >
-        {!wide && (
-          <div
-            className="rt-handle"
-            role="button"
-            aria-label="Resize the plan"
-            tabIndex={0}
-            onPointerDown={onHandleDown}
-            onPointerMove={onHandleMove}
-            onPointerUp={onHandleUp}
-            onPointerCancel={onHandleUp}
-          >
-            <span />
-          </div>
-        )}
-        {detailOpen ? (
-          <div className="rt-back-row">
-            <button type="button" className="rt-btn rt-btn-small" onClick={() => setSelection(null)}>
-              ‹ {trip.name}
-            </button>
-            {wide && (
-              <button type="button" className="rt-btn rt-btn-icon" aria-label="Hide the plan" onClick={() => setPanelOpen(false)}>
-                ‹
+        <div
+          className="rt-grab"
+          onPointerDown={onHandleDown}
+          onPointerMove={onHandleMove}
+          onPointerUp={onHandleUp}
+          onPointerCancel={onHandleUp}
+        >
+          {!wide && (
+            <div className="rt-handle" role="button" aria-label="Resize the plan" tabIndex={0}>
+              <span />
+            </div>
+          )}
+          {detailOpen ? (
+            <div className="rt-back-row">
+              <button type="button" className="rt-btn rt-btn-small" onClick={() => setSelection(null)}>
+                ‹ {trip.name}
               </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {wide && (
-              <button type="button" className="rt-btn rt-btn-icon rt-panel-hide" aria-label="Hide the plan" onClick={() => setPanelOpen(false)}>
-                ‹
-              </button>
-            )}
-            {header}
-          </>
-        )}
+              {wide && (
+                <button type="button" className="rt-btn rt-btn-icon" aria-label="Hide the plan" onClick={() => setPanelOpen(false)}>
+                  ‹
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              {wide && (
+                <button type="button" className="rt-btn rt-btn-icon rt-panel-hide" aria-label="Hide the plan" onClick={() => setPanelOpen(false)}>
+                  ‹
+                </button>
+              )}
+              {header}
+            </>
+          )}
+        </div>
         <div className="rt-scroll" ref={scroller}>
           {body}
         </div>

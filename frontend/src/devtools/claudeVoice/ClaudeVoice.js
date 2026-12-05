@@ -12,7 +12,7 @@ const STORE = 'claudeVoice:v1';
 const MAX_MESSAGES = 120;
 // the chat is kept only while it's in use: after this long without a message
 // either way, the old messages are dropped
-const CHAT_KEEP_MS = 6 * 60 * 60 * 1000;
+const CHAT_KEEP_MS = 24 * 60 * 60 * 1000;
 // the pill's size (claudeVoice.css: .cv-pill)
 const PILL_W = 58;
 const PILL_H = 106;

@@ -59,6 +59,9 @@ const SLIDE_MS = 800; // the longest slide up (slideUpMs)
 const FADE_MS = 580; // everything else fades out in 0.55s (sports.scss)
 const FOLD_MS = DETAILS_MS + 30; // an open game's details fold away (detailsTiming), then the rest comes back
 const GAP = 8; // space between the top of the box and the open game
+// once the game is alone at the top, a short pause before its details unfold,
+// so the team-coloured background lines can be seen a little longer
+const UNFOLD_DELAY_MS = 150;
 
 // The slides, done here rather than by the browser's own smooth scroll (about
 // 0.4s up, too quick to watch): opening glides the game up to the top in about
@@ -231,6 +234,17 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
     // main thread had a frame free, about 46 times a second on a Pixel while a
     // game opened, with gaps of 25-45ms: the slide skipped.
     let sliding = null;
+    // What moves with the list: the box's children, and for a box with no box
+    // of its own (display: contents, like .side-rail on a phone, holding MODEL,
+    // ACCOUNT, SETTINGS...) its children instead, since a transform on it does
+    // nothing (they jumped straight to their new spot instead of gliding).
+    // Not anything that sticks in place (the rail on a wide screen).
+    const slidingLayers = (parent) =>
+      [...parent.children].flatMap((el) => {
+        const style = getComputedStyle(el);
+        if (style.display === 'contents') return slidingLayers(el);
+        return /^(sticky|fixed)$/.test(style.position) ? [] : [el];
+      });
     const endSlide = () => {
       if (!sliding) return;
       sliding.forEach((el) => {
@@ -248,8 +262,7 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
         return;
       }
       const ms = Math.round(duration(distance));
-      // what scrolls (not a rail that sticks in place on a wide screen)
-      const layers = [...box.children].filter((el) => !/^(sticky|fixed)$/.test(getComputedStyle(el).position));
+      const layers = slidingLayers(box);
       layers.forEach((el) => {
         el.style.transition = 'none';
         el.style.transform = `translate3d(0, ${distance}px, 0)`;
@@ -321,8 +334,7 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
             });
           });
         };
-        if (widening) later(unfold, WIDTH_MS);
-        else unfold();
+        later(unfold, (widening ? WIDTH_MS : 0) + UNFOLD_DELAY_MS);
       };
       later(() => {
         const slot = box.querySelector('.game-slot.open');

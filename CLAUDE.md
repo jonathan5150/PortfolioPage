@@ -12,7 +12,7 @@
 
 **Current state:**
 - Live and test run the Dec 4 push: Dart Sass (`sass` 1.77.8 instead of `node-sass`; the PC's Node is 26), team cell shine (once when cells appear), and the voice panel rework 2: a two-part pill (mic / chat) that morphs into the chat, chat mic, effort drop-down (applies on the next `start-voice.ps1` start), 5-hour / weekly usage from the voice session's status line (`statusline.js`), live progress line, chat kept 6 h, CLEAR, compact empty chat. Earlier: Dec 3 voice confirm card, dev gateway, logo nudges.
-- Road Trip Planner (`src/roadtrip/`, local only, not pushed): Leaflet map (Esri tiles; CARTO now needs a key), Photon search, OSRM routes, Google Maps links. Trips save to accounts in the live database on every copy of the site (test site via the `TRIPS_DB` binding, dev server via `setupProxy.js` → test site; `ROADTRIP_API` overrides). Needs `migrations/0003_trips.sql` applied before it works deployed; signed out it saves in the browser.
+- Road Trip Planner (`src/roadtrip/`, live and test since Dec 5; sheet drag and non-overlapping map labels added by voice): Leaflet map (Esri tiles; CARTO now needs a key), Photon search, OSRM routes, Google Maps links. Trips save to accounts in the live database on every copy of the site (test site via the `TRIPS_DB` binding, dev server via `setupProxy.js` → test site; `ROADTRIP_API` overrides). `0003_trips.sql` is applied to both databases; signed out it saves in the browser.
 - `App.test.js` fails to parse (old, unrelated); other tests pass.
 - Nothing known broken.
 
@@ -27,10 +27,10 @@
 - Leaflet + free map services, Google only via links: no API key or billing needed.
 
 **Next steps / open questions:**
-- Road trip: apply 0003 to both databases, push to test, restart the dev server (new proxy), try it on the phone.
+- Voice effort from the phone: type `/effort` in the Voice session in the Claude app (start with `start-voice.ps1 -RemoteControl`). A panel restart button was tried and removed: the dev-channel warning needs the terminal (remote desktop) on every start.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-05. Road Trip Planner built and tested locally (not pushed).
+Last updated: 2026-12-05. Road Trip Planner, game-open unfold pause and side-rail slide fix, 24 h voice chat pushed to both sites.
 
 ## Deploy workflow: test first, then main
 

@@ -50,10 +50,64 @@ const legLine = (trip, index) => {
   return { line: points, routed: false };
 };
 
+// ---------- destination names that don't overlap ----------
+// Each destination's name sits beside its pin. Leaflet centres it on the pin
+// (direction 'center') and this moves it with margins: to the right if that
+// spot is free, else the left, above, below or a corner, avoiding the pins and
+// the names already placed (the selected destination's first, then in trip
+// order). If every spot overlaps something it takes the one that overlaps
+// least. Run after drawing and after each zoom (panning moves everything
+// together, so nothing changes then).
+const PIN_R = 15; // half a pin (30px)
+const LABEL_GAP = 4;
+const overlap = (a, b) =>
+  Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+const boxAt = (x, y, w, h) => ({ l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2 });
+const arrangeLabels = (map, pins) => {
+  const items = pins
+    .map((p) => ({ ...p, el: p.marker.getTooltip()?.getElement() }))
+    .filter((p) => p.el && map.hasLayer(p.marker));
+  if (!items.length) return;
+  items.forEach((p) => {
+    p.pt = map.latLngToContainerPoint(p.marker.getLatLng());
+    p.w = p.el.offsetWidth;
+    p.h = p.el.offsetHeight;
+  });
+  const taken = items.map((p) => boxAt(p.pt.x, p.pt.y, PIN_R * 2, PIN_R * 2));
+  const order = [...items].sort((a, b) => b.priority - a.priority || a.index - b.index);
+  order.forEach((p) => {
+    const sideX = PIN_R + LABEL_GAP + p.w / 2;
+    const sideY = PIN_R + LABEL_GAP + p.h / 2;
+    const cornerX = PIN_R * 0.7 + p.w / 2;
+    const cornerY = PIN_R * 0.7 + p.h / 2;
+    const spots = [
+      [sideX, 0],
+      [-sideX, 0],
+      [0, -sideY],
+      [0, sideY],
+      [cornerX, -cornerY],
+      [-cornerX, -cornerY],
+      [cornerX, cornerY],
+      [-cornerX, cornerY],
+    ];
+    let best = null;
+    spots.some(([dx, dy]) => {
+      const box = boxAt(p.pt.x + dx, p.pt.y + dy, p.w, p.h);
+      const hit = taken.reduce((sum, t) => sum + overlap(box, t), 0);
+      if (!best || hit < best.hit) best = { dx, dy, box, hit };
+      return hit === 0;
+    });
+    taken.push(best.box);
+    p.el.style.marginLeft = `${Math.round(best.dx)}px`;
+    p.el.style.marginTop = `${Math.round(best.dy)}px`;
+  });
+};
+
 export default function RoadTripMap({ trip, selection, onSelect, addOptions, onAdd, fitRequest, getInsets, routesTick }) {
   const box = useRef(null);
   const mapRef = useRef(null);
   const layers = useRef(null);
+  const placePins = useRef([]); // { marker, index, priority } for arrangeLabels
   const latest = useRef({});
   latest.current = { onSelect, addOptions, onAdd, getInsets, trip };
 
@@ -140,6 +194,7 @@ export default function RoadTripMap({ trip, selection, onSelect, addOptions, onA
     });
 
     mapRef.current = map;
+    map.on('zoomend', () => arrangeLabels(map, placePins.current));
     // the page's height changes as a phone's address bar comes and goes
     const resize = new ResizeObserver(() => map.invalidateSize({ pan: false }));
     resize.observe(box.current);
@@ -189,6 +244,7 @@ export default function RoadTripMap({ trip, selection, onSelect, addOptions, onA
       });
     });
 
+    placePins.current = [];
     trip.places.forEach((place, i) => {
       const selected = selection?.type === 'place' && selection.id === place.id;
       const near = selection?.type === 'leg' && (selection.id === place.id || trip.places[i + 1]?.id === selection.id);
@@ -196,9 +252,10 @@ export default function RoadTripMap({ trip, selection, onSelect, addOptions, onA
         .filter(Boolean)
         .join(' ');
       const m = L.marker([place.lat, place.lng], { icon: pinIcon(i + 1, classes), zIndexOffset: selected ? 1000 : 500 });
-      m.bindTooltip(esc(place.name), { direction: 'right', offset: [14, 0], className: 'rt-label rt-label-place', permanent: true });
+      m.bindTooltip(esc(place.name), { direction: 'center', offset: [0, 0], className: 'rt-label rt-label-place', permanent: true });
       m.on('click', () => select({ type: 'place', id: place.id }));
       marks.addLayer(m);
+      placePins.current.push({ marker: m, index: i, priority: selected || near ? 1 : 0 });
 
       if (selected) {
         place.todos.forEach((todo) => {
@@ -209,6 +266,7 @@ export default function RoadTripMap({ trip, selection, onSelect, addOptions, onA
         });
       }
     });
+    arrangeLabels(map, placePins.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [geoKey, selKey, routesTick]);
 

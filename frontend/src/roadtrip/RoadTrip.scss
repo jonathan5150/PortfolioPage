@@ -434,12 +434,31 @@ body.rt-active {
   }
 }
 
+// the sheet's top area (handle, name row, tabs, back row): dragging it
+// resizes the sheet on a phone (RoadTrip.js)
+.rt-grab {
+  flex: none;
+
+  .is-narrow & {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  // its fields still take text selection
+  .is-narrow & input,
+  .is-narrow & textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
 .rt-handle {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  height: 24px;
+  height: 28px;
   cursor: grab;
   touch-action: none;
 
