@@ -196,6 +196,8 @@ const ClaudeVoice = () => {
       const base = kind && last?.type === 'note' && last.kind === kind ? list.slice(0, -1) : list;
       return [...base, { id: `note-${Date.now()}`, type: 'note', kind, text }].slice(-MAX_MESSAGES);
     });
+  const noteRef = useRef(note);
+  noteRef.current = note;
   useEffect(() => saveStore({ speakReplies }), [speakReplies]);
   useEffect(() => saveStore({ draft }), [draft]);
   useEffect(() => saveStore({ open }), [open]);
@@ -221,7 +223,7 @@ const ClaudeVoice = () => {
   const send = useCallback(
     async (text, via) => {
       const clean = text.trim();
-      if (!clean) return;
+      if (!clean) return false;
       if (usedRef.current()) setMessages([]);
       setProgress('');
       setPhase('sending');
@@ -230,9 +232,20 @@ const ClaudeVoice = () => {
         setPhase('working');
         window.clearTimeout(workTimer.current);
         workTimer.current = window.setTimeout(() => setPhase('idle'), WORK_TIMEOUT_MS);
+        return true;
       } catch (err) {
-        setPhase(/not running/i.test(err.message) ? 'offline' : 'error');
+        // nothing on the PC answering (Serve gives 502 when the voice server is off)
+        const offline = /not running|failed to fetch|network|answered (404|502|503|504)/i.test(err.message);
+        setPhase(offline ? 'offline' : 'error');
         flash(err.message);
+        // also in the chat, where the bubble isn't shown
+        noteRef.current(
+          offline
+            ? 'Not sent: the voice session isn’t running on the PC (start tools\\claude-voice\\start-voice.ps1).'
+            : `Not sent: ${err.message}`,
+          'send-error',
+        );
+        return false;
       }
     },
     [flash],
@@ -669,11 +682,12 @@ const ClaudeVoice = () => {
     }
   };
 
-  const sendDraft = (e) => {
+  const sendDraft = async (e) => {
     e.preventDefault();
     const text = draft;
     setDraft('');
-    send(text, 'text');
+    // not sent: put the text back so nothing is lost
+    if (!(await send(text, 'text'))) setDraft((d) => d || text);
   };
 
   // "Send this?": what was heard, with Cancel / Retry / Send. It floats over
