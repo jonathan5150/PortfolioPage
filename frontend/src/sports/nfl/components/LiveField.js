@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getTeamRingColors } from '../../shared/utils/teamColors';
 import './LiveField.scss';
 
-// LIVE FIELD (development only for now): under a live NFL game's score bug, a
+// LIVE FIELD: under a live NFL game's score bug, a
 // small football field with each team's end zone, where the ball is, the line
 // of scrimmage and the first-down line, and the latest play (the one on the
 // ticker) played out on it: a run along the ground, a pass or a kick through

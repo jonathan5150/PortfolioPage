@@ -11,11 +11,7 @@ import { getGameConditions } from '../api/gameConditions';
 import useAsyncData from '../../shared/hooks/useAsyncData';
 import { getTeamBorderColor } from '../../shared/utils/teamColors';
 import { DRAWER_TRANSITION } from '../../shared/utils/detailsTiming';
-
-// the live field under a live game's score bug: on the dev server only for now
-// (production builds drop it, require and all)
-// eslint-disable-next-line global-require
-const LiveField = process.env.NODE_ENV === 'development' ? require('./LiveField').default : null;
+import LiveField from './LiveField';
 
 // Three score bug variants, matching the MLB app's Before / Live / After bugs.
 
@@ -334,7 +330,7 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
         {!status.isHalftime && <Marquee className="last-play" text={playText || ' '} />}
       </div>
 
-      {LiveField && <LiveField game={game} />}
+      <LiveField game={game} />
 
       <InfoDrawer open={showLinescore}>
         <Linescore game={game} chances={summary.data?.winChances} />
