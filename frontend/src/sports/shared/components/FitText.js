@@ -2,7 +2,8 @@ import React, { useLayoutEffect, useRef } from 'react';
 
 // One line of text that shrinks its font until it fits its container, so a
 // label like "FRI, NOV 13" is never cut off. It refits when the container
-// resizes or the text's own size changes (e.g. a different font loads).
+// resizes, when a font finishes loading, and when SETTINGS > FONT changes the
+// site's font (siteLook.js: <html data-font> and --site-font).
 const FitText = ({ children, min = 8, className = '' }) => {
   const ref = useRef(null);
 
@@ -25,11 +26,17 @@ const FitText = ({ children, min = 8, className = '' }) => {
     };
 
     fit();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(fit);
-    observer.observe(box);
     if (document.fonts?.ready) document.fonts.ready.then(fit).catch(() => {});
-    return () => observer.disconnect();
+    document.fonts?.addEventListener?.('loadingdone', fit);
+    const fontObserver = new MutationObserver(fit);
+    fontObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-font', 'style'] });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    observer?.observe(box);
+    return () => {
+      observer?.disconnect();
+      fontObserver.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', fit);
+    };
   }, [children, min]);
 
   return (

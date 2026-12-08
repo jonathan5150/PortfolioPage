@@ -1,0 +1,271 @@
+/* SETTINGS > STYLE (siteLook.js: <html data-look>): the page's moving
+   background and how its boxes are drawn. Classic (no data-look) is the site
+   as it was: the braided lines (SiteBackground.js). Every other style hides
+   the lines and draws its own background in two layers (.site-look-a / -b),
+   pure CSS, moving only by transform and opacity so the phone's GPU runs it
+   without repainting.
+   The background takes the COLORS accent (--look-a, and a deeper --look-b),
+   and while a game is open the two team colours instead, as the lines do
+   (useGameFocus marks the background .team-on and sets --bg-team-a / -b).
+   LOW graphics quality and reduced motion hold every background still. */
+
+.site-background {
+  --look-a: rgb(var(--accent-rgb, 245, 209, 107));
+  --look-b: rgb(var(--accent-deep-rgb, 196, 148, 16));
+}
+
+.site-background.team-on {
+  --look-a: var(--bg-team-a);
+  --look-b: var(--bg-team-b);
+}
+
+.site-look-layer {
+  position: absolute;
+  inset: -20%;
+  display: none;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* any style but Classic: its own layers instead of the lines */
+html[data-look] .site-look-layer {
+  display: block;
+}
+
+html[data-look] .site-background-layer {
+  display: none;
+}
+
+/* ---------- Aurora: big soft lights drifting across the dark ---------- */
+html[data-look='aurora'] .site-look-a {
+  background:
+    radial-gradient(40% 35% at 25% 30%, color-mix(in srgb, var(--look-a) 42%, transparent), transparent 70%),
+    radial-gradient(35% 30% at 75% 65%, color-mix(in srgb, var(--look-b) 45%, transparent), transparent 70%);
+  animation: look-drift-a 38s ease-in-out infinite alternate;
+}
+
+html[data-look='aurora'] .site-look-b {
+  background:
+    radial-gradient(30% 40% at 70% 20%, color-mix(in srgb, var(--look-a) 30%, transparent), transparent 70%),
+    radial-gradient(45% 30% at 20% 80%, color-mix(in srgb, var(--look-a) 22%, transparent), transparent 70%);
+  animation: look-drift-b 52s ease-in-out infinite alternate;
+}
+
+/* ---------- Starfield: two depths of stars drifting, the near ones twinkling ---------- */
+html[data-look='stars'] .site-look-a {
+  background-image:
+    radial-gradient(1.6px 1.6px at 20px 30px, #fff, transparent),
+    radial-gradient(1.3px 1.3px at 90px 70px, rgba(255, 255, 255, 0.85), transparent),
+    radial-gradient(2px 2px at 130px 110px, var(--look-a), transparent),
+    radial-gradient(1.3px 1.3px at 50px 125px, rgba(255, 255, 255, 0.75), transparent),
+    radial-gradient(1.6px 1.6px at 125px 20px, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 75px 95px, rgba(255, 255, 255, 0.6), transparent);
+  background-size: 150px 150px;
+  animation: look-rise 90s linear infinite;
+}
+
+html[data-look='stars'] .site-look-b {
+  background-image:
+    radial-gradient(2.6px 2.6px at 40px 60px, #fff, transparent),
+    radial-gradient(3px 3px at 220px 180px, var(--look-a), transparent),
+    radial-gradient(2.4px 2.4px at 300px 40px, rgba(255, 255, 255, 0.95), transparent),
+    radial-gradient(40px 40px at 160px 280px, color-mix(in srgb, var(--look-a) 12%, transparent), transparent);
+  background-size: 340px 340px;
+  animation: look-rise 50s linear infinite, look-twinkle 4s ease-in-out infinite alternate;
+}
+
+/* ---------- Retro Grid: a glowing horizon and a floor of lines rolling toward you ---------- */
+html[data-look='grid'] .site-look-a {
+  inset: 0;
+  background: radial-gradient(70% 45% at 50% 38%, color-mix(in srgb, var(--look-a) 30%, transparent), transparent 70%);
+}
+
+html[data-look='grid'] .site-look-b {
+  inset: auto -50% -10% -50%;
+  height: 70%;
+  transform-origin: 50% 0;
+  transform: perspective(300px) rotateX(62deg);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--look-a) 55%, transparent) 1.5px, transparent 1.5px),
+    linear-gradient(90deg, color-mix(in srgb, var(--look-a) 40%, transparent) 1.5px, transparent 1.5px);
+  background-size: 28px 28px;
+  animation: look-grid-roll 1.6s linear infinite;
+  -webkit-mask-image: linear-gradient(transparent, #000 30%);
+  mask-image: linear-gradient(transparent, #000 30%);
+}
+
+/* ---------- Waves: two tides rolling past at the bottom of the screen ---------- */
+html[data-look='waves'] .site-look-a,
+html[data-look='waves'] .site-look-b {
+  inset: auto -50% 0 -50%;
+  height: 45%;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 100' preserveAspectRatio='none'%3E%3Cpath d='M0 40 Q 50 10 100 40 T 200 40 T 300 40 T 400 40 V100 H0Z' fill='black'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 100' preserveAspectRatio='none'%3E%3Cpath d='M0 40 Q 50 10 100 40 T 200 40 T 300 40 T 400 40 V100 H0Z' fill='black'/%3E%3C/svg%3E");
+  -webkit-mask-size: 50% 100%;
+  mask-size: 50% 100%;
+}
+
+html[data-look='waves'] .site-look-a {
+  background: linear-gradient(color-mix(in srgb, var(--look-a) 32%, transparent), transparent 85%);
+  animation: look-slide 14s linear infinite;
+}
+
+html[data-look='waves'] .site-look-b {
+  height: 35%;
+  background: linear-gradient(color-mix(in srgb, var(--look-b) 40%, transparent), transparent 85%);
+  animation: look-slide 9s linear infinite reverse;
+}
+
+/* ---------- Bokeh: soft out-of-focus lights floating upward ---------- */
+html[data-look='bokeh'] .site-look-a {
+  background-image:
+    radial-gradient(circle at 15% 25%, color-mix(in srgb, var(--look-a) 28%, transparent) 0 22px, transparent 40px),
+    radial-gradient(circle at 70% 60%, color-mix(in srgb, var(--look-b) 30%, transparent) 0 30px, transparent 52px),
+    radial-gradient(circle at 40% 85%, color-mix(in srgb, var(--look-a) 22%, transparent) 0 16px, transparent 30px),
+    radial-gradient(circle at 85% 15%, color-mix(in srgb, var(--look-a) 20%, transparent) 0 26px, transparent 46px);
+  background-size: 420px 520px;
+  animation: look-rise 70s linear infinite;
+}
+
+html[data-look='bokeh'] .site-look-b {
+  background-image:
+    radial-gradient(circle at 30% 40%, color-mix(in srgb, var(--look-a) 18%, transparent) 0 40px, transparent 70px),
+    radial-gradient(circle at 80% 80%, color-mix(in srgb, var(--look-b) 22%, transparent) 0 34px, transparent 60px);
+  background-size: 600px 700px;
+  animation: look-rise 110s linear infinite, look-twinkle 9s ease-in-out infinite alternate;
+}
+
+/* ---------- Rain: thin streaks falling at a slant ---------- */
+html[data-look='rain'] .site-look-a,
+html[data-look='rain'] .site-look-b {
+  transform: rotate(12deg);
+}
+
+html[data-look='rain'] .site-look-a {
+  background-image: linear-gradient(transparent 0 60%, color-mix(in srgb, var(--look-a) 55%, transparent) 100%);
+  background-size: 3px 120px;
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 37px);
+  mask-image: repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 37px);
+  animation: look-fall 1.6s linear infinite;
+}
+
+html[data-look='rain'] .site-look-b {
+  background-image: linear-gradient(transparent 0 70%, rgba(255, 255, 255, 0.35) 100%);
+  background-size: 2px 180px;
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 61px);
+  mask-image: repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 61px);
+  animation: look-fall 2.4s linear infinite;
+}
+
+/* ---------- Pulse: rings radiating from the middle of the screen ---------- */
+html[data-look='pulse'] .site-look-a {
+  inset: -30%;
+  background: repeating-radial-gradient(
+    circle at 50% 45%,
+    transparent 0 58px,
+    color-mix(in srgb, var(--look-a) 28%, transparent) 60px 61.5px,
+    transparent 63.5px 120px
+  );
+  animation: look-pulse 6s linear infinite;
+}
+
+html[data-look='pulse'] .site-look-b {
+  inset: 0;
+  background: radial-gradient(40% 30% at 50% 45%, color-mix(in srgb, var(--look-b) 25%, transparent), transparent 70%);
+  animation: look-twinkle 6s ease-in-out infinite alternate;
+}
+
+/* ---------- Glass: a still wash of light behind frosted panels ---------- */
+html[data-look='glass'] .site-look-a {
+  background:
+    radial-gradient(55% 45% at 20% 20%, color-mix(in srgb, var(--look-a) 38%, transparent), transparent 70%),
+    radial-gradient(50% 45% at 85% 75%, color-mix(in srgb, var(--look-b) 42%, transparent), transparent 70%);
+  animation: look-drift-a 60s ease-in-out infinite alternate;
+}
+
+html[data-look='glass'] .site-look-b {
+  display: none;
+}
+
+/* ---------- Flat: no movement at all, just the plain page colour ---------- */
+html[data-look='flat'] .site-look-layer {
+  display: none;
+}
+
+/* ---------- the movements ---------- */
+@keyframes look-drift-a {
+  from { transform: translate3d(-6%, -4%, 0) rotate(0deg); }
+  to { transform: translate3d(6%, 5%, 0) rotate(8deg); }
+}
+
+@keyframes look-drift-b {
+  from { transform: translate3d(5%, 4%, 0) rotate(0deg); }
+  to { transform: translate3d(-6%, -5%, 0) rotate(-10deg); }
+}
+
+@keyframes look-rise {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -700px, 0); }
+}
+
+@keyframes look-twinkle {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+@keyframes look-grid-roll {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 0 28px, 0 0; }
+}
+
+@keyframes look-slide {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(25%, 0, 0); }
+}
+
+@keyframes look-fall {
+  from { background-position: 0 0; }
+  to { background-position: 0 240px; }
+}
+
+@keyframes look-pulse {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(1.35); opacity: 0.5; }
+}
+
+html[data-quality='low'] .site-look-layer {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-look-layer {
+    animation: none !important;
+  }
+}
+
+/* ---------- how each style draws the boxes on the sports pages ---------- */
+
+/* Glass: see-through frosted panels */
+html[data-look='glass'] .nfl-data-container .game-section,
+html[data-look='glass'] .nfl-data-container .gold-box {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+
+html[data-look='glass'] .nfl-data-container .nfl-scroll-panel .game-section::before,
+html[data-look='glass'] .nfl-data-container .nfl-scroll-panel .game-container::before {
+  background-color: rgba(255, 255, 255, 0.03) !important;
+}
+
+/* Flat: square corners and no shadows anywhere on the boxes */
+html[data-look='flat'] .nfl-data-container .game-section,
+html[data-look='flat'] .nfl-data-container .game-container,
+html[data-look='flat'] .nfl-data-container .gold-box,
+html[data-look='flat'] .nfl-data-container .nfl-control-button,
+html[data-look='flat'] .nfl-data-container .nfl-scroll-panel .game-section::before,
+html[data-look='flat'] .nfl-data-container .nfl-scroll-panel .game-container::before {
+  border-radius: 2px !important;
+  box-shadow: none !important;
+}

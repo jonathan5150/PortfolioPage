@@ -11,6 +11,11 @@ html[data-font] body *:not(code):not(pre):not(kbd) {
   font-family: var(--site-font) !important;
 }
 
+/* SETTINGS > FONT: each choice is written in its own font (siteLook.js) */
+html[data-font] body .font-preview {
+  font-family: var(--preview-font) !important;
+}
+
 /* ---------- shared theme plumbing ---------- */
 
 html[data-theme] .color-blend-line {
@@ -252,4 +257,185 @@ html[data-theme='poster'] .nfl-data-container .ufc-fight .team-logo-watermark {
   html[data-theme-logos] .nfl-data-container .team-logo-watermark {
     transition: none !important;
   }
+}
+
+/* ---------- SETTINGS > COLORS (siteLook.js: <html data-color>) ----------
+   The accent (--accent-rgb: the gold all over the sports pages, and the
+   moving lines behind them), a deeper shade of it (--accent-deep-rgb), the
+   cards, controls and menus (the --pv- colours above) and the page behind the
+   lines (--bg-base). Gold, the site as it was, is the default: no data-color.
+   All dark, so every white label and team colour reads as before. */
+:root {
+  --accent-rgb: 245, 209, 107;
+  --accent-deep-rgb: 196, 148, 16;
+  --bg-base: #0a0908;
+}
+
+html[data-color='midnight'] {
+  --accent-rgb: 125, 176, 255;
+  --accent-deep-rgb: 46, 98, 196;
+  --bg-base: #05080f;
+  --pv-card: rgba(15, 21, 36, 0.95);
+  --pv-card-border: #232f47;
+  --pv-inner: rgba(25, 33, 52, 0.9);
+  --pv-control: #121a2b;
+  --pv-control-border: #2b3954;
+  --pv-menu: #121a2b;
+  --pv-bar: rgba(12, 18, 31, 0.97);
+}
+
+html[data-color='emerald'] {
+  --accent-rgb: 52, 211, 153;
+  --accent-deep-rgb: 5, 122, 85;
+  --bg-base: #040b08;
+  --pv-card: rgba(12, 27, 21, 0.95);
+  --pv-card-border: #1f3a2f;
+  --pv-inner: rgba(20, 38, 31, 0.9);
+  --pv-control: #0f2019;
+  --pv-control-border: #28473a;
+  --pv-menu: #0f2019;
+  --pv-bar: rgba(10, 24, 18, 0.97);
+}
+
+html[data-color='crimson'] {
+  --accent-rgb: 248, 113, 113;
+  --accent-deep-rgb: 176, 32, 40;
+  --bg-base: #0d0505;
+  --pv-card: rgba(34, 14, 16, 0.95);
+  --pv-card-border: #452126;
+  --pv-inner: rgba(44, 22, 25, 0.9);
+  --pv-control: #261012;
+  --pv-control-border: #522a30;
+  --pv-menu: #261012;
+  --pv-bar: rgba(28, 11, 13, 0.97);
+}
+
+html[data-color='royal'] {
+  --accent-rgb: 196, 148, 255;
+  --accent-deep-rgb: 110, 60, 190;
+  --bg-base: #08050f;
+  --pv-card: rgba(24, 16, 38, 0.95);
+  --pv-card-border: #352650;
+  --pv-inner: rgba(33, 24, 50, 0.9);
+  --pv-control: #1b1229;
+  --pv-control-border: #3d2d5c;
+  --pv-menu: #1b1229;
+  --pv-bar: rgba(20, 13, 31, 0.97);
+}
+
+html[data-color='ice'] {
+  --accent-rgb: 103, 232, 249;
+  --accent-deep-rgb: 14, 128, 150;
+  --bg-base: #050a0d;
+  --pv-card: rgba(17, 27, 33, 0.95);
+  --pv-card-border: #253a45;
+  --pv-inner: rgba(26, 38, 45, 0.9);
+  --pv-control: #132027;
+  --pv-control-border: #2d4653;
+  --pv-menu: #132027;
+  --pv-bar: rgba(13, 22, 27, 0.97);
+}
+
+html[data-color='sunset'] {
+  --accent-rgb: 251, 146, 60;
+  --accent-deep-rgb: 180, 76, 14;
+  --bg-base: #0d0704;
+  --pv-card: rgba(33, 20, 13, 0.95);
+  --pv-card-border: #4a2e1d;
+  --pv-inner: rgba(43, 28, 19, 0.9);
+  --pv-control: #26170e;
+  --pv-control-border: #573722;
+  --pv-menu: #26170e;
+  --pv-bar: rgba(28, 17, 10, 0.97);
+}
+
+html[data-color='mono'] {
+  --accent-rgb: 229, 229, 229;
+  --accent-deep-rgb: 120, 120, 120;
+  --bg-base: #060606;
+  --pv-card: rgba(22, 22, 22, 0.95);
+  --pv-card-border: #333333;
+  --pv-inner: rgba(32, 32, 32, 0.9);
+  --pv-control: #171717;
+  --pv-control-border: #3d3d3d;
+  --pv-menu: #171717;
+  --pv-bar: rgba(16, 16, 16, 0.97);
+}
+
+html[data-color='neon'] {
+  --accent-rgb: 190, 242, 100;
+  --accent-deep-rgb: 95, 150, 20;
+  --bg-base: #030503;
+  --pv-card: rgba(14, 18, 12, 0.96);
+  --pv-card-border: #29351f;
+  --pv-inner: rgba(22, 28, 19, 0.9);
+  --pv-control: #10150d;
+  --pv-control-border: #334226;
+  --pv-menu: #10150d;
+  --pv-bar: rgba(11, 15, 9, 0.97);
+}
+
+html[data-color='rose'] {
+  --accent-rgb: 244, 114, 182;
+  --accent-deep-rgb: 170, 40, 110;
+  --bg-base: #0d050a;
+  --pv-card: rgba(33, 14, 26, 0.95);
+  --pv-card-border: #4a2139;
+  --pv-inner: rgba(43, 22, 35, 0.9);
+  --pv-control: #261020;
+  --pv-control-border: #552a43;
+  --pv-menu: #261020;
+  --pv-bar: rgba(28, 11, 22, 0.97);
+}
+
+html[data-color='teal'] {
+  --accent-rgb: 45, 212, 191;
+  --accent-deep-rgb: 13, 128, 115;
+  --bg-base: #040b0a;
+  --pv-card: rgba(12, 28, 27, 0.95);
+  --pv-card-border: #1f3d3a;
+  --pv-inner: rgba(20, 38, 36, 0.9);
+  --pv-control: #0f2120;
+  --pv-control-border: #2a4a46;
+  --pv-menu: #0f2120;
+  --pv-bar: rgba(10, 24, 23, 0.97);
+}
+
+html[data-color='copper'] {
+  --accent-rgb: 217, 137, 90;
+  --accent-deep-rgb: 150, 78, 38;
+  --bg-base: #0c0705;
+  --pv-card: rgba(31, 21, 16, 0.95);
+  --pv-card-border: #48311f;
+  --pv-inner: rgba(41, 29, 22, 0.9);
+  --pv-control: #24180f;
+  --pv-control-border: #533a27;
+  --pv-menu: #24180f;
+  --pv-bar: rgba(26, 17, 12, 0.97);
+}
+
+html[data-color='sky'] {
+  --accent-rgb: 56, 189, 248;
+  --accent-deep-rgb: 3, 105, 161;
+  --bg-base: #04090d;
+  --pv-card: rgba(13, 25, 35, 0.95);
+  --pv-card-border: #1f3a50;
+  --pv-inner: rgba(21, 35, 47, 0.9);
+  --pv-control: #0f1d29;
+  --pv-control-border: #2a4760;
+  --pv-menu: #0f1d29;
+  --pv-bar: rgba(10, 20, 29, 0.97);
+}
+
+html[data-color='ruby'] {
+  --accent-rgb: 244, 63, 94;
+  --accent-deep-rgb: 159, 18, 57;
+  --bg-base: #0d0406;
+  --pv-card: rgba(35, 12, 18, 0.95);
+  --pv-card-border: #4c1d29;
+  --pv-inner: rgba(45, 19, 26, 0.9);
+  --pv-control: #280e15;
+  --pv-control-border: #592533;
+  --pv-menu: #280e15;
+  --pv-bar: rgba(29, 10, 15, 0.97);
 }

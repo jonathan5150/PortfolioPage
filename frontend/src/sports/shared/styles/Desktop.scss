@@ -50,7 +50,7 @@
 
   .nfl-data-container .nfl-scroll-panel.user-scrolling,
   .nfl-data-container .nfl-scroll-panel > .side-rail.user-scrolling {
-    scrollbar-color: rgba(245, 209, 107, 0.4) transparent;
+    scrollbar-color: rgba(var(--accent-rgb), 0.4) transparent;
   }
 
   /* each day: its heading across the top, its games in a grid under it */

@@ -16,7 +16,7 @@
   transform: translateY(-50%);
   padding: 0 7px;
   border-radius: 8px;
-  background: rgba(245, 209, 107, 0.18);
+  background: rgba(var(--accent-rgb), 0.18);
   font-size: 9.5px;
   letter-spacing: 0.06em;
   line-height: 16px;
@@ -77,18 +77,18 @@
 }
 
 .nfl-data-container .account-input:focus {
-  border-color: #f5d16b;
-  box-shadow: 0 0 0 2px rgba(245, 209, 107, 0.2);
+  border-color: rgb(var(--accent-rgb));
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
 }
 
 .nfl-data-container .account-submit {
   width: 100%;
   margin-top: 1px;
   padding: 8px 4px;
-  border: 1px solid #f5d16b;
+  border: 1px solid rgb(var(--accent-rgb));
   border-radius: 5px;
-  background: rgba(245, 209, 107, 0.16);
-  color: #f5d16b;
+  background: rgba(var(--accent-rgb), 0.16);
+  color: rgb(var(--accent-rgb));
   font-family: 'DM Sans', sans-serif;
   font-size: 11px;
   font-weight: 800;
@@ -153,7 +153,7 @@
 }
 
 .nfl-data-container .account-who strong {
-  color: #f5d16b;
+  color: rgb(var(--accent-rgb));
   letter-spacing: 0.04em;
 }
 

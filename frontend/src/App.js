@@ -22,8 +22,10 @@ import './sports/shared/account/Account.scss';
 import './sports/shared/styles/PullToRefresh.scss';
 import LoadingField from './sports/shared/components/LoadingField';
 // the site's font and style (Bricolage Grotesque + Poster), over the moving
-// gold contour-line background
+// gold contour-line background; a FONT or STYLE picked in SETTINGS is put on
+// before the first paint (siteLook.js applies the saved choice as it loads)
 import './components/PortfolioComponents/SiteStyle/SiteStyle.css';
+import './sports/shared/utils/siteLook';
 import SiteBackground from './components/PortfolioComponents/SiteBackground/SiteBackground';
 
 // Every other page is downloaded only when it's opened, so a phone opening the

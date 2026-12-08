@@ -92,7 +92,7 @@
 }
 
 .nfl-data-container .ufc-fight-result.post {
-  color: #f5d16b;
+  color: rgb(var(--accent-rgb));
 }
 
 .nfl-data-container .ufc-fight-result.in {
@@ -104,7 +104,7 @@
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.12em;
-  color: rgba(245, 209, 107, 0.75);
+  color: rgba(var(--accent-rgb), 0.75);
   text-align: left;
   transition: opacity 0.55s ease;
 }
@@ -174,7 +174,7 @@
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: rgba(245, 209, 107, 0.8);
+  color: rgba(var(--accent-rgb), 0.8);
   text-align: center;
 }
 

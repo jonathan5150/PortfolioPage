@@ -14,7 +14,8 @@ import '../styles/LoadingField.scss';
 // while the phone is busy loading the page; a JavaScript timer would freeze
 // then. Every copy is also in step with the clock, so when one loading screen
 // hands over to the next the ball carries on turning instead of starting over.
-const GOLD = '#f5d16b';
+// the accent (gold, or the STYLE's colour): .sl-icon's color (LoadingField.scss)
+const GOLD = 'currentColor';
 const BLACK = '#0d0c0a';
 
 const Football = () => (

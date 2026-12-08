@@ -17,6 +17,7 @@
 - Dec 7 push (406fc57f, live and test): picks and grades made centrally by an hourly GitHub Actions job (`frontend/scripts/model-picks/`, `.github/workflows/model-picks.yml`, :17 past each hour; Actions was switched on for the repo) into D1 (`model_picks`, migration 0004, applied to both databases), frozen when a game starts, graded when final; pages only read them. Secrets CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (D1 edit) are set in the repo. First run graded every season (NFL 192, NBA 336, MLB 2,498 last season, NHL 482, UFC 581). Same push: retuned NFL bet rules, ML LIMIT default -200, PICKS filter everywhere, leans in every market for NBA totals / MLB / NHL, UFC month and year to date, new grades keys.
 - Dec 8 push: win chance trace behind every sport's period-by-period score rows (ESPN's per-play chances; NFL, NBA, MLB; the NHL has none), white haloed scores, score rows as wide as the team cells, panels under the games fade again while sliding. Then the NFL live field (`LiveField.js`: end zones, ball, line of scrimmage, line to gain, possession arrow, latest play animated) went live on both sites too. Then: an NHL estimate was tried and removed (ESPN has no hockey win chances; ours looked bad), so the NHL has no trace; the trace spans the rows' full width (`TRACE_FULL_WIDTH`) and fills both rows: each team's colour covers as much of the box as its win chance (away from the top, home from the bottom); no dashed midline; no gold tint on the leader's total.
 - Dec 8 push: FILTER replaces TEAMS + GAMES on every sport (`GamesFilter.js`: TEAMS / GAMES lists, linked counts, "N HIDDEN" on sections via `SectionCount.js`; the old per-card hide mode is gone); sport menu options show free sport photos (`SportTexture.js`, `public/images/sports/`, credits page linked from the menu); UFC's MAIN EVENT tag hides on an opened fight.
+- Dec 8 push 2: SETTINGS gets FONT (10 Google fonts), COLORS (14 schemes, html[data-color]; the sports pages' gold is now `--accent-rgb` / `--accent-deep-rgb`) and STYLE (10 page looks with their own animated backgrounds, html[data-look], `SiteBackground/SiteLooks.css`) as drop-downs (`SettingSelect.js`), all in `utils/siteLook.js`, saved in cookies and synced to accounts; holding a sport menu option shows its photo credit (credits link in SETTINGS).
 - `App.test.js` fails to parse (old, unrelated); other tests pass.
 - Nothing known broken.
 
@@ -34,7 +35,7 @@
 - Voice effort from the phone: type `/effort` in the Voice session in the Claude app (start with `start-voice.ps1 -RemoteControl`). A panel restart button was tried and removed: the dev-channel warning needs the terminal (remote desktop) on every start.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-08. FILTER menu and sport photos pushed to both sites; font and style settings in progress on dev.
+Last updated: 2026-12-08. Font, colors and style settings pushed to both sites.
 
 ## Deploy workflow: test first, then main
 

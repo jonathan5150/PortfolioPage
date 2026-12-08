@@ -3,6 +3,8 @@ import SlideOpen from './SlideOpen';
 import { useGraphicsQuality } from '../utils/graphicsQuality';
 import { useReverseLogoSizes } from '../utils/logoSizes';
 import AccountPanel from '../account/AccountPanel';
+import SettingSelect from './SettingSelect';
+import { COLORS, FONTS, STYLES, loadAllFonts, useSiteColor, useSiteFont, useSiteLook } from '../utils/siteLook';
 
 // SETTINGS, under MODEL on every sports page: a gold box that opens to the
 // site's settings, each remembered on this device:
@@ -11,6 +13,12 @@ import AccountPanel from '../account/AccountPanel';
 //                     (graphicsQuality.js)
 //   REVERSE LOGO SIZES  OFF (the default) or ON, which swaps the team logos'
 //                     closed and open sizes (logoSizes.js)
+//   FONT              ten typefaces, each shown in itself; Bricolage the default
+//   COLORS            colour schemes, each with its accent's swatch; Gold the default
+//   STYLE             the page's look: its moving background and how its boxes
+//                     are drawn; Classic (the braided lines) the default
+//   (FONT, COLORS and STYLE are drop-downs, SettingSelect.js; all three in
+//   utils/siteLook.js, saved in a cookie and to a signed-in visitor's account)
 // ACCOUNT sits just above it (account/AccountPanel.js).
 const OPTIONS = [
   { key: 'high', label: 'HIGH' },
@@ -25,6 +33,12 @@ const SettingsPanel = () => {
   const [open, setOpen] = useState(false);
   const [quality, setQuality] = useGraphicsQuality();
   const [reverseLogos, setReverseLogos] = useReverseLogoSizes();
+  const [font, setFont] = useSiteFont();
+  const [color, setColor] = useSiteColor();
+  const [look, setLook] = useSiteLook();
+  // which drop-down is open (one at a time)
+  const [menu, setMenu] = useState(null);
+  const toggleMenu = (name) => () => setMenu((m) => (m === name ? null : name));
   return (
     <>
       <AccountPanel />
@@ -34,7 +48,11 @@ const SettingsPanel = () => {
             type="button"
             className={`bet-results-toggle gold-box-text ${open ? 'open' : ''}`}
             aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
+            onClick={() => {
+              // each FONT choice is written in its own font: fetch them as it opens
+              if (!open) loadAllFonts();
+              setOpen((o) => !o);
+            }}
           >
             <span className="game-section-name">
               SETTINGS
@@ -73,6 +91,57 @@ const SettingsPanel = () => {
                     </button>
                   ))}
                 </div>
+              </div>
+              <SettingSelect
+                title="FONT"
+                options={FONTS}
+                value={font}
+                onChange={setFont}
+                open={menu === 'font'}
+                onToggle={toggleMenu('font')}
+                renderOption={(f) => (
+                  // each font's name in that font
+                  <span className="font-preview setting-font" style={{ '--preview-font': f.family }}>
+                    {f.label}
+                  </span>
+                )}
+              />
+              <SettingSelect
+                title="COLORS"
+                options={COLORS}
+                value={color}
+                onChange={setColor}
+                open={menu === 'color'}
+                onToggle={toggleMenu('color')}
+                renderOption={(c) => (
+                  <span className="setting-color" style={{ '--swatch': c.swatch }}>
+                    <span className="settings-swatch" aria-hidden="true" />
+                    {c.label}
+                  </span>
+                )}
+              />
+              <SettingSelect
+                title="STYLE"
+                options={STYLES}
+                value={look}
+                onChange={setLook}
+                open={menu === 'look'}
+                onToggle={toggleMenu('look')}
+                renderOption={(st) => (
+                  <span className="setting-look">
+                    <span className={`setting-look-preview look-preview-${st.key}`} aria-hidden="true" />
+                    <span className="setting-look-text">
+                      {st.label}
+                      <span className="setting-look-note">{st.note}</span>
+                    </span>
+                  </span>
+                )}
+              />
+              {/* the sport menu's photos (SportTexture.js): their licences ask for credit */}
+              <div className="settings-credits">
+                <a href={`${process.env.PUBLIC_URL || ''}/images/sports/credits.html`} target="_blank" rel="noreferrer">
+                  Sport photo credits
+                </a>
               </div>
             </div>
           </SlideOpen>

@@ -10,7 +10,7 @@
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: #f5d16b;
+  color: rgb(var(--accent-rgb));
   text-align: left;
 }
 
@@ -75,7 +75,7 @@
 }
 
 .nfl-data-container .league-win {
-  color: #f5d16b;
+  color: rgb(var(--accent-rgb));
   font-weight: 700;
 }
 
@@ -101,7 +101,7 @@
 }
 
 .nfl-data-container .league-roster-row.open {
-  border-color: rgba(245, 209, 107, 0.6);
+  border-color: rgba(var(--accent-rgb), 0.6);
 }
 
 .nfl-data-container .league-roster-row .league-box-scroll {
@@ -200,8 +200,8 @@
 }
 
 .nfl-data-container .league-bases .base.on {
-  background: #f5d16b;
-  border-color: #f5d16b;
+  background: rgb(var(--accent-rgb));
+  border-color: rgb(var(--accent-rgb));
 }
 
 .nfl-data-container .league-bases .second {
@@ -238,7 +238,7 @@
 
 .nfl-data-container .league-day-picker {
   padding: 8px;
-  border: 1px solid rgba(245, 209, 107, 0.7);
+  border: 1px solid rgba(var(--accent-rgb), 0.7);
   border-radius: 8px;
   background: rgba(32, 32, 32, 0.98);
 }
@@ -289,7 +289,7 @@
   box-sizing: border-box;
   appearance: none;
   -webkit-appearance: none;
-  border: 1.5px solid var(--player-accent, rgba(245, 209, 107, 0.7));
+  border: 1.5px solid var(--player-accent, rgba(var(--accent-rgb), 0.7));
   border-radius: 7px;
   background: rgba(20, 20, 20, 0.92);
   color: #ffffff;
@@ -310,7 +310,7 @@
   margin-top: -2px;
   border-left: 5px solid transparent;
   border-right: 5px solid transparent;
-  border-top: 6px solid #f5d16b;
+  border-top: 6px solid rgb(var(--accent-rgb));
   pointer-events: none;
 }
 
@@ -375,10 +375,10 @@
   padding: 0 22px 0 9px;
   appearance: none;
   -webkit-appearance: none;
-  border: 1px solid rgba(245, 209, 107, 0.7);
+  border: 1px solid rgba(var(--accent-rgb), 0.7);
   border-radius: 6px;
   background: rgba(20, 20, 20, 0.85);
-  color: #f5d16b;
+  color: rgb(var(--accent-rgb));
   font-family: 'DM Sans', sans-serif;
   font-size: 11px;
   font-weight: 800;
@@ -401,7 +401,7 @@
   margin-top: -2px;
   border-left: 4px solid transparent;
   border-right: 4px solid transparent;
-  border-top: 5px solid #f5d16b;
+  border-top: 5px solid rgb(var(--accent-rgb));
   pointer-events: none;
 }
 

@@ -5,7 +5,7 @@
   z-index: -40;
   overflow: hidden;
   pointer-events: none;
-  background-color: #0a0908;
+  background-color: var(--bg-base, #0a0908); /* the STYLE's page colour (SiteStyle.css) */
 }
 
 /* one canvas of the repeating 400 x 200 tile of lines (drawn in its colour by

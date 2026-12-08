@@ -27,7 +27,7 @@
   position: absolute;
   inset: -10px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(245, 209, 107, 0.24), transparent 68%);
+  background: radial-gradient(circle, rgba(var(--accent-rgb), 0.24), transparent 68%);
   animation: sl-halo 0.8s ease-in-out infinite;
   animation-delay: var(--sl-phase, 0s);
   will-change: transform, opacity;
@@ -47,7 +47,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 0 6px rgba(245, 209, 107, 0.45));
+  filter: drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.45));
 }
 
 .sports-loading .sl-caption {
@@ -56,7 +56,7 @@
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(245, 209, 107, 0.8);
+  color: rgba(var(--accent-rgb), 0.8);
 }
 
 @keyframes sl-turn {
@@ -161,4 +161,9 @@
   .sports-loading .sl-ball .sl-icon {
     animation: none;
   }
+}
+
+/* the ball's lines take the accent: gold, or the STYLE's colour (SiteStyle.css) */
+.sl-icon {
+  color: rgb(var(--accent-rgb, 245, 209, 107));
 }

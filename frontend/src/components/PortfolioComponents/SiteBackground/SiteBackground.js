@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import '../../../sports/shared/utils/graphicsQuality';
 import './SiteBackground.css';
+import './SiteLooks.css';
 
 // The site's background on every page: "tight braid", two sets of thin
 // contour lines rolling sideways past each other in opposite directions over
@@ -38,6 +39,11 @@ const TILE_W = 400;
 const TILE_H = 200;
 const FILES = { a: '/bg/braid-tight-a.svg', b: '/bg/braid-tight-b.svg' };
 const GOLD = '#f5d16b';
+// the lines' colour: the STYLE's accent (SiteStyle.css: --accent-rgb), gold by default
+const accentColor = () => {
+  const rgb = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim();
+  return rgb ? `rgb(${rgb})` : GOLD;
+};
 const TEAM_FADE_MS = 900; // the team set fades out in 0.8s (SiteBackground.css)
 
 // how sharp the canvases are drawn: the screen's own sharpness, at most 2x
@@ -107,8 +113,8 @@ const SiteBackground = () => {
     let cancelled = false;
     const L = layers.current;
     const teamColours = () => ({
-      a: bg.style.getPropertyValue('--bg-team-a').trim() || GOLD,
-      b: bg.style.getPropertyValue('--bg-team-b').trim() || GOLD,
+      a: bg.style.getPropertyValue('--bg-team-a').trim() || accentColor(),
+      b: bg.style.getPropertyValue('--bg-team-b').trim() || accentColor(),
     });
     const paintTeam = () => {
       const { a, b } = teamColours();
@@ -138,8 +144,8 @@ const SiteBackground = () => {
     };
     const paintAll = () => {
       if (!images) return;
-      paint(L.goldA, images.a, GOLD);
-      paint(L.goldB, images.b, GOLD);
+      paint(L.goldA, images.a, accentColor());
+      paint(L.goldB, images.b, accentColor());
       if (bg.classList.contains('team-on')) paintTeam();
     };
 
@@ -157,6 +163,9 @@ const SiteBackground = () => {
     // the team colours and .team-on are set on the background by useGameFocus
     const observer = new MutationObserver(update);
     observer.observe(bg, { attributes: true, attributeFilter: ['class', 'style'] });
+    // new COLORS (SETTINGS): the lines are drawn again in its accent
+    const styleObserver = new MutationObserver(() => paintAll());
+    styleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-color'] });
 
     // a new size (a turned phone, a resized window): drawn again to fit. The
     // layers are as tall as the screen with the address bar hidden (100lvh),
@@ -178,6 +187,7 @@ const SiteBackground = () => {
     return () => {
       cancelled = true;
       observer.disconnect();
+      styleObserver.disconnect();
       window.removeEventListener('resize', onResize);
       cancelAnimationFrame(frame);
       clearTimeout(freeTimer);
@@ -190,6 +200,9 @@ const SiteBackground = () => {
       <canvas className="site-background-layer rolls-right team" ref={set('teamA')} />
       <canvas className="site-background-layer rolls-left gold" ref={set('goldB')} />
       <canvas className="site-background-layer rolls-left team" ref={set('teamB')} />
+      {/* SETTINGS > STYLE: every style but Classic draws its background here (SiteLooks.css) */}
+      <div className="site-look-layer site-look-a" />
+      <div className="site-look-layer site-look-b" />
     </div>
   );
 };

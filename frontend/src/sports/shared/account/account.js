@@ -5,13 +5,19 @@ import { applyPreference, readPreference, setPreferenceWriteListener } from '../
 // devices. The server side is functions/api/[[path]].js (Cloudflare D1).
 //
 // Synced so far: the TEAMS choices for each sport (selectedTeams for the NFL,
-// selectedTeams:<league> for the others). When someone signs in, what's in
+// selectedTeams:<league> for the others), and the site's FONT, COLORS and
+// STYLE (siteFont, siteColor, siteLook: utils/siteLook.js). When someone signs in, what's in
 // their account replaces this device's choices; anything the account doesn't
 // have yet is copied up from this device (so a new account starts with the
 // choices already made). After that every change is saved to the account.
 // Signing out leaves this device's choices as they are.
 
-export const isSyncedPreference = (key) => key === 'selectedTeams' || key.startsWith('selectedTeams:');
+export const isSyncedPreference = (key) =>
+  key === 'selectedTeams' ||
+  key.startsWith('selectedTeams:') ||
+  key === 'siteFont' ||
+  key === 'siteColor' ||
+  key === 'siteLook';
 
 // status: 'checking' (first look), 'out', 'in', or 'unavailable' (no accounts
 // on this copy of the site, or the server can't be reached)

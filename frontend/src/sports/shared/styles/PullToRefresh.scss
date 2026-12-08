@@ -11,11 +11,11 @@
   justify-content: center;
   width: 38px;
   height: 38px;
-  border: 1px solid rgba(245, 209, 107, 0.7);
+  border: 1px solid rgba(var(--accent-rgb), 0.7);
   border-radius: 50%;
   background: rgba(29, 29, 29, 0.95);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-  color: rgba(245, 209, 107, 0.65);
+  color: rgba(var(--accent-rgb), 0.65);
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, -44px);
@@ -32,8 +32,8 @@
 
 /* far enough: let go to refresh */
 .pull-refresh.ready {
-  color: #f5d16b;
-  border-color: #f5d16b;
+  color: rgb(var(--accent-rgb));
+  border-color: rgb(var(--accent-rgb));
 }
 
 .pull-refresh-icon {
