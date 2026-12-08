@@ -14,16 +14,16 @@ import { fightLeg } from '../shared/utils/parlayLegs';
 import TeamCell from '../shared/components/TeamCell';
 import useAsyncData from '../shared/hooks/useAsyncData';
 import usePersistentState from '../shared/hooks/usePersistentState';
-import { betReturn } from '../shared/api/picks';
 import { fmtOdds } from '../shared/api/betting';
-import { loadUfcModel, ufcPicks, gradeUfcPicks, decimalPrice, METHOD_LABEL } from './api/ufcModel';
+import { loadUfcModel, gradeUfcPicks, decimalPrice, METHOD_LABEL } from './api/ufcModel';
 import ModelPanel from '../shared/components/ModelPanel';
+import UfcModelResults, { UFC_MARKET_OPTIONS } from './UfcModelResults';
+import PicksStamp from '../shared/components/PicksStamp';
+import { picksForGame } from '../shared/api/modelGrading';
 import SettingsPanel from '../shared/components/SettingsPanel';
-import ModelSection from '../shared/components/ModelSection';
 import { peekOdds, preloadOdds } from '../shared/utils/preloadOdds';
 import useGameFocus, { lineColorFrom } from '../shared/hooks/useGameFocus';
 import useBackgroundPrefetch, { byPriority } from '../shared/hooks/useBackgroundPrefetch';
-import { runWithConcurrency } from '../shared/api/http';
 import {
   etDay,
   getUfcFightDetails,
@@ -75,17 +75,6 @@ const asCompetitor = (fighter, color) =>
   };
 
 // ---------- picks: the backtested UFC model (see ufcModel.js) ----------
-
-// a fight's picks, with the tale of the tape filling in newcomers (all cached)
-const fightPicks = async (eventId, fight) => {
-  const [model, odds, red, blue] = await Promise.all([
-    loadUfcModel(),
-    getUfcOdds(eventId, fight.id, { final: fight.status.state !== 'pre' }).catch(() => null),
-    fight.red ? getUfcFighter(fight.red.id).catch(() => null) : null,
-    fight.blue ? getUfcFighter(fight.blue.id).catch(() => null) : null,
-  ]);
-  return odds ? ufcPicks(model, fight, odds, { red, blue }) : null;
-};
 
 const pct = (p) => `${Math.round(p * 100)}%`;
 const ResultCorner = ({ grade }) =>
@@ -179,18 +168,25 @@ const TaleRow = ({ label, red, blue }) => (
 const FightPanel = ({ eventId, fight, details }) => {
   const final = fight.status.state === 'post';
   const data = useAsyncData(async () => {
-    const [red, blue, odds, model] = await Promise.all([
+    const [red, blue, odds] = await Promise.all([
       fight.red ? getUfcFighter(fight.red.id).catch(() => null) : null,
       fight.blue ? getUfcFighter(fight.blue.id).catch(() => null) : null,
       getUfcOdds(eventId, fight.id, { final }).catch(() => null),
-      loadUfcModel().catch(() => null),
     ]);
-    return { red, blue, odds, model };
+    return { red, blue, odds };
   }, [eventId, fight.id, final]);
+  // the picks come from the site's server (made hourly, locked once the fight
+  // starts), the same ones every visitor and the MODEL results see
+  const modelPicks = useAsyncData(
+    () => picksForGame('ufc', { ...fight, eventId }),
+    [eventId, fight.id, fight.status.state],
+    { keepPrevious: true },
+  );
   if (data.loading && !data.data) return <div className="bet-message">Loading the tale of the tape…</div>;
-  const { red, blue, odds, model } = data.data || {};
-  const picks = model && odds ? ufcPicks(model, fight, odds, { red, blue }) : null;
-  const grades = picks ? gradeUfcPicks(picks, fight, details?.result) : null;
+  const { red, blue, odds } = data.data || {};
+  const found = modelPicks.data?.picks ? modelPicks.data : null;
+  const picks = found?.picks || null;
+  const grades = picks && final ? gradeUfcPicks(picks, fight, details?.result) : null;
   return (
     <div className="ufc-panel">
       <div className="ufc-tape">
@@ -255,6 +251,12 @@ const FightPanel = ({ eventId, fight, details }) => {
               <MethodPick m={picks.method} grade={grades?.method} />
             </div>
           )}
+          {!picks && (
+            <div className="bet-message small">
+              {modelPicks.loading ? 'Loading the picks…' : 'No picks yet: the server makes them hourly once odds are posted.'}
+            </div>
+          )}
+          <PicksStamp found={found} />
         </>
       ) : (
         <div className="bet-message small">No odds posted for this fight.</div>
@@ -390,76 +392,6 @@ const FightCard = ({ eventId, fight, details, sectionsReady, isOpen, onToggle, h
 };
 
 // ---------- the event's model results ----------
-
-const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const signed = (n) => `${n > 0.004 ? '+' : n < -0.004 ? '-' : ''}${money(n)}`;
-const tone = (n) => (n > 0.004 ? 'up' : n < -0.004 ? 'down' : 'even');
-
-const tally = (rows, key) =>
-  rows.reduce((a, g) => ({ W: a.W + (g[key] === 'W' ? 1 : 0), L: a.L + (g[key] === 'L' ? 1 : 0) }), { W: 0, L: 0 });
-
-const RecordRow = ({ label, rec, profit }) => (
-  <div className="season-row total">
-    <span>{label}</span>
-    <span className="prediction-record-wl">
-      {rec.W}-{rec.L}
-    </span>
-    <span className="prediction-record-pct">
-      {rec.W + rec.L ? `${Math.round((rec.W / (rec.W + rec.L)) * 100)}%` : '—'}
-    </span>
-    {profit === undefined ? <span /> : <span className={`bet-return ${tone(profit)}`}>{signed(profit)}</span>}
-  </div>
-);
-
-// the model results section of the MODEL dropdown, at its unit size (mounted
-// only while the dropdown is open, so nothing is graded until then)
-const EventModelResults = ({ event, details, stake }) => {
-  const finished = useMemo(() => event.fights.filter((f) => f.status.state === 'post'), [event]);
-  const graded = useAsyncData(
-    async () => {
-      const model = await loadUfcModel();
-      const results = await runWithConcurrency(
-        finished.map((fight) => async () => {
-          const picks = model ? await fightPicks(event.id, fight) : null;
-          const g = picks ? gradeUfcPicks(picks, fight, details?.[fight.id]?.result) : null;
-          return g ? { ...g, price: picks.winner.price } : null;
-        }),
-        4,
-      );
-      return results.map((r) => (r.ok ? r.value : null)).filter(Boolean);
-    },
-    [event.id, finished.length, Boolean(details)],
-    { enabled: finished.length > 0 },
-  );
-  const rows = graded.data || [];
-  const winners = tally(rows, 'winner');
-  const profitOf = (list) =>
-    list.reduce((a, g) => a + (g.winner === 'P' ? 0 : betReturn(stake, g.price, g.winner) - stake), 0);
-  return (
-    <>
-      <ModelSection title="THIS CARD'S RESULTS">
-        {!finished.length ? (
-          <div className="prediction-record-loading">No finished fights on this card yet.</div>
-        ) : !graded.data ? (
-          <div className="prediction-record-loading">Grading the card…</div>
-        ) : (
-          <>
-            <RecordRow label="Winner picks" rec={winners} profit={profitOf(rows)} />
-            <RecordRow label="Rounds O/U" rec={tally(rows, 'rounds')} />
-            <RecordRow label="Method" rec={tally(rows, 'method')} />
-          </>
-        )}
-      </ModelSection>
-      <ModelSection title="ABOUT THE MODEL">
-        <div className="league-model-note">
-          Winner bets are the model's value picks (often underdogs); every other winner pick is a lean on the likelier
-          fighter. On the last year of fights it held out, the model's value picks went 43-39 (44 underdogs) for about
-          break-even, rounds picks were right 60% of the time and method picks 49%.
-        </div>
-      </ModelSection>
-    </>
-  );
-};
 
 // ---------- page ----------
 
@@ -840,8 +772,10 @@ const UfcPage = () => {
             {/* side-rail: beside the fights on a wide screen, under them on a phone */}
             <div className="side-rail">
               {event && !showLoader && (
-                <ModelPanel pickFilters={false}>
-                  {({ unit }) => <EventModelResults event={event} details={cardDetails} stake={unit} />}
+                <ModelPanel marketOptions={UFC_MARKET_OPTIONS}>
+                  {({ unit, scope, filter, minOdds }) => (
+                    <UfcModelResults event={event} stake={unit} scope={scope} filter={filter} minOdds={minOdds} />
+                  )}
                 </ModelPanel>
               )}
               {!showLoader && <SettingsPanel />}

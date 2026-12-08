@@ -1,16 +1,14 @@
 import React from 'react';
 
 // The MODEL dropdown's filters (see ModelPanel): one row of small dropdowns at
-// the top: the unit size, which market, and the moneyline limit. They change
-// the results and the season totals.
+// the top: the unit size, every pick or only the bets, which market, and the
+// moneyline limit. They change the results and the season totals.
 
 export const UNITS = [10, 25, 50, 100];
 
 // Every pick is a flat bet (the unit size) at its pregame price.
-// betsOption adds BETS ONLY (the NBA: only the picks marked as bets, all markets).
-export const betFilters = (spreadLabel, betsOption = false) => [
+export const betFilters = (spreadLabel) => [
   { key: 'all', label: 'ALL' },
-  ...(betsOption ? [{ key: 'bets', label: 'BETS ONLY' }] : []),
   { key: 'winner', label: 'MONEYLINE' },
   { key: 'spread', label: spreadLabel.toUpperCase() },
   { key: 'total', label: 'O/U' },
@@ -21,8 +19,15 @@ export const betFilters = (spreadLabel, betsOption = false) => [
 export const MIN_ODDS = [null, -200, -300, -500];
 export const allowed = (bet, minOdds) => !(minOdds && bet.key === 'winner' && bet.price < minOdds);
 
+// PICKS: every pick (ALL) or only the ones the engine marks as bets (BETS
+// ONLY; the rest are leans), in every sport.
+export const SCOPES = [
+  { key: 'all', label: 'ALL' },
+  { key: 'bets', label: 'BETS ONLY' },
+];
+
 // Which picks a record counts: 'all' (every pick) or 'bets' (only the picks
-// marked as bets: the NBA's edge bets, chosen with the BETS ONLY market)
+// marked as bets)
 export const inScope = (bets, scope = 'all') => (bets || []).filter((b) => scope === 'all' || b.bet);
 
 // One filter: its title above a gold box showing the current choice; tapping
@@ -47,35 +52,39 @@ const FilterSelect = ({ title, options, value, onChange }) => (
   </label>
 );
 
-// The row of filters. pickFilters: false shows just the unit size (UFC).
+// The row of filters: the same four on every sport. marketOptions replaces the
+// MARKET list (UFC: winner, rounds, method).
 export const Filters = ({
   unit,
   setUnit,
+  scope,
+  setScope,
   filter,
   setFilter,
   minOdds,
   setMinOdds,
   spreadLabel,
-  pickFilters = true,
-  betsOption = false,
+  marketOptions = null,
 }) => (
-  <div className={`model-filters ${pickFilters ? '' : 'unit-only'}`}>
+  <div className="model-filters">
     <FilterSelect
       title="UNIT"
       options={UNITS.map((u) => ({ key: u, label: `$${u}` }))}
       value={unit}
       onChange={setUnit}
     />
-    {pickFilters && (
-      <>
-        <FilterSelect title="MARKET" options={betFilters(spreadLabel, betsOption)} value={filter} onChange={setFilter} />
-        <FilterSelect
-          title="ML LIMIT"
-          options={MIN_ODDS.map((odds) => ({ key: odds, label: odds === null ? 'OFF' : String(odds) }))}
-          value={minOdds}
-          onChange={setMinOdds}
-        />
-      </>
-    )}
+    <FilterSelect title="PICKS" options={SCOPES} value={scope} onChange={setScope} />
+    <FilterSelect
+      title="MARKET"
+      options={marketOptions || betFilters(spreadLabel)}
+      value={filter}
+      onChange={setFilter}
+    />
+    <FilterSelect
+      title="ML LIMIT"
+      options={MIN_ODDS.map((odds) => ({ key: odds, label: odds === null ? 'OFF' : String(odds) }))}
+      value={minOdds}
+      onChange={setMinOdds}
+    />
   </div>
 );

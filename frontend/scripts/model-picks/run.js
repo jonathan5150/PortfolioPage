@@ -1,0 +1,131 @@
+// The hourly model picks job (GitHub Actions: .github/workflows/model-picks.yml).
+// Makes every upcoming game's picks with the app's own code, freezes them once
+// the game starts, grades them once it's final, and writes it all into the
+// site's D1 database through Cloudflare's API. The page only reads them, so
+// every visitor sees the same picks and grades (see entry.js and
+// src/sports/shared/api/modelGrading.js).
+//
+//   node scripts/model-picks/run.js [--leagues=nfl,nba,mlb,nhl,ufc] [--minutes=40] [--backfill] [--dry]
+//
+// Needs CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (a token with D1 edit) and
+// D1_DATABASE_ID (the database to fill: the live or the test one). --dry (or
+// no token) reads nothing, writes nothing and prints what it would do.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const args = process.argv.slice(2);
+const opt = (name, fallback) => (args.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1] || fallback;
+const flag = (name) => args.includes(`--${name}`);
+const log = (...m) => console.log('[model-picks]', ...m);
+
+const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token, D1_DATABASE_ID: database } = process.env;
+const dry = flag('dry') || !(account && token && database);
+const leagues = opt('leagues', 'nfl,nba,mlb,nhl,ufc').split(',');
+const minutes = Number(opt('minutes', '40'));
+
+const bundle = () =>
+  new Promise((resolve, reject) => {
+    // webpack comes with react-scripts; it understands the app's ES modules
+    // eslint-disable-next-line global-require, import/no-extraneous-dependencies
+    const webpack = require('webpack');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'model-picks-'));
+    webpack(
+      {
+        mode: 'none',
+        target: 'node',
+        entry: path.join(__dirname, 'entry.js'),
+        output: { path: dir, filename: 'model-picks.cjs', library: { type: 'commonjs2' } },
+        resolve: { extensions: ['.js', '.json'] },
+        module: { rules: [{ test: /\.m?js$/, resolve: { fullySpecified: false } }] },
+        devtool: false,
+        performance: { hints: false },
+        optimization: { minimize: false },
+        plugins: [new webpack.DefinePlugin({ 'process.env.NODE_ENV': JSON.stringify('production') })],
+      },
+      (err, result) => {
+        if (err) return reject(err);
+        if (result.hasErrors()) return reject(new Error(result.toString({ all: false, errors: true })));
+        return resolve(path.join(dir, 'model-picks.cjs'));
+      },
+    );
+  });
+
+// D1 over Cloudflare's HTTP API: one statement per call, retried on a hiccup.
+// Calls are spaced out to stay under the API's rate limit (1,200 calls per
+// five minutes): a first run under new rules stores a whole season.
+const SPACING_MS = 300;
+let nextCall = 0;
+const turn = async () => {
+  const wait = nextCall - Date.now();
+  nextCall = Math.max(Date.now(), nextCall) + SPACING_MS;
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+};
+const d1 = {
+  calls: 0,
+  async query(sql, params = []) {
+    const url = `https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${database}/query`;
+    for (let attempt = 1; ; attempt += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await turn();
+      d1.calls += 1;
+      let limited = false;
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ sql, params }),
+        });
+        // eslint-disable-next-line no-await-in-loop
+        const json = await response.json().catch(() => null);
+        if (json?.success) return json.result?.[0]?.results || [];
+        const why = JSON.stringify(json?.errors || response.status);
+        limited = response.status === 429;
+        if (attempt >= 5 || (response.status >= 400 && response.status < 500 && !limited)) {
+          throw new Error(`D1: ${why}`);
+        }
+      } catch (error) {
+        if (attempt >= 5 || /^D1:/.test(error.message)) throw error;
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((r) => setTimeout(r, (limited ? 15000 : 2000) * attempt));
+    }
+  },
+};
+
+const main = async () => {
+  if (typeof fetch !== 'function') throw new Error(`Node ${process.version} has no fetch`);
+  // on GitHub a missing secret must fail the run, not quietly do a dry run
+  if (process.env.GITHUB_ACTIONS && !flag('dry') && dry) {
+    throw new Error('CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN and D1_DATABASE_ID must be set');
+  }
+  const started = Date.now();
+  process.env.MODEL_RESULTS_PUBLIC = path.join(__dirname, '..', '..', 'public');
+  log(dry ? 'dry run: nothing is read or written' : `writing to D1 database ${database.slice(0, 8)}…`);
+  // eslint-disable-next-line global-require, import/no-dynamic-require
+  const app = require(process.env.MODEL_PICKS_BUNDLE || (await bundle()));
+  const deadline = started + minutes * 60 * 1000;
+  let failed = 0;
+  for (const lg of leagues) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await app.runLeague(lg, { db: dry ? null : d1, dry, backfill: flag('backfill'), deadline, log });
+    } catch (error) {
+      failed += 1;
+      log(`${lg}: failed (${error.message})`);
+    }
+  }
+  log(`done in ${Math.round((Date.now() - started) / 1000)}s`, JSON.stringify({ ...app.stats(), d1: d1.calls }));
+  if (failed === leagues.length) process.exitCode = 1;
+};
+
+main()
+  .catch((error) => {
+    log(`failed: ${error.message}`);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    // open sockets / timers in the app code mustn't hold the job open
+    setTimeout(() => process.exit(process.exitCode || 0), 100);
+  });

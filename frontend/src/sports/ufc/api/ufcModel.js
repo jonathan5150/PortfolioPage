@@ -236,7 +236,10 @@ export const fightSeconds = (fight, result) => {
 export const gradeUfcPicks = (picks, fight, result) => {
   if (!picks || fight.status.state !== 'post') return null;
   const decided = fight.red?.winner || fight.blue?.winner;
-  const winner = !decided ? 'P' : picks.winner.fighter?.winner ? 'W' : 'L';
+  // judged on the finished fight's corners (picks frozen before the fight
+  // hold the pre-fight fighter, whose winner flag was still unset)
+  const picked = [fight.red, fight.blue].find((f) => f && f.id === picks.winner.fighter?.id);
+  const winner = !decided ? 'P' : (picked ? picked.winner : picks.winner.fighter?.winner) ? 'W' : 'L';
   const secs = fightSeconds(fight, result);
   const rounds = secs === null ? null : (secs > picks.rounds.line * 300) === (picks.rounds.side === 'over') ? 'W' : 'L';
   const actual = resultMethod(result);

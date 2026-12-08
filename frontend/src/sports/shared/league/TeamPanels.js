@@ -21,11 +21,10 @@ import {
   getLeagueRoster,
   getLeagueTeamLeaders,
   getLeagueSummary,
-  getLeagueTeamSchedule,
   peekLeagueSummary,
 } from './leagueApi';
-import { buildLeaguePicks, restDays, scheduleGames } from './leaguePicks';
-import { loadNbaScoring, scoringFor } from './nbaScoring';
+import { picksForGame } from '../api/modelGrading';
+import PicksStamp from '../components/PicksStamp';
 
 const accent = (team) => washOut(getTeamColor(team) || 'rgba(120,120,120,0.6)', 0.15).replace(/[\d.]+\)$/, '1)');
 const LIVE_REFRESH_MS = 20000;
@@ -73,24 +72,7 @@ export const useLinesData = (lg, game, enabled) => {
     enabled: enabled && isLive,
     keepPrevious: true,
   });
-  // NBA: days of rest for each team, from the schedules the W/L rows load anyway
-  const rest = useAsyncData(
-    async () => {
-      const [a, h] = await Promise.all([
-        getLeagueTeamSchedule(lg, game.away?.teamId, game.season),
-        getLeagueTeamSchedule(lg, game.home?.teamId, game.season),
-      ]);
-      return restDays(game, scheduleGames([...a, ...h]));
-    },
-    [lg, game.id],
-    { enabled: enabled && lg === 'nba', keepPrevious: true },
-  );
-  // NBA: this season's results league-wide, for the scoring ratings behind the totals bet
-  const scoring = useAsyncData(() => loadNbaScoring(), [lg], {
-    enabled: enabled && lg === 'nba',
-    keepPrevious: true,
-  });
-  return { lines, liveLines, rest, scoring, mode, setMode };
+  return { lines, liveLines, mode, setMode };
 };
 
 // Hold a line to add it to the parlay (games that haven't finished).
@@ -185,29 +167,26 @@ const PickCard = ({ pick, game, grade, leg }) => {
 
 // data: useLinesData, kept by the game card so it's on hand before LINES opens
 export const LinesPanel = ({ lg, game, data }) => {
-  const { lines, liveLines, rest, scoring, mode, setMode } = data;
+  const { lines, liveLines, mode, setMode } = data;
   const odds = lines.data?.odds;
   const predictor = lines.data?.predictor;
   const isLive = game.status.state === 'in';
   const showLive = isLive && mode === 'live';
   const tableOdds = !isLive ? odds : showLive ? liveLines.data?.live : liveLines.data?.pregame || odds;
   const chance = showLive ? game.situation?.winProbability || null : predictor;
-  const picks = useMemo(
-    () =>
-      odds
-        ? buildLeaguePicks({ lg, game, odds, predictor, rest: rest.data, scoring: scoringFor(scoring.data, game) })
-        : null,
-    [lg, game, odds, predictor, rest.data, scoring.data],
-  );
+  // the picks come from the site's server (made hourly, locked once the game
+  // starts), the same ones every visitor and the MODEL results see
+  const modelPicks = useAsyncData(() => picksForGame(lg, game), [lg, game.id, game.status.state], {
+    keepPrevious: true,
+  });
+  const found = modelPicks.data;
+  const picks = found?.picks || null;
   const grades = useMemo(
-    () => (picks && game.status.state === 'post' ? gradeLinePicks(picks, game, odds) : null),
-    [picks, game, odds],
+    () => (found && game.status.state === 'post' ? gradeLinePicks(found.picks, game, found.lines) : null),
+    [found, game],
   );
   const toggle = isLive ? <LinesModeToggle mode={mode} onChange={setMode} /> : null;
-  // NBA picks depend on rest and the scoring ratings: wait for them so a pick
-  // never shows and then switches sides
-  const nbaWaiting = lg === 'nba' && ((rest.loading && !rest.data) || (scoring.loading && !scoring.data));
-  if ((lines.loading && !lines.data) || nbaWaiting) return <div className="bet-message">Loading lines…</div>;
+  if (lines.loading && !lines.data) return <div className="bet-message">Loading lines…</div>;
   if (!odds && !(showLive && tableOdds)) {
     return (
       <>
@@ -229,16 +208,23 @@ export const LinesPanel = ({ lg, game, data }) => {
       )}
       <WinBar game={game} chance={chance} />
       <div className="pick-lines">
-        {['winner', 'spread', 'total'].map((key) => (
-          <PickCard
-            key={key}
-            pick={picks?.[key]}
-            game={game}
-            grade={grades?.[key]}
-            leg={canBet(game) && odds ? pickLeg(teamGameLegs(lg, game, odds), picks?.[key]) : null}
-          />
-        ))}
+        {picks ? (
+          ['winner', 'spread', 'total'].map((key) => (
+            <PickCard
+              key={key}
+              pick={picks[key]}
+              game={game}
+              grade={grades?.[key]}
+              leg={canBet(game) && odds ? pickLeg(teamGameLegs(lg, game, odds), picks[key]) : null}
+            />
+          ))
+        ) : (
+          <div className="bet-message small">
+            {modelPicks.loading ? 'Loading the picks…' : 'No picks yet: the server makes them hourly once lines are posted.'}
+          </div>
+        )}
       </div>
+      <PicksStamp found={found} />
     </>
   );
 };

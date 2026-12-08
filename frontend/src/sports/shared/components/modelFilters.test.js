@@ -1,9 +1,9 @@
-import { betFilters, inScope } from './modelFilters';
+import { betFilters, inScope, SCOPES } from './modelFilters';
 
 describe('model filters', () => {
-  test('BETS ONLY is offered only when asked for (the NBA)', () => {
+  test('markets and PICKS are separate choices', () => {
     expect(betFilters('Spread').map((o) => o.key)).toEqual(['all', 'winner', 'spread', 'total']);
-    expect(betFilters('Spread', true).map((o) => o.key)).toEqual(['all', 'bets', 'winner', 'spread', 'total']);
+    expect(SCOPES.map((o) => o.key)).toEqual(['all', 'bets']);
   });
 
   test("a 'bets' scope counts only the picks marked as bets", () => {

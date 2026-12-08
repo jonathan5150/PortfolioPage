@@ -16,6 +16,7 @@ import { ParlayProvider } from '../components/ParlayContext';
 import ParlayBar from '../components/ParlayBar';
 import { ModelResults } from '../components/PredictionRecord';
 import ModelPanel from '../components/ModelPanel';
+import { MODEL_NOTES } from '../components/modelNotes';
 import SettingsPanel from '../components/SettingsPanel';
 import { graderFor, seasonLoaderFor } from '../api/modelGrading';
 import {
@@ -91,11 +92,6 @@ const dayLabel = (key) =>
 // what each league calls its spread
 const SPREAD_LABEL = { mlb: 'Run line', nhl: 'Puck line' };
 
-const MODEL_NOTES = {
-  nba: "The moneyline and spread go on every NBA game, made and graded at the opening line and price. BETs: the better-rested team (2+ more days off) once both teams are 10+ games in (+7.4% on the spread and +10.0% on the moneyline at the opening prices over six seasons); every other one is a lean on the opening favourite. The total is only picked once it has moved from the opener: up with the home team more rested (the over), or down in a close game, a favourite shorter than -150 (the under). Those went 42-25 this season and 153-109 last season, at the line at game time; any other game is a PASS on the total. Pick BETS ONLY in MARKET to see just the bets.",
-  mlb: "Each market is only picked in a spot that made money at the closing prices in both 2025 and 2026; every other game is a PASS in that market. Moneyline: the road team when the total is over 8.5 and the price has held steady (+4.6% over 421 games in 2026, +8.1% over 230 in 2025). Run line: the road team when the favourite is -150 to -199 and the total is over 8.5 (+11.3% over 211, +15.0% over 163). Total: the under when a total over 8.5 has moved up (+0.9% over 351, +0.8% over 327: a thin edge). Picked and graded at the line at game time. Two seasons of profit is no promise of the next.",
-  nhl: "Each market is only picked in a spot that made money at the closing prices this season and last; every other game is a PASS in that market. Moneyline: the road team in a close game (favourite shorter than -150) whose price has held steady (+3.4% over 103 games this season, +6.4% over 349 last). Puck line: the road team's +1.5 when the home team is a favourite shorter than -150 (+4.7% over 132, +5.5% over 448). Total: follow a move of half a goal or more from the opener (+18.6% over 79, +4.3% over 371). Picked and graded at the line at game time. Two seasons of profit is no promise of the next.",
-};
 
 // ---------- the page ----------
 
@@ -498,7 +494,7 @@ const TeamSportPage = ({ lg }) => {
               {/* side-rail: beside the games on a wide screen, under them on a phone */}
               <div className="side-rail">
                 {day && !showLoader && (
-                  <ModelPanel spreadLabel={SPREAD_LABEL[lg] || 'Spread'} betsOption={lg === 'nba'}>
+                  <ModelPanel spreadLabel={SPREAD_LABEL[lg] || 'Spread'}>
                     {({ unit, scope, filter, minOdds }) => (
                       <>
                         <ModelResults

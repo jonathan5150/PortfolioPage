@@ -1,10 +1,11 @@
+/* global globalThis */
 // Browser stand-ins for running the app's grading code in Node (see
-// precompute.js). Imported first, so it runs before any app module.
+// run.js). Imported first, so it runs before any app module.
 /* eslint-disable no-restricted-globals */
 const fs = require('fs');
 const path = require('path');
 
-// set by precompute.js (the bundle runs from a temp folder)
+// set by run.js (the bundle runs from a temp folder)
 const PUBLIC = process.env.MODEL_RESULTS_PUBLIC || path.join(process.cwd(), 'public');
 
 if (typeof globalThis.window === 'undefined') globalThis.window = globalThis;
@@ -28,7 +29,7 @@ const PROXIES = [
   ['/espn/core/', 'https://sports.core.api.espn.com/'],
   ['/nflverse/', 'https://github.com/nflverse/nflverse-data/releases/download/'],
 ];
-// the graded games the site already has (precompute.js sets the site)
+// a copy of the site (run.js may set it)
 const SOURCE = (process.env.MODEL_RESULTS_SOURCE || '').replace(/\/$/, '');
 if (SOURCE) {
   PROXIES.push(['/api/model-results/', `${SOURCE}/api/model-results/`]);

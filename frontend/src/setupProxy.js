@@ -120,7 +120,27 @@ const tripsApi = (req, res) => {
   req.pipe(upstream);
 };
 
+// Model picks and results (/api/model-picks, /api/model-results): read from a
+// deployed copy of the site, whose database the hourly job fills (the test
+// site by default; MODEL_API in .env.development.local picks another).
+const MODEL_API = process.env.MODEL_API || 'https://test.jonathanrainey.dev';
+const modelApi = (prefix) => (req, res) => {
+  const target = new URL(`/api/${prefix}${req.url}`, MODEL_API);
+  const client = target.protocol === 'https:' ? https : http;
+  const upstream = client.request(target, { method: 'GET', headers: { accept: 'application/json' } }, (response) => {
+    res.writeHead(response.statusCode, response.headers);
+    response.pipe(res);
+  });
+  upstream.on('error', () => {
+    res.writeHead(503, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: `Couldn't reach ${MODEL_API}.` }));
+  });
+  upstream.end();
+};
+
 module.exports = function setupProxy(app) {
+  app.use('/api/model-picks', modelApi('model-picks'));
+  app.use('/api/model-results', modelApi('model-results'));
   app.use('/api/trips', tripsApi);
   app.use('/api', accountsApi);
   app.use('/sgo', sgoApi);

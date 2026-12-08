@@ -8,6 +8,7 @@ import { ParlayProvider } from '../../shared/components/ParlayContext';
 import ParlayBar from '../../shared/components/ParlayBar';
 import ModelResults from '../../shared/components/PredictionRecord';
 import ModelPanel from '../../shared/components/ModelPanel';
+import { MODEL_NOTES } from '../../shared/components/modelNotes';
 import SettingsPanel from '../../shared/components/SettingsPanel';
 import SlideOpen from '../../shared/components/SlideOpen';
 import LastUpdated from '../../shared/components/LastUpdated';
@@ -373,8 +374,15 @@ const GameList = ({
           <div className="side-rail">
             {!loading && (
               <ModelPanel>
-                {({ unit, filter, minOdds }) => (
-                  <ModelResults games={weekGames || games} stake={unit} filter={filter} minOdds={minOdds} />
+                {({ unit, scope, filter, minOdds }) => (
+                  <ModelResults
+                    games={weekGames || games}
+                    stake={unit}
+                    scope={scope}
+                    filter={filter}
+                    minOdds={minOdds}
+                    note={MODEL_NOTES.nfl}
+                  />
                 )}
               </ModelPanel>
             )}

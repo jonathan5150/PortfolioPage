@@ -236,17 +236,24 @@ describe('picks', () => {
     expect(pickWinner({ game: g, odds, predictor: { away: 60, home: 40 } })).toMatchObject({ bet: false, side: 'home' });
   });
 
-  test('spread: bets big home dogs FPI has close and primetime underdogs; otherwise leans the road team', () => {
+  test('spread: bets big home dogs FPI has close, some primetime underdogs and big FPI gaps; otherwise leans the road team', () => {
     const homeDog = { ...closeOdds, homeSpread: 7, home: { ...closeOdds.home, spreadLine: 7 }, away: { ...closeOdds.away, spreadLine: -7 } };
     const s = pickSpread({ game: g, odds: homeDog, predictor: { away: 55, home: 45 } });
     expect(s.headline).toBe('CHIEFS TO COVER +7');
     expect(s.summary).toContain('Big home underdogs');
 
-    // Monday 8:15 PM ET: take the underdog
-    const monday = { ...g, date: '2026-11-10T01:15Z' };
-    const prime = pickSpread({ game: monday, odds: closeOdds, predictor: { away: 40, home: 60 } });
+    // Thursday 8:15 PM ET: take the underdog
+    const thursday = { ...g, date: '2026-11-06T01:15Z' };
+    const prime = pickSpread({ game: thursday, odds: closeOdds, predictor: { away: 40, home: 60 } });
     expect(prime.headline).toBe('JETS TO COVER +3.5');
     expect(prime.summary).toContain('Primetime underdogs');
+    // Monday night road underdog of 3.5: no longer a bet (they stopped paying from 2024)
+    const monday = { ...g, date: '2026-11-10T01:15Z' };
+    expect(pickSpread({ game: monday, odds: closeOdds, predictor: { away: 40, home: 60 } }).bet).toBe(false);
+    // FPI has the home favourite by ~9 against a 3.5 line: fade FPI, take the road dog
+    const fade = pickSpread({ game: g, odds: closeOdds, predictor: { away: 20, home: 80 } });
+    expect(fade).toMatchObject({ bet: true, headline: 'JETS TO COVER +3.5' });
+    expect(fade.summary).toContain('the line has usually been right');
 
     expect(s.bet).toBe(true);
     expect(prime.bet).toBe(true);
@@ -263,7 +270,7 @@ describe('picks', () => {
     expect(isPrimetime({ date: '2026-11-06T01:15Z' })).toBe(true); // Thu 8:15 PM
   });
 
-  test('total: fades a projection 5+ points off the line and over/under streaks', () => {
+  test('total: fades a projection 7+ points off the line and over/under streaks', () => {
     const hot = trend(6, { pf: 30, pa: 28, ou: 'O' });
     const hot2 = trend(6, { pf: 31, pa: 27, ou: 'O' });
     const t = pickTotal({ game: week9, odds, awayTrends: hot, homeTrends: hot2 });

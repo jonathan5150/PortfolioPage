@@ -59,25 +59,35 @@ const spreadWords = (line) => {
 };
 
 // ---------- betting rules ----------
-// Backtested on every regular-season game from 2019-2025 at closing prices,
-// then checked on 2026, which played no part in choosing them (see
+// Backtested on every regular-season game from 2019 at closing prices (see
 // scripts/backtest). Betting every market of every game lost money in all
-// three markets, so the engine now only BETS the spots that paid over that
-// history (every other pick is a lean, see below):
+// three markets, so the engine only BETS the spots that paid over that
+// history (every other pick is a lean, see below). Retuned in December 2026
+// on 2019-2026 (nflverse closing lines, ESPN FPI), because road underdogs in
+// Sunday and Monday night games had lost three seasons running:
 //   moneyline - "value": a 25/75 blend of ESPN FPI and the market's own odds
-//               beats the price's implied chance by 1+ point (no dogs past +200)
-//   spread    - home underdogs of 6.5+ that FPI has within a point of covering,
-//               and underdogs in primetime games (public money pads favourites)
-//   total     - fade the obvious: when season scoring averages sit 5+ points
-//               off the total (week 4 on), or both teams' games keep going over
-//               (or under), bet the other way.
+//               beats the price's implied chance by 2+ points (no dogs past
+//               +200; 1 point before, which bet more and won less)
+//   spread    - home underdogs of 6.5+ that FPI has within a point of covering
+//               (58.8%); primetime underdogs on a Thursday, at home or getting
+//               7+ (55.1%; road primetime dogs on Sunday / Monday night lost
+//               from 2024 on); and, when ESPN's FPI is 3+ points off the line,
+//               the side FPI doesn't like: the market usually knows better
+//               (57.9%)
+//   total     - fade the obvious: when season scoring averages sit 7+ points
+//               off the total (week 4 on; 5+ before), or both teams' games keep
+//               going over (or under), bet the other way (59.6%).
+// All together: +2.8% a bet over 2024-26 before, +10.4% after (7 of 8 seasons
+// up), but the changes were chosen with those seasons in view, so expect less.
 
 const VALUE_BLEND = 0.25;
-const VALUE_EDGE = 1;
+const VALUE_EDGE = 2;
 const VALUE_MAX_DOG = 200;
 const HOME_DOG_LINE = 6.5;
 const HOME_DOG_FPI = 1;
-const TOTAL_FADE_POINTS = 5;
+const PRIME_DOG_BIG = 7; // a road primetime underdog needs this many points (Thursdays and home dogs any)
+const FPI_FADE = 3; // points between FPI's margin and the line before fading FPI
+const TOTAL_FADE_POINTS = 7;
 const TOTAL_FADE_WEEK = 4;
 const TOTAL_FORM = 0.2;
 
@@ -123,6 +133,12 @@ export const isPrimetime = (game) => {
   return hour >= 19 || day === 'Mon' || day === 'Thu';
 };
 
+// A Thursday game (US Eastern time).
+export const isThursday = (game) =>
+  Boolean(game?.date) &&
+  new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(new Date(game.date)) ===
+    'Thu';
+
 const clampP = (p) => Math.min(Math.max(p, 1), 99);
 
 // The spread side worth betting, or null.
@@ -134,7 +150,14 @@ export const spreadBet = ({ game, odds, predictor }) => {
   if (s >= HOME_DOG_LINE && fpiHomeMargin !== null && fpiHomeMargin + s >= HOME_DOG_FPI) {
     return { side: 'home', reason: 'homeDog', fpiHomeMargin };
   }
-  if (s !== 0 && isPrimetime(game)) return { side: s > 0 ? 'home' : 'away', reason: 'primetime', fpiHomeMargin };
+  if (s !== 0 && isPrimetime(game) && (s > 0 || isThursday(game) || Math.abs(s) >= PRIME_DOG_BIG)) {
+    return { side: s > 0 ? 'home' : 'away', reason: 'primetime', fpiHomeMargin };
+  }
+  if (fpiHomeMargin !== null) {
+    const homeCover = fpiHomeMargin + s; // FPI's margin for the home team against the line
+    if (homeCover >= FPI_FADE) return { side: 'away', reason: 'fpiFade', fpiHomeMargin };
+    if (homeCover <= -FPI_FADE) return { side: 'home', reason: 'fpiFade', fpiHomeMargin };
+  }
   return null;
 };
 
@@ -418,9 +441,16 @@ export const pickSpread = (ctx) => {
         ? `FPI even has the ${pick.name} winning, and they're getting ${spreadWords(pick.line)}.`
         : `FPI only has the ${pick.name} losing by about ${pts(-fpiMargin)}, inside ${spreadWords(pick.line)}.`,
     );
+  } else if (bet.reason === 'fpiFade') {
+    const other = pick === home ? away : home;
+    const gap = pts((pick === home ? -1 : 1) * (bet.fpiHomeMargin + ctx.odds.homeSpread));
+    sentences.push(
+      `ESPN's FPI likes the ${other.name} by ${gap} more than the line does. When FPI and the line disagree that much, the line has usually been right: the other side covered 58% of the time since 2019.`,
+      `Taking ${pick.line > 0 ? spreadWords(pick.line) : `${fmtLine(pick.line)}`} with the ${pick.name}.`,
+    );
   } else {
     sentences.push(
-      `Primetime underdogs have covered 54% of the time since 2019: national TV games pull public money onto the favorite, which pads the line.`,
+      `Primetime underdogs ${pick === home ? 'at home' : pick.line >= PRIME_DOG_BIG ? `getting ${PRIME_DOG_BIG}+` : 'on a Thursday'} have covered 55% of the time since 2019: national TV games pull public money onto the favorite, which pads the line.`,
       `Taking ${spreadWords(pick.line)} with the ${pick.name}.`,
     );
   }
@@ -436,7 +466,7 @@ export const pickSpread = (ctx) => {
     pick: `${pick.abbr} ${fmtLine(pick.line)}`,
     pickAbbr: pick.abbr,
     odds: realPrice(pick.spreadOdds) ? fmtOdds(pick.spreadOdds) : null,
-    confidence: bet.reason === 'homeDog' ? 56 : 54,
+    confidence: bet.reason === 'homeDog' ? 59 : bet.reason === 'fpiFade' ? 58 : 55,
     reasons: sentences,
   };
 };
@@ -540,7 +570,7 @@ export const pickTotal = (ctx) => {
     title: 'OVER/UNDER',
     pick: `${over ? 'OVER' : 'UNDER'} ${line}`,
     odds: fmtOdds(over ? odds.total.overOdds : odds.total.underOdds),
-    confidence: bet.byProjection && bet.byForm ? 60 : 57,
+    confidence: 60,
     reasons: sentences,
   };
 };

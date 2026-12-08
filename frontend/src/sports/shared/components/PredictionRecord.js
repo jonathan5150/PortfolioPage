@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import useAsyncData from '../hooks/useAsyncData';
 import { ModelSection } from './ModelSection';
 import { allowed, inScope } from './modelFilters';
-import { graderFor, precomputedInfo, seasonLoaderFor } from '../api/modelGrading';
+import { graderFor, seasonLoaderFor } from '../api/modelGrading';
 import { runWithConcurrency } from '../api/http';
 import { betReturn } from '../api/picks';
 import { fmtOdds } from '../api/betting';
@@ -22,26 +22,28 @@ const marketsFor = (spreadLabel) => MARKETS.map((m) => (m.key === 'spread' ? { .
 // precomputed at build time, see modelGrading.js) and later visits don't
 // refetch anything. Old versions' saved grades are cleared out.
 try {
-  ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'].forEach((v) =>
+  ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9'].forEach((v) =>
     window.localStorage.removeItem(`nflStatsWizard:gradedPicks:${v}`),
   );
   ['nba', 'mlb'].forEach((lg) => window.localStorage.removeItem(`nflStatsWizard:${lg}GradedPicks:v1`));
-  ['v2', 'v3', 'v4', 'v5', 'v6', 'v7'].forEach((v) => window.localStorage.removeItem(`nflStatsWizard:nbaGradedPicks:${v}`));
-  ['mlbGradedPicks:v2', 'nhlGradedPicks:v1'].forEach((k) => window.localStorage.removeItem(`nflStatsWizard:${k}`));
+  ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'].forEach((v) => window.localStorage.removeItem(`nflStatsWizard:nbaGradedPicks:${v}`));
+  ['mlbGradedPicks:v2', 'mlbGradedPicks:v3', 'nhlGradedPicks:v1', 'nhlGradedPicks:v2'].forEach((k) =>
+    window.localStorage.removeItem(`nflStatsWizard:${k}`),
+  );
 } catch {
   // storage blocked
 }
 const nflGrade = graderFor('nfl');
 
 const money = (n) => `$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const signedMoney = (n) => `${n > 0.004 ? '+' : n < -0.004 ? '-' : ''}${money(n)}`;
-const tone = (n) => (n > 0.004 ? 'up' : n < -0.004 ? 'down' : 'even');
+export const signedMoney = (n) => `${n > 0.004 ? '+' : n < -0.004 ? '-' : ''}${money(n)}`;
+export const tone = (n) => (n > 0.004 ? 'up' : n < -0.004 ? 'down' : 'even');
 const dayKey = (date) => new Date(date).toDateString();
 const dayLabel = (date) =>
   new Date(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
 
 // Finished games' bets, oldest start first, grouped by the day they were played.
-const betDays = (finished, gradedById, filter, stake, minOdds, scope) => {
+export const betDays = (finished, gradedById, filter, stake, minOdds, scope) => {
   const days = [];
   [...finished]
     .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0))
@@ -65,14 +67,13 @@ const betDays = (finished, gradedById, filter, stake, minOdds, scope) => {
   return days;
 };
 
-const pct = ({ W, L }) => (W + L ? `${Math.round((W / (W + L)) * 100)}%` : '—');
+export const pct = ({ W, L }) => (W + L ? `${Math.round((W / (W + L)) * 100)}%` : '—');
 
 // ---------- season to date ----------
 
 const nflSeasonGames = seasonLoaderFor('nfl');
 
-// The season's finished games, each graded like the current ones. Grades are
-// cached, so only the first visit fetches the older games. Reports progress.
+// The season's graded games, from the site's stored grades (one download).
 const useSeasonGrades = (loadSeason, gradeGame) => {
   const [state, setState] = useState({ grades: null, done: 0, total: 0, error: null, lastSeason: false });
   useEffect(() => {
@@ -112,13 +113,11 @@ const useSeasonGrades = (loadSeason, gradeGame) => {
 // The model's season record and flat-bet profit for each market, at `stake`.
 const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, scope, lg }) => {
   const { grades, done, total, error, lastSeason } = useSeasonGrades(loadSeason, gradeGame);
-  // how many games came graded with the site build (shown so it's clear they're precomputed)
-  const ready = useAsyncData(() => precomputedInfo(lg), [lg], { enabled: Boolean(lg) }).data;
   if (error && !grades) return <div className="prediction-record-loading">Couldn't load the season's games.</div>;
   if (!grades) {
     return (
       <div className="prediction-record-loading">
-        {total ? `Grading the season's picks… ${done} of ${total} games` : "Loading the season's games…"}
+        {total ? `Loading the season's results… ${done} of ${total} games` : "Loading the season's results…"}
       </div>
     );
   }
@@ -162,25 +161,20 @@ const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, 
         </div>
       ))}
       <SkippedNote minOdds={minOdds} skipped={skipped} />
-      {ready?.games ? (
-        <div className="season-precomputed">
-          {ready.source === 'database'
-            ? `${ready.games} games came already graded from the site's database`
-            : `${ready.games} games came pre-graded with the site`}
-          {ready.source !== 'database' && ready.builtAt
-            ? ` (${new Date(ready.builtAt).toLocaleDateString([], { month: 'short', day: 'numeric' })})`
-            : ''}
-        </div>
-      ) : null}
+      <div className="season-precomputed">Graded on the site's server once each game is final, updated hourly.</div>
     </div>
   );
 };
 
-const matchup = (g) => `${g.away?.team?.abbreviation || 'AWAY'} @ ${g.home?.team?.abbreviation || 'HOME'}`;
+// a game (AWAY @ HOME) or a UFC fight (RED VS BLUE)
+const matchup = (g) =>
+  g.red || g.blue
+    ? `${(g.red?.lastName || g.red?.name || 'RED').toUpperCase()} VS ${(g.blue?.lastName || g.blue?.name || 'BLUE').toUpperCase()}`
+    : `${g.away?.team?.abbreviation || 'AWAY'} @ ${g.home?.team?.abbreviation || 'HOME'}`;
 
 // How many moneyline bets the ML limit took out (so it's clear it did something,
 // or that there was nothing that short to take out).
-const SkippedNote = ({ minOdds, skipped }) =>
+export const SkippedNote = ({ minOdds, skipped }) =>
   minOdds ? (
     <div className="model-filter-note">
       {skipped
@@ -188,10 +182,10 @@ const SkippedNote = ({ minOdds, skipped }) =>
         : `ML ${minOdds}: no moneyline bets here were priced shorter than ${minOdds}.`}
     </div>
   ) : null;
-const countSkipped = (bets, minOdds) => (minOdds ? bets.filter((b) => !allowed(b, minOdds)).length : 0);
+export const countSkipped = (bets, minOdds) => (minOdds ? bets.filter((b) => !allowed(b, minOdds)).length : 0);
 
 // The period's profit, with each bet behind SHOW EACH BET.
-const PeriodProfit = ({ days, period, stake, minOdds, skipped }) => {
+export const PeriodProfit = ({ days, period, stake, minOdds, skipped }) => {
   const [showBets, setShowBets] = useState(false);
   const periodProfit = days.reduce((sum, d) => sum + d.profit, 0);
   if (!days.length) return <div className="prediction-record-loading">No graded bets yet.</div>;
@@ -309,7 +303,7 @@ export const ModelResults = ({
         {!finished.length ? (
           <div className="prediction-record-loading">No finished games this {word} yet.</div>
         ) : !graded.data ? (
-          <div className="prediction-record-loading">Grading this {word}'s picks…</div>
+          <div className="prediction-record-loading">Loading this {word}'s results…</div>
         ) : (
           <>
             <div className="prediction-record-rows">
@@ -324,6 +318,13 @@ export const ModelResults = ({
               ))}
             </div>
             <PeriodProfit days={days} period={period} stake={stake} minOdds={minOdds} skipped={skipped} />
+            {finished.length > graded.data.length && (
+              <div className="model-filter-note">
+                {finished.length - graded.data.length} finished{' '}
+                {finished.length - graded.data.length === 1 ? 'game is' : 'games are'} waiting to be graded: the
+                server grades them within the hour.
+              </div>
+            )}
           </>
         )}
       </ModelSection>

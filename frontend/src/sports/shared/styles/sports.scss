@@ -2074,6 +2074,16 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 }
 
 /* one-line picks under the win probability */
+/* under the picks: where they came from (PicksStamp: made on the server
+   hourly, locked when the game starts) */
+.nfl-data-container .pick-stamp {
+  margin: 4px 4px 2px;
+  font-size: 9.5px;
+  line-height: 1.35;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.5);
+}
+
 .nfl-data-container .pick-lines {
   display: flex;
   flex-direction: column;
@@ -4184,15 +4194,10 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
    dropdowns side by side, each titled above with its choice shown in the box */
 .nfl-data-container .model-filters {
   display: grid;
-  /* UNIT, MARKET, ML LIMIT: three equal columns */
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* UNIT, PICKS, MARKET, ML LIMIT: four equal columns */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 5px;
   margin: 2px 0 6px;
-}
-
-.nfl-data-container .model-filters.unit-only {
-  grid-template-columns: minmax(0, 90px);
-  justify-content: center;
 }
 
 .nfl-data-container .model-filter {

@@ -9,6 +9,7 @@
 //   POST /api/auth/delete    { password }        delete the account and everything saved
 //   PUT  /api/prefs          { prefs: { key: value | null } }   save (null removes)
 //   GET  /api/model-results/<league>?key=<grades key>   every stored graded game
+//   GET  /api/model-picks/<league>?key=<grades key>&ids=<id,id,...>   stored picks (up to 50 games)
 //
 // Road trips (/roadtrip), in the trips database with their own sign-in cookie:
 //   GET  /api/trips/auth/me, POST /api/trips/auth/signup | login | logout
@@ -433,101 +434,67 @@ const savePrefs = async (db, request) => {
 
 // ---------- model results ----------
 //
-// Every graded game of a league's season under one version of its pick rules,
-// for the MODEL panel's SEASON TO DATE (schema: migrations/0002). The grades
-// come from each build: the build grades the games the database doesn't have
-// yet (scripts/model-results/precompute.js) and writes them all to the
-// deployment's /model-results/<league>.json, which the first request after a
-// deploy reads in here (once per file, by its ETag). Shared by everyone and
-// cached at the edge for a couple of minutes.
+// Model picks and results (schema: migrations/0002 and 0004). Both are made
+// in one place, the hourly job in scripts/model-picks (GitHub Actions), which
+// writes them straight into the database: each game's picks are remade every
+// hour until it starts, then frozen, and graded once it's final. These only
+// read them, so every visitor sees the same picks and grades. Shared by
+// everyone and cached at the edge for a minute or two.
 
-const MODEL_LEAGUES = new Set(['nfl', 'nba', 'mlb', 'nhl']);
+const MODEL_LEAGUES = new Set(['nfl', 'nba', 'mlb', 'nhl', 'ufc']);
 const GRADES_KEY = /^[a-z]{0,6}[gG]radedPicks:v\d{1,4}$/;
 const GAME_ID = /^\d{1,15}$/;
-const MAX_GRADE_BYTES = 4096;
+const MAX_PICK_IDS = 50;
 
-const buildFile = async (env, url, lg) => {
-  if (!env.ASSETS) return null;
-  try {
-    const response = await env.ASSETS.fetch(new Request(new URL(`/model-results/${lg}.json`, url)));
-    if (!response.ok || !(response.headers.get('content-type') || '').includes('json')) return null;
-    return response;
-  } catch {
-    return null;
-  }
-};
-
-const importGrades = async (db, lg, key, tag, grades) => {
-  const now = Date.now();
-  const rows = Object.entries(grades).filter(
-    ([id, g]) => GAME_ID.test(id) && g && typeof g === 'object' && JSON.stringify(g).length <= MAX_GRADE_BYTES,
-  );
-  for (let i = 0; i < rows.length; i += 100) {
-    // eslint-disable-next-line no-await-in-loop
-    await db.batch(
-      rows.slice(i, i + 100).map(([id, g]) =>
-        db
-          .prepare(
-            'INSERT OR IGNORE INTO model_grades (grades_key, game_id, league, game_date, grade, graded_at) VALUES (?, ?, ?, ?, ?, ?)',
-          )
-          .bind(key, id, lg, typeof g.date === 'string' ? g.date.slice(0, 30) : null, JSON.stringify(g), now),
-      ),
-    );
-  }
-  await db
-    .prepare('INSERT OR IGNORE INTO model_imports (grades_key, file_tag, games, imported_at) VALUES (?, ?, ?, ?)')
-    .bind(key, tag, rows.length, now)
-    .run();
-};
-
-const modelResults = async (db, request, env, waitUntil, lg) => {
-  const url = new URL(request.url);
-  const key = url.searchParams.get('key') || '';
-  if (!MODEL_LEAGUES.has(lg) || !GRADES_KEY.test(key)) return fail(400, 'Unknown league or rules version.');
-
+const edgeCached = async (request, waitUntil, maxAge, make) => {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const cacheKey = new Request(url.toString(), { method: 'GET' });
+  const cacheKey = new Request(new URL(request.url).toString(), { method: 'GET' });
   const hit = cache && (await cache.match(cacheKey));
   if (hit) return hit;
-
-  // this deployment's build file, read in unless it already has been
-  const extra = new Map();
-  let builtAt = null;
-  const file = await buildFile(env, url, lg);
-  if (file) {
-    const tag = file.headers.get('etag') || file.headers.get('last-modified') || '';
-    const seen = tag
-      ? await db.prepare('SELECT 1 FROM model_imports WHERE grades_key = ? AND file_tag = ?').bind(key, tag).first()
-      : null;
-    if (seen) file.body?.cancel();
-    else {
-      const data = await file.json().catch(() => null);
-      if (data?.key === key && data.grades && typeof data.grades === 'object') {
-        builtAt = typeof data.builtAt === 'string' ? data.builtAt : null;
-        Object.entries(data.grades).forEach(([id, g]) => extra.set(id, g));
-        if (tag) waitUntil(importGrades(db, lg, key, tag, data.grades).catch((e) => console.error('import', e)));
-      }
-    }
-  }
-
-  const { results } = await db
-    .prepare('SELECT game_id, grade FROM model_grades WHERE grades_key = ?')
-    .bind(key)
-    .all();
-  // the stored JSON goes out as it is (no parsing: a season is thousands of games)
-  const parts = (results || []).map((r) => {
-    extra.delete(r.game_id);
-    return `${JSON.stringify(r.game_id)}:${r.grade}`;
-  });
-  extra.forEach((g, id) => {
-    if (GAME_ID.test(id) && g && typeof g === 'object') parts.push(`${JSON.stringify(id)}:${JSON.stringify(g)}`);
-  });
-  const body = `{"key":${JSON.stringify(key)},"league":"${lg}","builtAt":${JSON.stringify(builtAt)},"games":${parts.length},"grades":{${parts.join(',')}}}`;
-  const response = new Response(body, {
-    headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=120' },
+  const response = new Response(await make(), {
+    headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${maxAge}` },
   });
   if (cache) waitUntil(cache.put(cacheKey, response.clone()));
   return response;
+};
+
+// Every graded game of a league under one version of its pick rules, for the
+// MODEL panel's results.
+const modelResults = async (db, request, waitUntil, lg) => {
+  const key = new URL(request.url).searchParams.get('key') || '';
+  if (!MODEL_LEAGUES.has(lg) || !GRADES_KEY.test(key)) return fail(400, 'Unknown league or rules version.');
+  return edgeCached(request, waitUntil, 120, async () => {
+    const { results } = await db
+      .prepare('SELECT game_id, grade FROM model_grades WHERE grades_key = ?')
+      .bind(key)
+      .all();
+    // the stored JSON goes out as it is (no parsing: a season is thousands of games)
+    const parts = (results || []).map((r) => `${JSON.stringify(r.game_id)}:${r.grade}`);
+    return `{"key":${JSON.stringify(key)},"league":"${lg}","games":${parts.length},"grades":{${parts.join(',')}}}`;
+  });
+};
+
+// The stored picks for some games: { picks: { [id]: { picks, updatedAt,
+// frozenAt } } } (picks: { picks, lines }; frozenAt null while they can change).
+const modelPicks = async (db, request, waitUntil, lg) => {
+  const url = new URL(request.url);
+  const key = url.searchParams.get('key') || '';
+  const ids = [...new Set((url.searchParams.get('ids') || '').split(',').filter((id) => GAME_ID.test(id)))];
+  if (!MODEL_LEAGUES.has(lg) || !GRADES_KEY.test(key)) return fail(400, 'Unknown league or rules version.');
+  if (!ids.length || ids.length > MAX_PICK_IDS) return fail(400, `Ask for 1 to ${MAX_PICK_IDS} games.`);
+  return edgeCached(request, waitUntil, 60, async () => {
+    const { results } = await db
+      .prepare(
+        `SELECT game_id, picks, updated_at, frozen_at FROM model_picks WHERE grades_key = ? AND game_id IN (${ids.map(() => '?').join(',')})`,
+      )
+      .bind(key, ...ids)
+      .all();
+    const parts = (results || []).map(
+      (r) =>
+        `${JSON.stringify(r.game_id)}:{"picks":${r.picks},"updatedAt":${Number(r.updated_at) || null},"frozenAt":${Number(r.frozen_at) || null}}`,
+    );
+    return `{"key":${JSON.stringify(key)},"league":"${lg}","picks":{${parts.join(',')}}}`;
+  });
 };
 
 // ---------- road trips ----------
@@ -645,13 +612,14 @@ const ROUTES = {
 
 export async function onRequest({ request, params, env, waitUntil }) {
   const parts = Array.isArray(params.path) ? params.path : [params.path];
-  if (parts[0] === 'model-results' && parts.length === 2) {
+  if ((parts[0] === 'model-results' || parts[0] === 'model-picks') && parts.length === 2) {
     if (request.method !== 'GET') return fail(405, 'Not allowed.');
     if (!env.DB) return fail(503, 'Model results are not set up on this copy of the site yet.');
     try {
-      return await modelResults(env.DB, request, env, waitUntil || (() => {}), parts[1]);
+      const read = parts[0] === 'model-results' ? modelResults : modelPicks;
+      return await read(env.DB, request, waitUntil || (() => {}), parts[1]);
     } catch (error) {
-      console.error('model results error', error);
+      console.error('model picks error', error);
       return fail(500, 'Something went wrong. Try again.');
     }
   }

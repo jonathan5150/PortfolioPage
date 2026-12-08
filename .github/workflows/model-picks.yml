@@ -1,0 +1,67 @@
+# Model picks: once an hour, makes every upcoming game's picks (every sport)
+# with the site's own code, freezes them when the game starts and grades them
+# when it's final, writing straight into the site's D1 databases. The pages
+# only read them (/api/model-picks, /api/model-results), so every visitor sees
+# the same picks and grades. See frontend/scripts/model-picks/run.js.
+#
+# Two targets: the live site's database from main's code, and the test site's
+# database from test's code (its pick rules may be newer).
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   CLOUDFLARE_ACCOUNT_ID   the Cloudflare account id
+#   CLOUDFLARE_API_TOKEN    an API token with Account > D1 > Edit
+#
+# GitHub runs scheduled workflows on a best-effort basis: a run can start
+# 10-30 minutes late, and now and then one is skipped. Picks freeze on the
+# first run after a game starts, as they stood on the last run before it.
+name: Model picks
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: 'Regrade the season so far (games already graded are kept)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  picks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - site: live
+            ref: main
+            database: 38414b3a-bc74-4195-8a3a-2494c2c2969f
+          - site: test
+            ref: test
+            database: d0739c44-5ee2-4226-abc4-a790b5d2b1ec
+    concurrency:
+      group: model-picks-${{ matrix.site }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Make, freeze and grade picks (${{ matrix.site }})
+        working-directory: frontend
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          D1_DATABASE_ID: ${{ matrix.database }}
+        run: node scripts/model-picks/run.js --minutes=40 ${{ inputs.backfill && '--backfill' || '' }}

@@ -7,7 +7,6 @@ import {
   getEventLiveLines,
   getEventOdds,
   getEventPredictor,
-  getTeamBettingTrends,
   getTeamPlayers,
   TD_SHOWN,
   getGameSkillPlayers,
@@ -15,9 +14,9 @@ import {
 } from '../../../shared/api/bettingService';
 import { BOOK, getBookOdds, playerMarketsFor } from '../../../shared/api/sportsbookOdds';
 import { fmtLine, fmtOdds } from '../../../shared/api/betting';
-import { loadTeamModel } from '../../../shared/api/teamModels';
+import { picksForGame } from '../../../shared/api/modelGrading';
+import PicksStamp from '../../../shared/components/PicksStamp';
 import {
-  buildLinePicks,
   gradeLinePicks,
   buildPlayerPicks,
   pickPlayer,
@@ -30,12 +29,7 @@ import BoxScore from './BoxScore';
 import useGameSummary from '../../hooks/useGameSummary';
 import TeamStatsCompare from '../../../shared/components/TeamStatsCompare';
 import { touchdownScorers } from '../../../shared/api/espnParsers';
-import {
-  hasStarted,
-  frozenOdds,
-  saveOddsSnapshot,
-  PICKS_SNAPSHOT,
-} from '../../../shared/api/oddsSnapshots';
+import { hasStarted, frozenOdds, saveOddsSnapshot } from '../../../shared/api/oddsSnapshots';
 
 // Betting tab (bet mode only).
 //   BOX SCORE – scoring plays and each team's player stats
@@ -260,7 +254,7 @@ const useLiveLines = (game, enabled) => {
   return { liveLines, mode, setMode };
 };
 
-const LinesTab = ({ game, lines, live, linePicks, grades }) => {
+const LinesTab = ({ game, lines, live, linePicks, grades, found, picksLoading }) => {
   const odds = lines.data?.odds;
   const predictor = lines.data?.predictor;
   const isLive = game.status.state === 'in';
@@ -303,9 +297,12 @@ const LinesTab = ({ game, lines, live, linePicks, grades }) => {
             />
           ))
         ) : (
-          <div className="bet-message small">Working out the picks…</div>
+          <div className="bet-message small">
+            {picksLoading ? 'Loading the picks…' : 'No picks yet: the server makes them hourly once lines are posted.'}
+          </div>
         )}
       </div>
+      <PicksStamp found={found} />
     </>
   );
 };
@@ -784,19 +781,6 @@ const Betting = ({ game, rankings, isOpen = true }) => {
   const bookOdds = lines.data?.bookOdds || null;
   const live = useLiveLines(game, isOpen);
 
-  // Season results for the line picks wait until the panel is on screen.
-  const research = useAsyncData(
-    async () => {
-      const [awayTrends, homeTrends] = await Promise.all([
-        settle(getTeamBettingTrends(game.away?.teamId, game)),
-        settle(getTeamBettingTrends(game.home?.teamId, game)),
-      ]);
-      return { awayTrends, homeTrends };
-    },
-    [game.id, game.away?.teamId, game.home?.teamId, game.season, game.seasonType],
-    { enabled: inView || needPlayers },
-  );
-
   // Players load once PLAYERS is opened. Their TD odds come with the lines (and
   // refresh with them) without reloading every player's game logs.
   const players = useAsyncData(
@@ -819,28 +803,18 @@ const Betting = ({ game, rankings, isOpen = true }) => {
     [players, lines.loading, bookOdds],
   );
 
-  // the backtested winner model and head-to-head history (one download, shared)
-  const teamModel = useAsyncData(() => loadTeamModel('nfl'), [], { enabled: inView || needPlayers });
-  const currentPicks = useMemo(
-    () =>
-      research.data && odds && !teamModel.loading
-        ? buildLinePicks({ game, odds, predictor: lines.data?.predictor, ...research.data, teamModel: teamModel.data })
-        : null,
-    [research.data, game, odds, lines.data, teamModel.loading, teamModel.data],
-  );
-  // Before kickoff the picks are saved with the odds; after kickoff LINES shows
-  // (and grades) the picks as they stood ~30 minutes before the game, the same
-  // ones the weekly prediction record counts.
-  useEffect(() => {
-    if (!started && currentPicks) saveOddsSnapshot(game, PICKS_SNAPSHOT, currentPicks);
-  }, [started, currentPicks, game]);
-  const linePicks = useMemo(
-    () => (started && frozenOdds(game, PICKS_SNAPSHOT)) || currentPicks,
-    [started, currentPicks, game],
-  );
+  // The winner / spread / total picks come from the site's server (made hourly,
+  // locked once the game starts), the same ones every visitor and the MODEL
+  // results see; a finished game is graded from them.
+  const modelPicks = useAsyncData(() => picksForGame('nfl', game), [game.id, game.status.state], {
+    enabled: inView || isOpen,
+    keepPrevious: true,
+  });
+  const found = modelPicks.data;
+  const linePicks = found?.picks || null;
   const grades = useMemo(
-    () => (isFinal && linePicks ? gradeLinePicks(linePicks, game, odds) : null),
-    [isFinal, linePicks, game, odds],
+    () => (isFinal && found ? gradeLinePicks(found.picks, game, found.lines) : null),
+    [isFinal, found, game],
   );
   const playerPicks = useMemo(
     () =>
@@ -869,7 +843,17 @@ const Betting = ({ game, rankings, isOpen = true }) => {
 
       {tab === 'boxscore' && <BoxScore key={openCount} game={game} summaryState={summaryState} withToggle />}
       {tab === 'stats' && <TeamStatsCompare lg="nfl" game={game} />}
-      {tab === 'lines' && <LinesTab game={game} lines={lines} live={live} linePicks={linePicks} grades={grades} />}
+      {tab === 'lines' && (
+        <LinesTab
+          game={game}
+          lines={lines}
+          live={live}
+          linePicks={linePicks}
+          grades={grades}
+          found={found}
+          picksLoading={modelPicks.loading && !found}
+        />
+      )}
       {tab === 'players' && (
         <TdScorersContext.Provider value={tdScorers}>
           <PlayersTab
