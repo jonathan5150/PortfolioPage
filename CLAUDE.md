@@ -15,7 +15,7 @@
 - Road Trip Planner (`src/roadtrip/`, live and test since Dec 5; sheet drag and non-overlapping map labels added by voice): Leaflet map (Esri tiles; CARTO now needs a key), Photon search, OSRM routes, Google Maps links. Trips save to accounts in the live database on every copy of the site (test site via the `TRIPS_DB` binding, dev server via `setupProxy.js` → test site; `ROADTRIP_API` overrides). `0003_trips.sql` is applied to both databases; signed out it saves in the browser.
 - Dec 6 push: voice chat keeps a typed message and shows why when sending fails (usually the voice session isn't running).
 - Dec 7 push (406fc57f, live and test): picks and grades made centrally by an hourly GitHub Actions job (`frontend/scripts/model-picks/`, `.github/workflows/model-picks.yml`, :17 past each hour; Actions was switched on for the repo) into D1 (`model_picks`, migration 0004, applied to both databases), frozen when a game starts, graded when final; pages only read them. Secrets CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (D1 edit) are set in the repo. First run graded every season (NFL 192, NBA 336, MLB 2,498 last season, NHL 482, UFC 581). Same push: retuned NFL bet rules, ML LIMIT default -200, PICKS filter everywhere, leans in every market for NBA totals / MLB / NHL, UFC month and year to date, new grades keys.
-- Dec 8 push: win chance trace behind every sport's period-by-period score rows (ESPN's per-play chances; NFL, NBA, MLB; the NHL has none), white haloed scores, score rows as wide as the team cells, panels under the games fade again while sliding. Then the NFL live field (`LiveField.js`: end zones, ball, line of scrimmage, line to gain, possession arrow, latest play animated) went live on both sites too. Then: the NHL gets the trace too, from the site's own estimate (`shared/league/nhlWinChance.js`: Poisson goals anchored to the pregame moneylines; ESPN has no hockey win chances); the trace spans the rows' full width (`TRACE_FULL_WIDTH`); no dashed midline; no gold tint on the leader's total.
+- Dec 8 push: win chance trace behind every sport's period-by-period score rows (ESPN's per-play chances; NFL, NBA, MLB; the NHL has none), white haloed scores, score rows as wide as the team cells, panels under the games fade again while sliding. Then the NFL live field (`LiveField.js`: end zones, ball, line of scrimmage, line to gain, possession arrow, latest play animated) went live on both sites too. Then: an NHL estimate was tried and removed (ESPN has no hockey win chances; ours looked bad), so the NHL has no trace; the trace spans the rows' full width (`TRACE_FULL_WIDTH`); no dashed midline; no gold tint on the leader's total.
 - `App.test.js` fails to parse (old, unrelated); other tests pass.
 - Nothing known broken.
 
@@ -33,7 +33,7 @@
 - Voice effort from the phone: type `/effort` in the Voice session in the Claude app (start with `start-voice.ps1 -RemoteControl`). A panel restart button was tried and removed: the dev-channel warning needs the terminal (remote desktop) on every start.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-08. Win chance trace on every sport (NHL estimated) and the NFL live field, live on both sites.
+Last updated: 2026-12-08. NHL win chance estimate removed; trace on NFL, NBA and MLB; NFL live field; all live on both sites.
 
 ## Deploy workflow: test first, then main
 

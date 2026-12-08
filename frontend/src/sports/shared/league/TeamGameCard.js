@@ -86,8 +86,8 @@ const linescoreLabel = (lg, game, i) => {
 };
 
 // chances: the play-by-play win chances, drawn behind the two team rows across
-// the regulation periods' columns (WinChanceTrace; the NHL's are the site's
-// own estimate, nhlWinChance.js)
+// the regulation periods' columns (WinChanceTrace; none for the NHL: ESPN has
+// no win chances for hockey, and an estimate of our own didn't look right)
 const Linescore = ({ lg, game, chances = null }) => {
   const regulation = LEAGUES[lg]?.regulationPeriods || 4;
   const periods = Math.max(regulation, game.away?.linescores?.length || 0, game.home?.linescores?.length || 0);
@@ -167,7 +167,7 @@ const useWinChances = (lg, game, enabled) => {
   const summary = useAsyncData(
     () => getLeagueSummary(lg, game.id, { live, final: game.status.state === 'post' }),
     [lg, game.id, game.status.state, tick, game.away?.score, game.home?.score],
-    { enabled: enabled && game.status.state !== 'pre', keepPrevious: true },
+    { enabled: enabled && game.status.state !== 'pre' && lg !== 'nhl', keepPrevious: true },
   );
   return summary.data?.winChances || null;
 };
