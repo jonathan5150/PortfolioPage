@@ -1899,8 +1899,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 }
 
 .nfl-data-container .linescore-row.leading .linescore-total {
-  background: rgba(196, 148, 16, 0.25);
-  color: #fff;
+  color: #fff; /* the leader's total looks like the other's: no gold tint */
 }
 
 /* ---------- betting ---------- */
@@ -5197,13 +5196,6 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
 
 .nfl-data-container .win-chance-fill {
   opacity: 0.45; /* behind the text now, so it can be a little stronger */
-}
-
-.nfl-data-container .win-chance-mid {
-  stroke: rgba(255, 255, 255, 0.35);
-  stroke-width: 1;
-  stroke-dasharray: 4 4;
-  vector-effect: non-scaling-stroke;
 }
 
 .nfl-data-container .win-chance-line {

@@ -4,7 +4,7 @@ import Marquee from '../components/Marquee';
 import useAsyncData from '../hooks/useAsyncData';
 import { getTeamColor, getTeamRingColors, washOut } from '../utils/teamColors';
 import { getLeagueOdds, getLeagueSummary, LEAGUES } from './leagueApi';
-import WinChanceTrace from '../components/WinChanceTrace';
+import WinChanceTrace, { TRACE_FULL_WIDTH } from '../components/WinChanceTrace';
 import { peekOdds } from '../utils/preloadOdds';
 import { BoxScorePanel, LinesPanel, PlayersPanel, useLinesData } from './TeamPanels';
 import TeamStatsCompare from '../components/TeamStatsCompare';
@@ -86,7 +86,8 @@ const linescoreLabel = (lg, game, i) => {
 };
 
 // chances: the play-by-play win chances, drawn behind the two team rows across
-// the regulation periods' columns (WinChanceTrace; ESPN has none for the NHL)
+// the regulation periods' columns (WinChanceTrace; the NHL's are the site's
+// own estimate, nhlWinChance.js)
 const Linescore = ({ lg, game, chances = null }) => {
   const regulation = LEAGUES[lg]?.regulationPeriods || 4;
   const periods = Math.max(regulation, game.away?.linescores?.length || 0, game.home?.linescores?.length || 0);
@@ -137,7 +138,10 @@ const Linescore = ({ lg, game, chances = null }) => {
         {row(game.home, game.away)}
         {chances?.length ? (
           <div className="linescore-trace" style={{ gridTemplateColumns: columns }}>
-            <div className="linescore-trace-span" style={{ gridColumn: `2 / span ${regulation}` }}>
+            <div
+              className="linescore-trace-span"
+              style={{ gridColumn: TRACE_FULL_WIDTH ? '1 / -1' : `2 / span ${regulation}` }}
+            >
               <WinChanceTrace game={game} chances={chances} />
             </div>
           </div>
@@ -163,7 +167,7 @@ const useWinChances = (lg, game, enabled) => {
   const summary = useAsyncData(
     () => getLeagueSummary(lg, game.id, { live, final: game.status.state === 'post' }),
     [lg, game.id, game.status.state, tick, game.away?.score, game.home?.score],
-    { enabled: enabled && game.status.state !== 'pre' && lg !== 'nhl', keepPrevious: true },
+    { enabled: enabled && game.status.state !== 'pre', keepPrevious: true },
   );
   return summary.data?.winChances || null;
 };

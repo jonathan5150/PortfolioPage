@@ -1,6 +1,6 @@
 import React from 'react';
 import { getTeamColor, washOut } from '../../shared/utils/teamColors';
-import WinChanceTrace from '../../shared/components/WinChanceTrace';
+import WinChanceTrace, { TRACE_FULL_WIDTH } from '../../shared/components/WinChanceTrace';
 
 // Quarter-by-quarter scoreboard (the NFL version of the MLB inning grid).
 
@@ -62,7 +62,7 @@ const Linescore = ({ game, chances = null }) => {
         {row(home, away)}
         {chances?.length ? (
           <div className="linescore-trace" style={{ gridTemplateColumns: columns }}>
-            <div className="linescore-trace-span" style={{ gridColumn: '2 / span 4' }}>
+            <div className="linescore-trace-span" style={{ gridColumn: TRACE_FULL_WIDTH ? '1 / -1' : '2 / span 4' }}>
               <WinChanceTrace game={game} chances={chances} />
             </div>
           </div>

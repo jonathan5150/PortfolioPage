@@ -4,6 +4,7 @@
 import { fetchJson, runWithConcurrency } from '../api/http';
 import { readPreference, writePreference } from '../hooks/usePersistentState';
 import { parseEvent, parseTeam, parseTeamSchedule, parseStatus, parseWinChances, WIN_CHANCE_SPORTS } from '../api/espnParsers';
+import { nhlWinChances } from './nhlWinChance';
 import {
   parseEventOdds,
   parseLiveOdds,
@@ -386,8 +387,10 @@ export const getLeagueSummary = async (lg, eventId, { live = false, final = fals
   const summary = {
     status: parseStatus(json?.header?.competitions?.[0]?.status),
     box: parseBoxScore(json, lg),
-    // play-by-play win chances (ESPN has none for the NHL)
-    winChances: WIN_CHANCE_SPORTS[lg] ? parseWinChances(json, WIN_CHANCE_SPORTS[lg]) : [],
+    // play-by-play win chances: ESPN's, or for the NHL (ESPN has none) the
+    // site's own estimate from the score, the time left and the pregame odds
+    winChances:
+      lg === 'nhl' ? nhlWinChances(json) : WIN_CHANCE_SPORTS[lg] ? parseWinChances(json, WIN_CHANCE_SPORTS[lg]) : [],
   };
   if (final) finishedSummaries.set(`${lg}:${eventId}`, summary);
   return summary;

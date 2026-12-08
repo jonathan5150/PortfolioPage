@@ -8,11 +8,15 @@ import { getTeamRingColors } from '../../shared/utils/teamColors';
 //   - left to right is the game: the start at the left edge, halftime in the
 //     middle, the end of regulation at the right edge (so the line reaches the
 //     middle at halftime and grows from there)
-//   - the dashed line across the middle is 50/50; the away team's chance runs
+//   - the middle (where the two rows meet) is 50/50; the away team's chance runs
 //     up toward the top (the top edge is 100% for them), the home team's down
 //     toward the bottom (100% for them)
 //   - the space between the line and the middle is the leading team's colour
 // It sits behind the rows' text, see-through, and never takes a tap.
+// Trying it out: the line across the rows' whole width (team names and totals
+// too) instead of just the regulation periods' columns.
+export const TRACE_FULL_WIDTH = true;
+
 const W = 1000;
 const H = 100;
 const MID = H / 2;
@@ -41,7 +45,6 @@ const WinChanceTrace = ({ game, chances }) => {
         {/* the leading team's colour between the line and 50/50 */}
         <polygon points={area} fill={awayColor} className="win-chance-fill" clipPath={`url(#${id}-top)`} />
         <polygon points={area} fill={homeColor} className="win-chance-fill" clipPath={`url(#${id}-bottom)`} />
-        <line x1="0" x2={W} y1={MID} y2={MID} className="win-chance-mid" />
         <polyline points={line} className="win-chance-line" />
         {/* now: a dot at the end of the line */}
         <line
