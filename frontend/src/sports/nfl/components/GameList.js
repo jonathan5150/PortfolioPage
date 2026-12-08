@@ -10,6 +10,7 @@ import ModelResults from '../../shared/components/PredictionRecord';
 import ModelPanel from '../../shared/components/ModelPanel';
 import { MODEL_NOTES } from '../../shared/components/modelNotes';
 import SettingsPanel from '../../shared/components/SettingsPanel';
+import SectionCount from '../../shared/components/SectionCount';
 import SlideOpen from '../../shared/components/SlideOpen';
 import LastUpdated from '../../shared/components/LastUpdated';
 import useGameFocus, { teamLineColor } from '../../shared/hooks/useGameFocus';
@@ -92,6 +93,7 @@ const GameList = ({
   onTeamChange,
   onSelectAll,
   onDeselectAll,
+  onSelectTeams,
   calendar,
   seasons,
   season,
@@ -127,27 +129,36 @@ const GameList = ({
     setSyncCommand({ type, sourceGameId, panelKey, nonce: Date.now() + Math.random() });
   }, []);
 
-  // HIDE GAMES: a checkbox shows beside every game; checking one (or tapping
-  // the game) blurs it out. Hidden games are remembered across visits.
-  const [hideMode, setHideMode] = useState(false);
+  // FILTER > GAMES: games unchecked there are hidden, remembered across visits.
+  // A game shows while it isn't hidden and one of its teams is picked (TEAMS);
+  // showing one whose teams are both unpicked picks them again.
   const [hiddenIds, setHiddenIds] = usePersistentState('hiddenGames', []);
   const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds]);
-  const toggleHideMode = useCallback(() => {
-    if (!hideMode) broadcast('close-all');
-    setHideMode(!hideMode);
-  }, [hideMode, broadcast]);
-  const toggleHidden = useCallback(
-    (gameId) =>
-      setHiddenIds((prev) => (prev.includes(gameId) ? prev.filter((id) => id !== gameId) : [...prev, gameId])),
+  const pickedTeams = useMemo(() => new Set(selectedTeams), [selectedTeams]);
+  const isShown = useCallback(
+    (g) => !hiddenSet.has(g.id) && (pickedTeams.has(g.away?.teamId) || pickedTeams.has(g.home?.teamId)),
+    [hiddenSet, pickedTeams],
+  );
+  const showGames = useCallback(
+    (list) => {
+      const ids = new Set(list.map((g) => g.id));
+      setHiddenIds((prev) => prev.filter((id) => !ids.has(id)));
+      const add = list
+        .filter((g) => !(pickedTeams.has(g.away?.teamId) || pickedTeams.has(g.home?.teamId)))
+        .flatMap((g) => [g.away?.teamId, g.home?.teamId])
+        .filter(Boolean);
+      if (add.length) onSelectTeams?.([...new Set([...selectedTeams, ...add])]);
+    },
+    [setHiddenIds, pickedTeams, selectedTeams, onSelectTeams],
+  );
+  const hideGames = useCallback(
+    (list) => setHiddenIds((prev) => [...new Set([...prev, ...list.map((g) => g.id)])]),
     [setHiddenIds],
   );
 
   // Games that start together share one container, headed by the start time.
-  // Outside HIDE GAMES mode, hidden games drop out of the list entirely.
-  const shownGames = useMemo(
-    () => (hideMode ? games : games.filter((g) => !hiddenSet.has(g.id))),
-    [games, hideMode, hiddenSet],
-  );
+  // Hidden games drop out of the list entirely.
+  const shownGames = useMemo(() => games.filter((g) => !hiddenSet.has(g.id)), [games, hiddenSet]);
 
   // Only counts while that game is actually in the list (switching weeks with a
   // game open shouldn't leave the new week faded).
@@ -191,10 +202,6 @@ const GameList = ({
   const cookieName = collapsedCookie(season, seasonType, week);
   const [savedCollapsed, setSavedCollapsed] = useState(null);
   useEffect(() => setSavedCollapsed(null), [cookieName]);
-  // GAMES (hiding games): every section opens, so every game can be checked off
-  useEffect(() => {
-    if (hideMode) setSavedCollapsed(new Set());
-  }, [hideMode]);
 
   // TEAMS / GAMES counts for the navbar, out of everyone playing this week.
   // They follow the user's choices live: teams ticked in the teams menu, and
@@ -211,19 +218,19 @@ const GameList = ({
     return { teamsShown: shownTeams.size, teamsTotal: weekTeams.size, gamesShown, gamesTotal: totalGames };
   }, [weekGames, games, hiddenSet, selectedTeams, totalGames]);
 
-  const sections = useMemo(
-    () =>
-      SECTIONS.map((section) => {
-        const days = groupByDay(
-          shownGames.filter((g) =>
-            section.key === 'pre' ? !['post', 'in'].includes(g.status.state) : g.status.state === section.key,
-          ),
-          { mergeWindowMs: MERGE_WINDOW_MS },
-        );
-        return { ...section, days, slots: days.flatMap((d) => d.slots) };
-      }).filter((section) => section.slots.length > 0),
-    [shownGames],
-  );
+  // each section with its shown games and how many of its games the FILTER
+  // hides (by game or by team), out of the whole week's
+  const sections = useMemo(() => {
+    const inSection = (key) => (g) =>
+      key === 'pre' ? !['post', 'in'].includes(g.status.state) : g.status.state === key;
+    const week = weekGames || games;
+    return SECTIONS.map((section) => {
+      const shown = shownGames.filter(inSection(section.key));
+      const days = groupByDay(shown, { mergeWindowMs: MERGE_WINDOW_MS });
+      const hidden = week.filter(inSection(section.key)).length - shown.length;
+      return { ...section, days, slots: days.flatMap((d) => d.slots), hidden };
+    }).filter((section) => section.slots.length > 0 || section.hidden > 0);
+  }, [shownGames, weekGames, games]);
 
   // Until the user opens or closes a section themselves, only one is open: LIVE
   // when games are on, otherwise UPCOMING, otherwise FINISHED.
@@ -282,9 +289,12 @@ const GameList = ({
           isWeekMenuOpen={isWeekMenuOpen}
           setIsWeekMenuOpen={setIsWeekMenuOpen}
           onOutsideClose={handleOutsideClose}
-          hideMode={hideMode}
           counts={counts}
-          onToggleHideMode={toggleHideMode}
+          games={weekGames || games}
+          isShown={isShown}
+          onShowGames={showGames}
+          onHideGames={hideGames}
+          onFilterOpen={() => broadcast('close-all')}
         />
 
         {/* everything under the pinned header scrolls inside this faint box, so
@@ -300,7 +310,7 @@ const GameList = ({
                   ? 'No games are scheduled for this week.'
                   : games.length === 0
                     ? 'No games for your selected teams this week.'
-                    : 'Every game this week is hidden. Use HIDE GAMES to bring them back.'}
+                    : 'Every game this week is hidden. Use FILTER to bring them back.'}
               </p>
             ) : (
               sections.map((section) => (
@@ -323,9 +333,10 @@ const GameList = ({
                       {section.label}
                       <span className="gold-caret" aria-hidden="true" />
                     </span>
-                    <span className="game-section-count">
-                      {section.slots.reduce((n, slot) => n + slot.games.length, 0)}
-                    </span>
+                    <SectionCount
+                      shown={section.slots.reduce((n, slot) => n + slot.games.length, 0)}
+                      hidden={section.hidden}
+                    />
                   </button>
                   <SlideOpen open={!collapsed.has(section.key)} className="game-section-body">
                     {/* one container per day (SUN 11/15 ... TODAY), each start time inside it */}
@@ -354,9 +365,6 @@ const GameList = ({
                                   suppressNextToggleRef={suppressNextToggleRef}
                                   isOpen={openGameId === game.id}
                                   onUserToggle={handleUserToggle}
-                                  hideMode={hideMode}
-                                  hidden={hiddenSet.has(game.id)}
-                                  onToggleHidden={toggleHidden}
                                 />
                               </div>
                             ))}
@@ -390,13 +398,7 @@ const GameList = ({
             {!loading && <LastUpdated />}
           </div>
         </div>
-        {hideMode ? (
-          <button type="button" className="hide-done-bar" onClick={() => setHideMode(false)}>
-            DONE
-          </button>
-        ) : (
-          <ParlayBar />
-        )}
+        <ParlayBar />
       </div>
     </ParlayProvider>
   );

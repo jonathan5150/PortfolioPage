@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SPORTS, savePreferredSport, sportPath } from '../utils/sports';
+import SportTexture from './SportTexture';
 import '../styles/SportSwitcher.scss';
 
 // The sport picker in each sport's navbar (left of TEAMS). Picking a sport
@@ -48,14 +49,22 @@ const SportSwitcher = ({ current }) => {
                   type="button"
                   role="option"
                   aria-selected={s.key === current}
-                  className={`sport-switcher-option ${s.key === current ? 'active' : ''}`}
+                  className={`sport-switcher-option textured ${s.key === current ? 'active' : ''}`}
                   onClick={() => pick(s.key)}
                 >
+                  {/* a close-up of the sport's ball (or ring) behind its name */}
+                  <SportTexture sport={s.key} />
                   <span className="sport-switcher-option-label">{s.label}</span>
                   <span className="sport-switcher-option-name">{s.name}</span>
                 </button>
               </li>
             ))}
+          {/* the photos' licences ask for credit (SportTexture.js) */}
+          <li className="sport-switcher-credits">
+            <a href={`${process.env.PUBLIC_URL || ''}/images/sports/credits.html`} target="_blank" rel="noreferrer">
+              Photo credits
+            </a>
+          </li>
         </ul>
       )}
     </div>

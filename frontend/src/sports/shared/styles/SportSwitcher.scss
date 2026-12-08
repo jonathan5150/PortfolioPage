@@ -115,3 +115,72 @@
   letter-spacing: 0.08em;
   line-height: 1;
 }
+
+/* ---------- sport photos (SportTexture.js) behind a button's label: the
+   sport picker's button and each option in its menu ---------- */
+.sport-texture {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+
+  /* a dark wash from the left, so the gold label reads on any ball */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.25) 60%, rgba(0, 0, 0, 0.1) 100%);
+  }
+}
+
+.textured {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+
+  > :not(.sport-texture) {
+    position: relative;
+    z-index: 1;
+    text-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.9),
+      0 0 6px rgba(0, 0, 0, 0.6);
+  }
+}
+
+.sport-switcher .sport-switcher-option.textured {
+  margin-bottom: 4px;
+  border-color: rgba(255, 255, 255, 0.12);
+  align-items: center;
+  min-height: 40px;
+}
+
+.sport-switcher .sport-switcher-option.textured .sport-switcher-option-name {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.sport-switcher .sport-switcher-option.textured.active {
+  border-color: rgba(245, 209, 107, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(245, 209, 107, 0.5);
+}
+
+.sport-switcher .sport-switcher-option.textured:hover .sport-texture::after {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.15) 60%, rgba(0, 0, 0, 0) 100%);
+}
+
+/* the photos' credits, small under the options */
+.sport-switcher-credits {
+  padding: 2px 4px 1px;
+  text-align: right;
+
+  a {
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.5);
+    text-decoration: none;
+  }
+}

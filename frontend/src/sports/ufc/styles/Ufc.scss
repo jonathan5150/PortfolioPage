@@ -106,6 +106,19 @@
   letter-spacing: 0.12em;
   color: rgba(245, 209, 107, 0.75);
   text-align: left;
+  transition: opacity 0.55s ease;
+}
+
+/* an opened fight doesn't say MAIN EVENT: the tag fades with the start times
+   as a fight opens and goes once it's alone at the top (useGameFocus), so
+   nothing above the fight is left to jump when the rest is taken out */
+.nfl-data-container .matchup-card.game-focus .ufc-main-event-tag,
+.nfl-data-container .nfl-scroll-panel.focus-fading .ufc-main-event-tag {
+  opacity: 0;
+}
+
+.nfl-data-container .nfl-scroll-panel.focus-only .ufc-main-event-tag {
+  display: none !important;
 }
 
 /* ---------- tale of the tape ---------- */

@@ -8,7 +8,8 @@ import SlideOpen from '../components/SlideOpen';
 import LastUpdated from '../components/LastUpdated';
 import usePersistentState from '../hooks/usePersistentState';
 import useAsyncData from '../hooks/useAsyncData';
-import TeamsMenu from '../components/TeamsMenu';
+import GamesFilter from '../components/GamesFilter';
+import SectionCount from '../components/SectionCount';
 import LoadingField from '../components/LoadingField';
 import useSwapPhase, { useHeld } from '../hooks/useSwapPhase';
 import TitleText from '../components/TitleText';
@@ -170,33 +171,37 @@ const TeamSportPage = ({ lg }) => {
   const allTeamIds = useMemo(() => (teams.data || []).map((t) => t.id), [teams.data]);
   const selectedTeams = Array.isArray(savedTeams) ? savedTeams : allTeamIds;
   const selected = useMemo(() => new Set(selectedTeams), [selectedTeams]);
-  const [teamsOpen, setTeamsOpen] = useState(false);
-  const teamsRef = useRef(null);
-  useEffect(() => {
-    if (!teamsOpen) return undefined;
-    const close = (e) => {
-      if (!teamsRef.current?.contains(e.target)) setTeamsOpen(false);
-    };
-    document.addEventListener('pointerdown', close, true);
-    return () => document.removeEventListener('pointerdown', close, true);
-  }, [teamsOpen]);
 
-  // ---- hide games ----
-  const [hideMode, setHideMode] = useState(false);
+  // ---- hidden games (FILTER > GAMES) ----
   const [hiddenIds, setHiddenIds] = usePersistentState(`hiddenGames:${lg}`, []);
   const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds]);
-  const toggleHidden = useCallback(
-    (id) => setHiddenIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])),
-    [setHiddenIds],
-  );
 
   const teamGames = useMemo(
     () => (selected.size ? games.filter((g) => selected.has(g.away?.teamId) || selected.has(g.home?.teamId)) : []),
     [games, selected],
   );
-  const shownGames = useMemo(
-    () => (hideMode ? teamGames : teamGames.filter((g) => !hiddenSet.has(g.id))),
-    [teamGames, hideMode, hiddenSet],
+  const shownGames = useMemo(() => teamGames.filter((g) => !hiddenSet.has(g.id)), [teamGames, hiddenSet]);
+  // FILTER > GAMES: a game shows while it isn't hidden and one of its teams is
+  // picked; showing one whose teams are both unpicked picks them again
+  const isShown = useCallback(
+    (g) => !hiddenSet.has(g.id) && (selected.has(g.away?.teamId) || selected.has(g.home?.teamId)),
+    [hiddenSet, selected],
+  );
+  const showGames = useCallback(
+    (list) => {
+      const ids = new Set(list.map((g) => g.id));
+      setHiddenIds((prev) => prev.filter((id) => !ids.has(id)));
+      const add = list
+        .filter((g) => !(selected.has(g.away?.teamId) || selected.has(g.home?.teamId)))
+        .flatMap((g) => [g.away?.teamId, g.home?.teamId])
+        .filter(Boolean);
+      if (add.length) setSavedTeams([...new Set([...selectedTeams, ...add])]);
+    },
+    [setHiddenIds, selected, selectedTeams, setSavedTeams],
+  );
+  const hideGames = useCallback(
+    (list) => setHiddenIds((prev) => [...new Set([...prev, ...list.map((g) => g.id)])]),
+    [setHiddenIds],
   );
   const counts = useMemo(() => {
     const visible = games.filter((g) => !hiddenSet.has(g.id));
@@ -236,26 +241,23 @@ const TeamSportPage = ({ lg }) => {
   });
 
   // ---- sections ----
+  // each with its shown games and how many of its games the FILTER hides (a
+  // section whose games are all hidden still shows its heading and count)
+  const inSection = (key) => (g) =>
+    key === 'pre' ? !['post', 'in'].includes(g.status.state) : g.status.state === key;
   const sections = useMemo(
     () =>
       SECTIONS.map((s) => {
-        const days = groupByDay(
-          shownGames.filter((g) =>
-            s.key === 'pre' ? !['post', 'in'].includes(g.status.state) : g.status.state === s.key,
-          ),
-        );
-        return { ...s, days, slots: days.flatMap((d) => d.slots) };
-      }).filter((s) => s.slots.length),
-    [shownGames],
+        const days = groupByDay(shownGames.filter(inSection(s.key)));
+        const hidden = games.filter(inSection(s.key)).length - days.reduce((n, d) => n + d.slots.reduce((m, sl) => m + sl.games.length, 0), 0);
+        return { ...s, days, slots: days.flatMap((d) => d.slots), hidden };
+      }).filter((s) => s.slots.length || s.hidden),
+    [shownGames, games],
   );
   const cookieName = `${lg}Collapsed_${day}`;
   const [savedCollapsed, setSavedCollapsed] = useState(null);
   // not saved anywhere: every new day starts from the default view
   useEffect(() => setSavedCollapsed(null), [cookieName]);
-  // GAMES (hiding games): every section opens, so every game can be checked off
-  useEffect(() => {
-    if (hideMode) setSavedCollapsed(new Set());
-  }, [hideMode]);
   const defaultCollapsed = useMemo(() => {
     const keys = sections.map((s) => s.key);
     // live games: LIVE and UPCOMING open; otherwise UPCOMING, else FINISHED
@@ -375,45 +377,26 @@ const TeamSportPage = ({ lg }) => {
                   )}
                 </div>
                 <div className="controls-right">
-                  <div className="teams-dropdown-wrapper" ref={teamsRef}>
-                    <button type="button" className="nfl-control-button" onClick={() => setTeamsOpen((o) => !o)}>
-                      <span className="control-label">TEAMS</span>
-                      <span className="control-count">
-                        {counts.teamsShown}/{counts.teamsTotal}
-                      </span>
-                    </button>
-                    {teamsOpen && (
-                      <div className="nfl-dropdown-menu">
-                        <TeamsMenu
-                          teams={teams.data || []}
-                          selectedTeams={selectedTeams}
-                          onTeamChange={(id) =>
-                            setSavedTeams(
-                              selectedTeams.includes(id)
-                                ? selectedTeams.filter((x) => x !== id)
-                                : [...selectedTeams, id],
-                            )
-                          }
-                          onSelectAll={() => setSavedTeams(allTeamIds)}
-                          onDeselectAll={() => setSavedTeams([])}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className={`nfl-control-button hide-games-button ${hideMode ? 'active' : ''}`}
-                    aria-pressed={hideMode}
-                    onClick={() => {
-                      setOpenGameId(null);
-                      setHideMode((h) => !h);
-                    }}
-                  >
-                    <span className="control-label">GAMES</span>
-                    <span className="control-count">
-                      {counts.gamesShown}/{counts.gamesTotal}
-                    </span>
-                  </button>
+                  <GamesFilter
+                    teams={teams.data || []}
+                    selectedTeams={selectedTeams}
+                    onTeamChange={(id) =>
+                      setSavedTeams(
+                        selectedTeams.includes(id) ? selectedTeams.filter((x) => x !== id) : [...selectedTeams, id],
+                      )
+                    }
+                    onSelectAllTeams={() => setSavedTeams(allTeamIds)}
+                    onDeselectAllTeams={() => setSavedTeams([])}
+                    games={games}
+                    isShown={isShown}
+                    onShowGame={(g) => showGames([g])}
+                    onHideGame={(g) => hideGames([g])}
+                    onShowAllGames={() => showGames(games)}
+                    onHideAllGames={() => hideGames(games)}
+                    counts={counts}
+                    onOpen={() => setOpenGameId(null)}
+                    sport={lg}
+                  />
                 </div>
               </div>
             </div>
@@ -428,7 +411,7 @@ const TeamSportPage = ({ lg }) => {
                         ? `No ${league.label} games on ${day ? dayLabel(day) : 'this day'}.`
                         : !teamGames.length
                           ? 'No games for your selected teams on this day.'
-                          : 'Every game on this day is hidden. Use GAMES to bring them back.'}
+                          : 'Every game on this day is hidden. Use FILTER to bring them back.'}
                     </p>
                   ) : (
                     sections.map((section) => {
@@ -450,7 +433,7 @@ const TeamSportPage = ({ lg }) => {
                                 : section.label}
                               <span className="gold-caret" aria-hidden="true" />
                             </span>
-                            <span className="game-section-count">{list.length}</span>
+                            <SectionCount shown={list.length} hidden={section.hidden} />
                           </button>
                           <SlideOpen open={!collapsed.has(section.key)} className="game-section-body">
                             {/* one container per day (WED 11/11 ... TODAY), each start time inside it */}
@@ -473,9 +456,6 @@ const TeamSportPage = ({ lg }) => {
                                           game={game}
                                           isOpen={openGameId === game.id}
                                           onUserToggle={onUserToggle}
-                                          hideMode={hideMode}
-                                          hidden={hiddenSet.has(game.id)}
-                                          onToggleHidden={toggleHidden}
                                         />
                                       </div>
                                     ))}
@@ -519,11 +499,6 @@ const TeamSportPage = ({ lg }) => {
               </div>
             </div>
             <ParlayBar />
-            {hideMode && (
-              <button type="button" className="hide-done-bar" onClick={() => setHideMode(false)}>
-                DONE
-              </button>
-            )}
           </div>
         </div>
       </div>

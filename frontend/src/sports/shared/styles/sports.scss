@@ -5213,3 +5213,205 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
+
+/* ---------- FILTER (GamesFilter.js): one button in place of TEAMS and GAMES.
+   Its menu asks TEAMS or GAMES (each with how many are showing), then shows
+   that list under the two choices, in the TEAMS menu's style. ---------- */
+/* the FILTER button: the sport picker's look and size (SportSwitcher.scss),
+   its big gold lettering and caret, filling its half of the row */
+.nfl-data-container .controls-right > .teams-dropdown-wrapper > .filter-button {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid rgba(245, 209, 107, 0.7);
+  border-radius: 7px;
+  background: rgba(41, 41, 41, 0.85);
+  box-shadow: none;
+  color: #f5d16b;
+  font-family: 'DM Sans', sans-serif;
+  letter-spacing: 0.1em;
+  line-height: 1;
+}
+
+.nfl-data-container .filter-button.open {
+  background: rgba(245, 209, 107, 0.15);
+}
+
+.nfl-data-container .filter-button .filter-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+/* FILTER alone fills the right side, mirroring the sport picker on the left
+   (TEAMS and GAMES used to split it in half) */
+.nfl-data-container .controls > .controls-right > .filter-wrapper {
+  flex: 1 1 auto;
+}
+
+/* the button stays inside its half of the row (the same width as the sport
+   picker opposite), never pushing the row wider */
+.nfl-data-container .controls-right > .teams-dropdown-wrapper > .filter-button {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.nfl-data-container .filter-button.open .sport-switcher-caret {
+  transform: rotate(180deg);
+}
+
+/* one box, bordered like the sport picker's menu (SportSwitcher.scss) */
+.nfl-data-container .filter-dropdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  width: calc(100vw - 24px);
+  max-width: 440px;
+  padding: 5px;
+  border: 1px solid rgba(245, 209, 107, 0.7);
+  border-radius: 8px;
+  background: rgba(32, 32, 32, 0.98);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+.nfl-data-container .filter-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.nfl-data-container .filter-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  padding: 8px 6px;
+  border: 1px solid rgba(245, 209, 107, 0.7);
+  border-radius: 7px;
+  background: rgba(41, 41, 41, 0.85);
+  color: #f5d16b;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.2s ease;
+}
+
+.nfl-data-container .filter-tab.active {
+  background: rgba(245, 209, 107, 0.2);
+}
+
+.nfl-data-container .filter-dropdown .nfl-menu.teams-menu {
+  width: 100%;
+  max-width: none;
+  padding: 4px 2px 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* the GAMES choice, over its sport's texture: the gold border brightens when chosen */
+/* with a site theme on, the FILTER button and its menu take the themed grey
+   border and fills of the sport picker and its menu (SiteStyle.css) */
+html[data-theme] .nfl-data-container .controls-right > .teams-dropdown-wrapper > .filter-button {
+  background-color: var(--pv-control);
+  border-color: var(--pv-control-border);
+}
+
+html[data-theme] .nfl-data-container .filter-dropdown {
+  background-color: var(--pv-menu);
+  border-color: var(--pv-control-border);
+}
+
+/* the game cells' own border carries the diagonal (GamesFilter.js) */
+.nfl-data-container .games-menu-cell {
+  border-width: 1.5px;
+}
+
+/* GAMES: three games to a row, each a cell with both teams' colours (away |
+   home), the checkbox and the two logos */
+.nfl-data-container .games-menu ul.games-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 1px 2px 2px;
+}
+
+.nfl-data-container .games-menu ul.games-menu-grid li {
+  margin: 0;
+}
+
+.nfl-data-container .games-menu-cell {
+  justify-content: space-between;
+  gap: 3px;
+}
+
+.nfl-data-container .games-menu-cell .teams-menu-logo {
+  width: 26px;
+  height: 26px;
+}
+
+.nfl-data-container .games-menu-at {
+  font-size: 10px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* UFC: fighters' last names instead of logos */
+.nfl-data-container .games-menu-names {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #fff;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* a section's count, and how many of its games are hidden just before it */
+.nfl-data-container .game-section-counts {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nfl-data-container .game-section-counts .game-section-count {
+  position: static;
+  transform: none;
+}
+
+.nfl-data-container .game-section-hidden {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.6);
+}

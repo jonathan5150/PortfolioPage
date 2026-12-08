@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import TitleText from '../../shared/components/TitleText';
-import TeamsMenu from '../../shared/components/TeamsMenu';
+import GamesFilter from '../../shared/components/GamesFilter';
 import SportSwitcher from '../../shared/components/SportSwitcher';
 import DayCalendar from '../../shared/components/DayCalendar';
 import { fetchJson } from '../../shared/api/http';
@@ -48,9 +48,12 @@ const NflNavbar = ({
   isWeekMenuOpen,
   setIsWeekMenuOpen,
   onOutsideClose,
-  hideMode,
   counts,
-  onToggleHideMode,
+  games,
+  isShown,
+  onShowGames,
+  onHideGames,
+  onFilterOpen,
 }) => {
   const teamsRef = useRef(null);
   const weekRef = useRef(null);
@@ -127,7 +130,7 @@ const NflNavbar = ({
       </h1>
 
       <div className="controls">
-        {/* sport picker (left half), the day / week picker, then TEAMS and GAMES */}
+        {/* sport picker (left half), the day / week picker, then FILTER */}
         <div className="controls-left">
           <SportSwitcher current="nfl" />
         </div>
@@ -178,52 +181,28 @@ const NflNavbar = ({
         </div>
 
         <div className="controls-right">
-          <div className="teams-dropdown-wrapper" ref={teamsRef}>
-            <button
-              type="button"
-              className="nfl-control-button"
-              onClick={() => {
-                setIsTeamsMenuOpen((prev) => !prev);
-                setIsWeekMenuOpen(false);
-              }}
-            >
-              <span className="control-label">TEAMS</span>
-              {counts && (
-                <span className="control-count">
-                  {counts.teamsShown}/{counts.teamsTotal}
-                </span>
-              )}
-            </button>
-
-            {isTeamsMenuOpen && (
-              <div className="nfl-dropdown-menu">
-                <TeamsMenu
-                  teams={teams}
-                  selectedTeams={selectedTeams}
-                  onTeamChange={onTeamChange}
-                  onSelectAll={onSelectAll}
-                  onDeselectAll={onDeselectAll}
-                />
-              </div>
-            )}
-          </div>
-          <button
-            type="button"
-            className={`nfl-control-button hide-games-button ${hideMode ? 'active' : ''}`}
-            aria-pressed={Boolean(hideMode)}
-            onClick={() => {
-              setIsTeamsMenuOpen(false);
-              setIsWeekMenuOpen(false);
-              onToggleHideMode?.();
+          <GamesFilter
+            rootRef={teamsRef}
+            open={isTeamsMenuOpen}
+            setOpen={(open) => {
+              setIsTeamsMenuOpen(open);
+              if (open) setIsWeekMenuOpen(false);
             }}
-          >
-            <span className="control-label">GAMES</span>
-            {counts && (
-              <span className="control-count">
-                {counts.gamesShown}/{counts.gamesTotal}
-              </span>
-            )}
-          </button>
+            onOpen={onFilterOpen}
+            sport="nfl"
+            teams={teams}
+            selectedTeams={selectedTeams}
+            onTeamChange={onTeamChange}
+            onSelectAllTeams={onSelectAll}
+            onDeselectAllTeams={onDeselectAll}
+            games={games || []}
+            isShown={isShown}
+            onShowGame={(g) => onShowGames([g])}
+            onHideGame={(g) => onHideGames([g])}
+            onShowAllGames={() => onShowGames(games || [])}
+            onHideAllGames={() => onHideGames(games || [])}
+            counts={counts}
+          />
         </div>
       </div>
     </div>

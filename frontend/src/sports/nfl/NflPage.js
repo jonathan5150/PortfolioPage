@@ -247,6 +247,7 @@ function NFLData() {
           onTeamChange={handleTeamChange}
           onSelectAll={() => setSavedSelectedTeams(teams.map((t) => t.id))}
           onDeselectAll={() => setSavedSelectedTeams([])}
+          onSelectTeams={(ids) => setSavedSelectedTeams(ids)}
           calendar={scoreboard.calendar}
           seasons={seasons}
           season={selection.season}

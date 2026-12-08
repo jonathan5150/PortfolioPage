@@ -17,6 +17,8 @@ import usePersistentState from '../shared/hooks/usePersistentState';
 import { fmtOdds } from '../shared/api/betting';
 import { loadUfcModel, gradeUfcPicks, decimalPrice, METHOD_LABEL } from './api/ufcModel';
 import ModelPanel from '../shared/components/ModelPanel';
+import GamesFilter from '../shared/components/GamesFilter';
+import SectionCount from '../shared/components/SectionCount';
 import UfcModelResults, { UFC_MARKET_OPTIONS } from './UfcModelResults';
 import PicksStamp from '../shared/components/PicksStamp';
 import { picksForGame } from '../shared/api/modelGrading';
@@ -485,19 +487,27 @@ const UfcPage = () => {
   // fights are in their right sections from the first frame
   const cardDetails = details.data || (firstDetails && firstDetails.eventId === event?.id ? firstDetails.data : null);
 
-  // ---- FIGHTS: hide fights you don't care about (saved) ----
-  const [hideMode, setHideMode] = useState(false);
+  // ---- FILTER > FIGHTS: hide fights you don't care about (saved) ----
   const [hiddenIds, setHiddenIds] = usePersistentState('hiddenFights', []);
   const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds]);
-  const toggleHidden = useCallback(
-    (id) => setHiddenIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])),
+  const showFights = useCallback(
+    (list) => {
+      const ids = new Set(list.map((f) => f.id));
+      setHiddenIds((prev) => prev.filter((id) => !ids.has(id)));
+    },
+    [setHiddenIds],
+  );
+  const hideFights = useCallback(
+    (list) => setHiddenIds((prev) => [...new Set([...prev, ...list.map((f) => f.id)])]),
     [setHiddenIds],
   );
   const shownFights = useMemo(
-    () => (!event ? [] : hideMode ? event.fights : event.fights.filter((f) => !hiddenSet.has(f.id))),
-    [event, hideMode, hiddenSet],
+    () => (!event ? [] : event.fights.filter((f) => !hiddenSet.has(f.id))),
+    [event, hiddenSet],
   );
-  const visibleCount = event ? event.fights.filter((f) => !hiddenSet.has(f.id)).length : 0;
+  const visibleCount = shownFights.length;
+  // the card's fights for the FILTER list, main event first
+  const cardFights = useMemo(() => (event ? [...event.fights].sort((a, b) => b.order - a.order) : []), [event]);
 
   const [openId, setOpenId] = useState(null);
   // around the open fight: everything else fades (.game-focus), the lines turn
@@ -533,23 +543,27 @@ const UfcPage = () => {
     onClose: () => setOpenId(null),
     panelRef,
   });
+  // each part of the card with its shown fights and how many the FILTER hides
   const sections = useMemo(() => {
     if (!event) return [];
     const by = { main: [], prelims: [], early: [] };
-    [...shownFights]
+    const hidden = { main: 0, prelims: 0, early: 0 };
+    [...event.fights]
       .sort((a, b) => b.order - a.order) // main event first
-      .forEach((f) => by[segmentKey(cardDetails?.[f.id])].push(f));
-    return SEGMENTS.map((s) => ({ ...s, fights: by[s.key] })).filter((s) => s.fights.length);
-  }, [event, shownFights, cardDetails]);
+      .forEach((f) => {
+        const key = segmentKey(cardDetails?.[f.id]);
+        if (hiddenSet.has(f.id)) hidden[key] += 1;
+        else by[key].push(f);
+      });
+    return SEGMENTS.map((s) => ({ ...s, fights: by[s.key], hidden: hidden[s.key] })).filter(
+      (s) => s.fights.length || s.hidden,
+    );
+  }, [event, hiddenSet, cardDetails]);
 
   const cookieName = event ? `ufcCollapsed_${event.id}` : null;
   const [savedCollapsed, setSavedCollapsed] = useState(null);
   // not saved anywhere: every event starts from the default view
   useEffect(() => setSavedCollapsed(null), [cookieName]);
-  // FIGHTS (hiding fights): every section opens, so every fight can be checked off
-  useEffect(() => {
-    if (hideMode) setSavedCollapsed(new Set());
-  }, [hideMode]);
   const collapsed = savedCollapsed || new Set(sections.map((s) => s.key).filter((k) => k !== 'main'));
   const toggleSection = (key, fights) => {
     const next = new Set(collapsed);
@@ -683,20 +697,26 @@ const UfcPage = () => {
                 )}
               </div>
               <div className="controls-right">
-                <button
-                  type="button"
-                  className={`nfl-control-button hide-games-button ufc-fights-button ${hideMode ? 'active' : ''}`}
-                  aria-pressed={hideMode}
-                  onClick={() => {
-                    setOpenId(null);
-                    setHideMode((h) => !h);
-                  }}
-                >
-                  <span className="control-label">FIGHTS</span>
-                  <span className="control-count">
-                    {visibleCount}/{event?.fights.length || 0}
-                  </span>
-                </button>
+                <GamesFilter
+                  games={cardFights}
+                  gamesLabel="FIGHTS"
+                  isShown={(f) => !hiddenSet.has(f.id)}
+                  onShowGame={(f) => showFights([f])}
+                  onHideGame={(f) => hideFights([f])}
+                  onShowAllGames={() => showFights(cardFights)}
+                  onHideAllGames={() => hideFights(cardFights)}
+                  counts={{ gamesShown: visibleCount, gamesTotal: event?.fights.length || 0 }}
+                  renderGame={(f) => (
+                    <span className="games-menu-names">
+                      {(f.red?.lastName || f.red?.name || '').toUpperCase()}
+                      <br />
+                      {(f.blue?.lastName || f.blue?.name || '').toUpperCase()}
+                    </span>
+                  )}
+                  washOf={() => `linear-gradient(135deg, ${RED}99 0%, ${BLUE}99 100%)`}
+                  onOpen={() => setOpenId(null)}
+                  sport="ufc"
+                />
               </div>
             </div>
           </div>
@@ -719,7 +739,7 @@ const UfcPage = () => {
                 {!event ? (
                   <p className="noGames">No UFC event found.</p>
                 ) : !sections.length ? (
-                  <p className="noGames">Every fight is hidden. Tap FIGHTS to bring some back.</p>
+                  <p className="noGames">Every fight is hidden. Use FILTER to bring some back.</p>
                 ) : (
                   sections.map((section) => (
                     <div key={section.key} className={`game-section ${collapsed.has(section.key) ? 'collapsed' : ''}`}>
@@ -733,10 +753,11 @@ const UfcPage = () => {
                           {section.label}
                           <span className="gold-caret" aria-hidden="true" />
                         </span>
-                        <span className="game-section-count">{section.fights.length}</span>
+                        <SectionCount shown={section.fights.length} hidden={section.hidden} />
                       </button>
                       <SlideOpen open={!collapsed.has(section.key)} className="game-section-body">
-                        <div className="game-container game-group">
+                        {section.fights.length > 0 && (
+                          <div className="game-container game-group">
                           <div className="game-group-time">
                             {timeLabel(section.fights[section.fights.length - 1]?.date)}
                           </div>
@@ -755,13 +776,11 @@ const UfcPage = () => {
                                 sectionsReady={Boolean(cardDetails || details.error)}
                                 isOpen={openId === fight.id}
                                 onToggle={() => onToggle(fight.id)}
-                                hideMode={hideMode}
-                                hidden={hiddenSet.has(fight.id)}
-                                onToggleHidden={toggleHidden}
                               />
                             </div>
                           ))}
                         </div>
+                        )}
                       </SlideOpen>
                     </div>
                   ))
@@ -783,11 +802,6 @@ const UfcPage = () => {
             </div>
           </div>
           <ParlayBar />
-          {hideMode && (
-            <button type="button" className="hide-done-bar" onClick={() => setHideMode(false)}>
-              DONE
-            </button>
-          )}
         </div>
       </div>
     </ParlayProvider>
