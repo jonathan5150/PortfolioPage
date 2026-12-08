@@ -5156,11 +5156,11 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
     0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
-/* ---------- win chance trace (NFL live and finished games, WinChanceTrace.js)
-   Behind the quarter-by-quarter rows (Linescore.js), across the four quarters'
-   columns: the line of each team's chance through the game (away up, home
-   down, 50/50 across the middle), the leader's colour between it and the
-   middle. See-through and never takes a tap. */
+/* ---------- win chance trace (NFL, NBA, MLB; WinChanceTrace.js)
+   Behind the period-by-period rows, across their whole width: each team's
+   colour fills as much of the box as its chance to win, the away team's from
+   the top and the home team's from the bottom, split by the line of the
+   chances through the game. See-through and never takes a tap. */
 .nfl-data-container .linescore-body {
   position: relative;
 }
@@ -5186,6 +5186,7 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  border-radius: 6px; /* rounded like the score box it fills */
 
   svg {
     display: block;
