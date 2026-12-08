@@ -3,7 +3,7 @@
 // (box scores, MLB's count and bases) are parsed here.
 import { fetchJson, runWithConcurrency } from '../api/http';
 import { readPreference, writePreference } from '../hooks/usePersistentState';
-import { parseEvent, parseTeam, parseTeamSchedule, parseStatus } from '../api/espnParsers';
+import { parseEvent, parseTeam, parseTeamSchedule, parseStatus, parseWinChances, WIN_CHANCE_SPORTS } from '../api/espnParsers';
 import {
   parseEventOdds,
   parseLiveOdds,
@@ -386,6 +386,8 @@ export const getLeagueSummary = async (lg, eventId, { live = false, final = fals
   const summary = {
     status: parseStatus(json?.header?.competitions?.[0]?.status),
     box: parseBoxScore(json, lg),
+    // play-by-play win chances (ESPN has none for the NHL)
+    winChances: WIN_CHANCE_SPORTS[lg] ? parseWinChances(json, WIN_CHANCE_SPORTS[lg]) : [],
   };
   if (final) finishedSummaries.set(`${lg}:${eventId}`, summary);
   return summary;

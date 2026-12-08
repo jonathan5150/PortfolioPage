@@ -6,8 +6,9 @@ import { peekGameSummary } from '../../shared/api/espnService';
 const LIVE_SUMMARY_POLL_MS = 15000;
 
 // Loads the ESPN game summary (box score) for a game while `enabled`.
-// Live games keep refreshing; final games are fetched once.
-const useGameSummary = (game, enabled) => {
+// Live games keep refreshing (every pollMs, and whenever the score or quarter
+// changes); final games are fetched once.
+const useGameSummary = (game, enabled, pollMs = LIVE_SUMMARY_POLL_MS) => {
   const isLive = game.status.state === 'in';
   const isPre = game.status.state === 'pre';
   const isFinal = game.status.state === 'post';
@@ -48,13 +49,13 @@ const useGameSummary = (game, enabled) => {
 
     const id = setInterval(() => {
       if (document.visibilityState !== 'hidden') load(true);
-    }, LIVE_SUMMARY_POLL_MS);
+    }, pollMs);
 
     return () => {
       active = false;
       clearInterval(id);
     };
-  }, [enabled, isPre, isLive, isFinal, game.id, scoreKey]);
+  }, [enabled, isPre, isLive, isFinal, game.id, scoreKey, pollMs]);
 
   return state;
 };

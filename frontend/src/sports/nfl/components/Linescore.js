@@ -1,5 +1,6 @@
 import React from 'react';
 import { getTeamColor, washOut } from '../../shared/utils/teamColors';
+import WinChanceTrace from '../../shared/components/WinChanceTrace';
 
 // Quarter-by-quarter scoreboard (the NFL version of the MLB inning grid).
 
@@ -7,7 +8,9 @@ const periodLabel = (i) => (i < 4 ? String(i + 1) : i === 4 ? 'OT' : `OT${i - 3}
 
 const accent = (team) => washOut(getTeamColor(team) || 'rgba(120,120,120,0.6)', 0.15).replace(/[\d.]+\)$/, '1)');
 
-const Linescore = ({ game }) => {
+// chances (live games): the play-by-play win chances, drawn over the two team
+// rows across the four quarters' columns (WinChanceTrace)
+const Linescore = ({ game, chances = null }) => {
   const away = game.away;
   const home = game.home;
   const periods = Math.max(4, away?.linescores?.length || 0, home?.linescores?.length || 0);
@@ -54,8 +57,17 @@ const Linescore = ({ game }) => {
         ))}
         <div className="linescore-total">T</div>
       </div>
-      {row(away, home)}
-      {row(home, away)}
+      <div className="linescore-body">
+        {row(away, home)}
+        {row(home, away)}
+        {chances?.length ? (
+          <div className="linescore-trace" style={{ gridTemplateColumns: columns }}>
+            <div className="linescore-trace-span" style={{ gridColumn: '2 / span 4' }}>
+              <WinChanceTrace game={game} chances={chances} />
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 };

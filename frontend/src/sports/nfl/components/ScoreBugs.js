@@ -12,6 +12,11 @@ import useAsyncData from '../../shared/hooks/useAsyncData';
 import { getTeamBorderColor } from '../../shared/utils/teamColors';
 import { DRAWER_TRANSITION } from '../../shared/utils/detailsTiming';
 
+// the live field under a live game's score bug: on the dev server only for now
+// (production builds drop it, require and all)
+// eslint-disable-next-line global-require
+const LiveField = process.env.NODE_ENV === 'development' ? require('./LiveField').default : null;
+
 // Three score bug variants, matching the MLB app's Before / Live / After bugs.
 
 const gridStyle = {
@@ -254,7 +259,11 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
   const s = game.situation;
   const status = game.status;
   const stoppage = isStoppage(s);
-  const summary = useGameSummary(game, stoppage);
+  // the summary carries the play-by-play win chances (the trace over the
+  // quarter-by-quarter rows, only loaded while they're showing, every minute)
+  // and, during a stoppage, the last real play for the ticker (every 15s);
+  // both also refresh on every score / quarter change
+  const summary = useGameSummary(game, stoppage || showLinescore, stoppage ? 15000 : 60000);
   const lastScore = summary.data?.scoringPlays?.[summary.data.scoringPlays.length - 1]?.text;
   const playText = stoppage ? summary.data?.latestPlay || lastScore || s?.lastPlay : s?.lastPlay;
 
@@ -325,8 +334,10 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
         {!status.isHalftime && <Marquee className="last-play" text={playText || ' '} />}
       </div>
 
+      {LiveField && <LiveField game={game} />}
+
       <InfoDrawer open={showLinescore}>
-        <Linescore game={game} />
+        <Linescore game={game} chances={summary.data?.winChances} />
         <KickoffBar game={game} label={startTime(game)} />
       </InfoDrawer>
     </div>
@@ -336,6 +347,9 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
 // ---------- Final ----------
 
 export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
+  // the whole game's win chances, for the trace over the quarter rows (loaded
+  // once, when they open)
+  const summary = useGameSummary(game, showLinescore);
   const awayWon = game.away?.winner;
   const homeWon = game.home?.winner;
 
@@ -353,7 +367,7 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
         />
       ))}
       <InfoDrawer open={showLinescore}>
-        <Linescore game={game} />
+        <Linescore game={game} chances={summary.data?.winChances} />
         <KickoffBar
           game={game}
           label={game.status.shortDetail || 'Final'}

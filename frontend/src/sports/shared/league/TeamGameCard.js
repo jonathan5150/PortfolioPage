@@ -3,7 +3,8 @@ import TeamCell from '../components/TeamCell';
 import Marquee from '../components/Marquee';
 import useAsyncData from '../hooks/useAsyncData';
 import { getTeamColor, getTeamRingColors, washOut } from '../utils/teamColors';
-import { getLeagueOdds, LEAGUES } from './leagueApi';
+import { getLeagueOdds, getLeagueSummary, LEAGUES } from './leagueApi';
+import WinChanceTrace from '../components/WinChanceTrace';
 import { peekOdds } from '../utils/preloadOdds';
 import { BoxScorePanel, LinesPanel, PlayersPanel, useLinesData } from './TeamPanels';
 import TeamStatsCompare from '../components/TeamStatsCompare';
@@ -84,7 +85,9 @@ const linescoreLabel = (lg, game, i) => {
   return i < 4 ? String(i + 1) : i === 4 ? 'OT' : `OT${i - 3}`;
 };
 
-const Linescore = ({ lg, game }) => {
+// chances: the play-by-play win chances, drawn behind the two team rows across
+// the regulation periods' columns (WinChanceTrace; ESPN has none for the NHL)
+const Linescore = ({ lg, game, chances = null }) => {
   const regulation = LEAGUES[lg]?.regulationPeriods || 4;
   const periods = Math.max(regulation, game.away?.linescores?.length || 0, game.home?.linescores?.length || 0);
   const label = (i) => linescoreLabel(lg, game, i);
@@ -129,10 +132,40 @@ const Linescore = ({ lg, game }) => {
         ))}
         <div className="linescore-total">{lg === 'mlb' ? 'R' : 'T'}</div>
       </div>
-      {row(game.away, game.home)}
-      {row(game.home, game.away)}
+      <div className="linescore-body">
+        {row(game.away, game.home)}
+        {row(game.home, game.away)}
+        {chances?.length ? (
+          <div className="linescore-trace" style={{ gridTemplateColumns: columns }}>
+            <div className="linescore-trace-span" style={{ gridColumn: `2 / span ${regulation}` }}>
+              <WinChanceTrace game={game} chances={chances} />
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
+};
+
+// A started game's win chances for the trace, loaded while its period rows are
+// showing: once for a finished game, every minute while it's live.
+const WIN_CHANCE_REFRESH_MS = 60 * 1000;
+const useWinChances = (lg, game, enabled) => {
+  const live = game.status.state === 'in';
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!enabled || !live) return undefined;
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'hidden') setTick((t) => t + 1);
+    }, WIN_CHANCE_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [enabled, live]);
+  const summary = useAsyncData(
+    () => getLeagueSummary(lg, game.id, { live, final: game.status.state === 'post' }),
+    [lg, game.id, game.status.state, tick, game.away?.score, game.home?.score],
+    { enabled: enabled && game.status.state !== 'pre' && lg !== 'nhl', keepPrevious: true },
+  );
+  return summary.data?.winChances || null;
 };
 
 const InfoBar = ({ game }) => (
@@ -191,6 +224,7 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
     enabled: pre,
     initial: peekOdds(`${lg}:${game.id}`),
   });
+  const chances = useWinChances(lg, game, open);
 
   const cells = ['away', 'home'].map((side) => {
     const other = side === 'away' ? 'home' : 'away';
@@ -288,7 +322,7 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
       {cells}
       {liveRow}
       <InfoDrawer open={open}>
-        {pre ? <Starters lg={lg} game={game} /> : <Linescore lg={lg} game={game} />}
+        {pre ? <Starters lg={lg} game={game} /> : <Linescore lg={lg} game={game} chances={chances} />}
         <InfoBar game={game} />
       </InfoDrawer>
     </div>

@@ -423,6 +423,13 @@
   margin: 1px 0 1px 2px !important;
 }
 
+/* ...and so does the linescore (the other sports give it 2px either side to
+   match their cells, sports.scss) */
+.nfl-data-container .game-slot.league-mlb .linescore {
+  margin-left: 0;
+  margin-right: 0;
+}
+
 /* ...and the live play row under them keeps the same edges */
 .nfl-data-container .game-slot.league-mlb .live-play-box {
   margin-left: 0 !important;

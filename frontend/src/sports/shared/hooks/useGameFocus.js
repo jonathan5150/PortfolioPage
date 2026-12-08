@@ -70,6 +70,12 @@ const UNFOLD_DELAY_MS = 150;
 const slideUpMs = (distance) => Math.min(SLIDE_MS, 480 + Math.abs(distance) * 0.25);
 const slideBackMs = (distance) => Math.min(1080, 620 + Math.abs(distance) * 0.38);
 const SLIDE_EASE = 'cubic-bezier(0.65, 0, 0.35, 1)'; // ease in and out (cubic)
+// The slide sets each moving layer's transition inline, which replaces its
+// stylesheet one: this keeps the 0.55s fade (sports.scss) in it, so what
+// fades as a game opens or closes (MODEL, ACCOUNT, SETTINGS... under the games
+// on a phone, which slide as layers of their own) still fades instead of
+// jumping, and holding a layer still never cuts a fade short.
+const FADE_TRANSITION = 'opacity 0.55s ease';
 
 // ---- the open game's width (wide screens) ----
 // On a wide screen games sit side by side in a grid (Desktop.scss), and an open
@@ -264,12 +270,12 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
       const ms = Math.round(duration(distance));
       const layers = slidingLayers(box);
       layers.forEach((el) => {
-        el.style.transition = 'none';
+        el.style.transition = FADE_TRANSITION;
         el.style.transform = `translate3d(0, ${distance}px, 0)`;
       });
       void box.offsetHeight; // held where it was before the glide starts
       layers.forEach((el) => {
-        el.style.transition = `transform ${ms}ms ${SLIDE_EASE}`;
+        el.style.transition = `transform ${ms}ms ${SLIDE_EASE}, ${FADE_TRANSITION}`;
         el.style.transform = 'translate3d(0, 0, 0)';
       });
       sliding = layers;

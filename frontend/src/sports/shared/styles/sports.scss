@@ -1808,6 +1808,10 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 /* ---------- quarter scoreboard ---------- */
 
 .nfl-data-container .linescore {
+  /* the same width as the two team cells above it (each has 2px either side,
+     TeamCell.js), so their outer edges line up */
+  margin-left: 2px;
+  margin-right: 2px;
   background: linear-gradient(180deg, rgba(58, 58, 58, 0.95), rgba(36, 36, 36, 0.95));
   border: 1.5px solid #555555;
   border-radius: 8px;
@@ -1864,7 +1868,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 .nfl-data-container .linescore-cell {
   text-align: center;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.55);
+  color: #fff; /* every score white (they sit in front of the win chance trace) */
   border-radius: 4px;
   padding: 2px 0;
 }
@@ -1896,7 +1900,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 
 .nfl-data-container .linescore-row.leading .linescore-total {
   background: rgba(196, 148, 16, 0.25);
-  color: #f5d16b;
+  color: #fff;
 }
 
 /* ---------- betting ---------- */
@@ -5138,4 +5142,81 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
   .nfl-data-container .controls-right > .hide-games-button:not(.ufc-fights-button) .control-count {
     font-size: 8.5px;
   }
+}
+
+/* the scores in front of the win chance trace: a dark halo (like the team
+   cells' lettering) and a little more weight, so they pop wherever the line
+   or the team colour passes behind them */
+.nfl-data-container .linescore-body .linescore-cell,
+.nfl-data-container .linescore-body .linescore-total,
+.nfl-data-container .linescore-body .linescore-team span {
+  font-weight: 700;
+  text-shadow:
+    0 0 2px rgba(0, 0, 0, 0.95),
+    0 0 5px rgba(0, 0, 0, 0.8),
+    0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+/* ---------- win chance trace (NFL live and finished games, WinChanceTrace.js)
+   Behind the quarter-by-quarter rows (Linescore.js), across the four quarters'
+   columns: the line of each team's chance through the game (away up, home
+   down, 50/50 across the middle), the leader's colour between it and the
+   middle. See-through and never takes a tap. */
+.nfl-data-container .linescore-body {
+  position: relative;
+}
+
+.nfl-data-container .linescore-trace {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  pointer-events: none;
+  z-index: 0; /* behind the rows: the scores stay crisp white in front of it */
+}
+
+.nfl-data-container .linescore-body .linescore-row {
+  position: relative;
+  z-index: 1;
+}
+
+.nfl-data-container .linescore-trace-span {
+  position: relative; /* placed over the regulation periods' columns inline */
+}
+
+.nfl-data-container .win-chance-trace {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.nfl-data-container .win-chance-fill {
+  opacity: 0.45; /* behind the text now, so it can be a little stronger */
+}
+
+.nfl-data-container .win-chance-mid {
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.nfl-data-container .win-chance-line {
+  fill: none;
+  stroke: rgba(150, 150, 150, 0.85); /* grey, so white scores read over it */
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.nfl-data-container .win-chance-now {
+  stroke: rgb(170, 170, 170);
+  stroke-width: 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }

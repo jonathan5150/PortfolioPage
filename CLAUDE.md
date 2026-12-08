@@ -14,7 +14,8 @@
 - Live and test run the Dec 4 push: Dart Sass (`sass` 1.77.8 instead of `node-sass`; the PC's Node is 26), team cell shine (once when cells appear), and the voice panel rework 2: a two-part pill (mic / chat) that morphs into the chat, chat mic, effort drop-down (applies on the next `start-voice.ps1` start), 5-hour / weekly usage from the voice session's status line (`statusline.js`), live progress line, chat kept 6 h, CLEAR, compact empty chat. Earlier: Dec 3 voice confirm card, dev gateway, logo nudges.
 - Road Trip Planner (`src/roadtrip/`, live and test since Dec 5; sheet drag and non-overlapping map labels added by voice): Leaflet map (Esri tiles; CARTO now needs a key), Photon search, OSRM routes, Google Maps links. Trips save to accounts in the live database on every copy of the site (test site via the `TRIPS_DB` binding, dev server via `setupProxy.js` → test site; `ROADTRIP_API` overrides). `0003_trips.sql` is applied to both databases; signed out it saves in the browser.
 - Dec 6 push: voice chat keeps a typed message and shows why when sending fails (usually the voice session isn't running).
-- Local, not pushed (Dec 7): picks and grades made centrally by an hourly GitHub Actions job (`frontend/scripts/model-picks/`, `.github/workflows/model-picks.yml`) into D1 (`model_picks`, migration 0004, not applied yet), frozen when a game starts; pages only read them. Needs repo secrets CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (D1 edit). Build-time grading (`scripts/model-results`) removed. Also local: model pass on every sport: retuned NFL bet rules, ML LIMIT default -200, PICKS (ALL / BETS ONLY) filter everywhere, leans in every market for NBA totals / MLB / NHL, UFC month and year to date (UFC grades stored like the other sports; ESPN keeps UFC odds ~3 months). New grades keys (nfl v10, nba v9, mlb v4, nhl v3, ufc v1), so the first build after a push regrades every season.
+- Dec 7 push (406fc57f, live and test): picks and grades made centrally by an hourly GitHub Actions job (`frontend/scripts/model-picks/`, `.github/workflows/model-picks.yml`, :17 past each hour; Actions was switched on for the repo) into D1 (`model_picks`, migration 0004, applied to both databases), frozen when a game starts, graded when final; pages only read them. Secrets CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (D1 edit) are set in the repo. First run graded every season (NFL 192, NBA 336, MLB 2,498 last season, NHL 482, UFC 581). Same push: retuned NFL bet rules, ML LIMIT default -200, PICKS filter everywhere, leans in every market for NBA totals / MLB / NHL, UFC month and year to date, new grades keys.
+- Dec 8 push: win chance trace behind every sport's period-by-period score rows (ESPN's per-play chances; NFL, NBA, MLB; the NHL has none), white haloed scores, score rows as wide as the team cells, panels under the games fade again while sliding. The NFL live field (`LiveField.js`) is in the code but shows on the dev server only.
 - `App.test.js` fails to parse (old, unrelated); other tests pass.
 - Nothing known broken.
 
@@ -32,7 +33,7 @@
 - Voice effort from the phone: type `/effort` in the Voice session in the Claude app (start with `start-voice.ps1 -RemoteControl`). A panel restart button was tried and removed: the dev-channel warning needs the terminal (remote desktop) on every start.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-07. Central hourly picks job and model pass on every sport (local, not pushed yet).
+Last updated: 2026-12-08. Win chance trace on every sport's scoreboard pushed to both sites; NFL live field still dev only.
 
 ## Deploy workflow: test first, then main
 

@@ -346,7 +346,63 @@ export const parseSummary = (json) => {
     scoringPlays: parseScoringPlays(json?.scoringPlays),
     latestPlay: latestRealPlay(json?.drives),
     situation: status.state === 'in' ? parseSituation(json?.situation, competitors) : null,
+    winChances: parseWinChances(json),
   };
+};
+
+// The home team's win chance after each play, through the game so far:
+// [{ t, home }], t the share of regulation played (0 at the start, 0.5 at
+// halftime, 1 at the end of regulation; overtime and extra innings stay at 1)
+// and home 0-1. ESPN lists the chances by play id; each play's period and
+// clock come from the play-by-play (json.plays, or the NFL's drives).
+//   sport: { periods, periodSeconds } for a game on a clock (NFL 4 x 15 min,
+//   NBA 4 x 12 min), or { periods, innings: true } for baseball (9 innings,
+//   each half split by its outs)
+export const WIN_CHANCE_SPORTS = {
+  nfl: { periods: 4, periodSeconds: 15 * 60 },
+  nba: { periods: 4, periodSeconds: 12 * 60 },
+  mlb: { periods: 9, innings: true },
+};
+export const parseWinChances = (json, sport = WIN_CHANCE_SPORTS.nfl) => {
+  const list = json?.winprobability;
+  if (!Array.isArray(list) || !list.length) return [];
+  const { periods, periodSeconds, innings } = sport;
+  const plays = Array.isArray(json?.plays)
+    ? json.plays
+    : [...(json?.drives?.previous || []), json?.drives?.current].filter(Boolean).flatMap((d) => d.plays || []);
+  const when = new Map();
+  plays.forEach((p) => {
+    const period = Number(p?.period?.number);
+    if (!p?.id || !Number.isFinite(period)) return;
+    let share;
+    if (innings) {
+      // half-innings in order, each split by the outs made so far
+      const half = (Math.min(period, periods) - 1) * 2 + (/bottom/i.test(p?.period?.type || '') ? 1 : 0);
+      const outs = Math.min(3, Math.max(0, Number(p?.outs) || 0));
+      share = period > periods ? 1 : (half + outs / 3) / (periods * 2);
+    } else {
+      // seconds left in the period: ESPN sends "12:34" (sometimes a value too)
+      const shown = /^(\d{1,2}):(\d{2})/.exec(p?.clock?.displayValue || '');
+      const left = Number.isFinite(Number(p?.clock?.value))
+        ? Number(p.clock.value)
+        : shown
+          ? Number(shown[1]) * 60 + Number(shown[2])
+          : NaN;
+      if (!Number.isFinite(left)) return;
+      const played = (Math.min(period, periods) - 1) * periodSeconds + (period > periods ? periodSeconds : periodSeconds - left);
+      share = played / (periods * periodSeconds);
+    }
+    when.set(String(p.id), Math.min(1, Math.max(0, share)));
+  });
+  const out = [];
+  list.forEach((w) => {
+    const t = when.get(String(w?.playId));
+    const home = Number(w?.homeWinPercentage);
+    if (t === undefined || !Number.isFinite(home)) return;
+    // plays are in order; a stray earlier clock never moves the line backwards
+    out.push({ t: out.length ? Math.max(t, out[out.length - 1].t) : t, home });
+  });
+  return out;
 };
 
 // Stoppages (TV / team timeouts, end of a quarter or half, two-minute
