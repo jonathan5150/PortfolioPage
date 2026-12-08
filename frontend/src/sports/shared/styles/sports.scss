@@ -5195,6 +5195,18 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
   }
 }
 
+/* each team's side: its team cell's wash, at an open game's strength */
+.nfl-data-container .win-chance-wash {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  filter: saturate(1.45) brightness(1.08);
+}
+
+.nfl-data-container .win-chance-trace svg {
+  position: relative;
+}
+
 .nfl-data-container .win-chance-fill {
   opacity: 0.45; /* behind the text now, so it can be a little stronger */
 }
