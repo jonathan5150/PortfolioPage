@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import TeamCell from '../components/TeamCell';
+import TeamCell, { logoColorFilter } from '../components/TeamCell';
 import Marquee from '../components/Marquee';
 import useAsyncData from '../hooks/useAsyncData';
 import { getTeamColor, getTeamRingColors, washOut } from '../utils/teamColors';
@@ -101,7 +101,15 @@ const Linescore = ({ lg, game, chances = null }) => {
     return (
       <div className={`linescore-row ${won ? 'leading' : ''}`} style={{ gridTemplateColumns: columns }}>
         <div className="linescore-team" style={{ '--team-accent': accent(c?.team) }}>
-          {c?.team?.logo && <img src={c.team.logo} alt="" className="linescore-logo" draggable={false} />}
+          {c?.team?.logo && (
+            <img
+              src={c.team.logo}
+              alt=""
+              className="linescore-logo"
+              draggable={false}
+              style={{ filter: logoColorFilter(c.team) }}
+            />
+          )}
           <span>{c?.team?.abbreviation}</span>
         </div>
         {Array.from({ length: periods }, (_, i) => {

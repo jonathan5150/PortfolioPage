@@ -54,7 +54,7 @@ export const useLongPress = (onLongPress, delay = 600) => {
 
 // Per-team colour tweaks for the background logo.
 
-const WATERMARK_STYLE = {
+export const WATERMARK_STYLE = {
   LV: { filter: 'brightness(1.7) contrast(1.1)', '--wm-y': '-3px' },
 
   LAR: { filter: 'grayscale(1) brightness(2.6) sepia(1) saturate(4.5) hue-rotate(12deg)' },
@@ -86,6 +86,11 @@ const WATERMARK_STYLE = {
   LAC: { '--wm-y': '6px' },
   NE: { '--wm-y': '3px' },
 };
+
+// an NFL logo's colour tweak (the Rams' gold), for other places that show the
+// same logo small (the score rows, TeamGameCard)
+export const logoColorFilter = (team) =>
+  !team?.league || team.league === 'nfl' ? WATERMARK_STYLE[team?.abbreviation]?.filter : undefined;
 
 // Some logos read bigger or smaller than the rest at the same size; this
 
@@ -261,7 +266,7 @@ const TeamCell = ({
         className="team-cell-bg"
 
         style={{
-          ...getTeamBackgroundStyle(getTeamColor(team)),
+          ...getTeamBackgroundStyle(getTeamColor(team), { bothSides: true }),
 
           borderRadius: radius,
 

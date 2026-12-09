@@ -25,15 +25,13 @@ const W = 1000;
 const H = 100;
 
 // a team's side of the box: the same wash as its team cell (getTeamBackgroundStyle,
-// as TeamCell draws it), one row tall and repeated, so each row fades the way
-// a cell does (lighter top left, darker and more see-through bottom right);
+// as TeamCell draws it: dark at both ends, brightest in the middle), one
+// gradient over the whole box, so there's no seam between the two rows;
 // its edge carries the cell's border colour. Both are cut to the team's side
 // of the line with a clip-path polygon, so the border shows only along the
 // edges that side touches.
 const side = (team, clip) => ({
-  background: getTeamBackgroundStyle(getTeamColor(team) || 'rgba(120, 120, 120, 1)').background,
-  backgroundSize: '100% 50%',
-  backgroundRepeat: 'repeat-y',
+  background: getTeamBackgroundStyle(getTeamColor(team) || 'rgba(120, 120, 120, 1)', { bothSides: true }).background,
   boxShadow: `inset 0 0 0 2px ${getTeamBorderColor(team)}`,
   clipPath: clip,
 });

@@ -71,9 +71,25 @@ export const getTeamColor = (team) => {
   return (isNfl(team) && NFL_TEAM_COLORS[team.abbreviation]) || hexToRgba(team.color) || null;
 };
 
-export const getTeamBackgroundStyle = (teamColor) => {
+// bothSides (the team cells and the win chance fill): dark at both ends and
+// brightest in the middle, instead of bright top left fading dark bottom right
+export const getTeamBackgroundStyle = (teamColor, { bothSides = false } = {}) => {
   if (!teamColor) return { display: 'none' };
   const washed = washOut(teamColor, 0.1);
+  const faint = washed.replace(/[\d.]+\)$/, '0.2)');
+  if (bothSides) {
+    return {
+      position: 'absolute',
+      inset: 0,
+      zIndex: 1,
+      pointerEvents: 'none',
+      borderRadius: '8px',
+      background: `
+        linear-gradient(150deg, transparent 6%, ${washed} 50%, transparent 94%),
+        linear-gradient(150deg, ${faint} 0%, rgba(70,70,70,1) 50%, ${faint} 100%)
+      `,
+    };
+  }
 
   return {
     position: 'absolute',

@@ -1,6 +1,7 @@
 import React from 'react';
 import { getTeamColor, washOut } from '../../shared/utils/teamColors';
 import WinChanceTrace, { TRACE_FULL_WIDTH } from '../../shared/components/WinChanceTrace';
+import { logoColorFilter } from '../../shared/components/TeamCell';
 
 // Quarter-by-quarter scoreboard (the NFL version of the MLB inning grid).
 
@@ -26,7 +27,15 @@ const Linescore = ({ game, chances = null }) => {
     return (
       <div className={`linescore-row ${won ? 'leading' : ''}`} style={{ gridTemplateColumns: columns }}>
         <div className="linescore-team" style={{ '--team-accent': accent(competitor?.team) }}>
-          {competitor?.team?.logo && <img src={competitor.team.logo} alt="" className="linescore-logo" draggable={false} />}
+          {competitor?.team?.logo && (
+            <img
+              src={competitor.team.logo}
+              alt=""
+              className="linescore-logo"
+              draggable={false}
+              style={{ filter: logoColorFilter(competitor.team) }}
+            />
+          )}
           <span>{competitor?.team?.abbreviation}</span>
         </div>
         {labels.map((label, i) => {
