@@ -14,18 +14,24 @@ import { preloadOdds } from '../shared/utils/preloadOdds';
 // screen; with SETTINGS > SHOW SCOREBOARDS on, every started game's summary
 // too (its win chances, the fill behind the score rows), so the scoreboards
 // appear complete with the games
-const preloadWeekOdds = (events) =>
-  preloadOdds([
-    ...(events || [])
+// (with it off they're still fetched, in the background, so a game opens with
+// its fill already there)
+const preloadWeekOdds = (events) => {
+  const odds = preloadOdds(
+    (events || [])
       .filter((e) => e.status?.state === 'pre')
       .map((e) => ({ key: `nfl:${e.id}`, load: () => getEventOdds(e.id) })),
-    ...(readPreference('showScoreboards', false) ? events || [] : [])
+  );
+  const summaries = preloadOdds(
+    (events || [])
       .filter((e) => e.status?.state === 'in' || e.status?.state === 'post')
       .map((e) => ({
         key: `nflsummary:${e.id}`,
         load: () => getGameSummary(e.id, { live: e.status.state === 'in', final: e.status.state === 'post' }),
       })),
-  ]);
+  );
+  return readPreference('showScoreboards', false) ? Promise.all([odds, summaries]) : odds;
+};
 
 const LIVE_POLL_MS = 15000;
 const PREGAME_POLL_MS = 30000;

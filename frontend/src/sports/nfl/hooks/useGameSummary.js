@@ -59,6 +59,12 @@ const useGameSummary = (game, enabled, pollMs = LIVE_SUMMARY_POLL_MS) => {
     };
   }, [enabled, isPre, isLive, isFinal, game.id, scoreKey, pollMs]);
 
+  // fetched with the page (or in the background after it, NflPage) since this
+  // card appeared: shown until its own load lands
+  if (!state.data && enabled) {
+    const ready = peekOdds(`nflsummary:${game.id}`);
+    if (ready) return { ...state, data: ready, loading: false };
+  }
   return state;
 };
 

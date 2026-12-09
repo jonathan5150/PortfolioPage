@@ -265,8 +265,10 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
   // both also refresh on every score / quarter change
   // SETTINGS > SHOW SCOREBOARDS: the score rows show even while closed
   const [showBoards] = useShowScoreboards();
-  const board = showLinescore || showBoards;
-  const summary = useGameSummary(game, stoppage || board, stoppage ? 15000 : 60000);
+  const summary = useGameSummary(game, stoppage || showLinescore || showBoards, stoppage ? 15000 : 60000);
+  // kept open by the setting: only once its win chances are in (an opened
+  // game shows its rows at once)
+  const board = showLinescore || (showBoards && (!!summary.data || !!summary.error));
   const lastScore = summary.data?.scoringPlays?.[summary.data.scoringPlays.length - 1]?.text;
   const playText = stoppage ? summary.data?.latestPlay || lastScore || s?.lastPlay : s?.lastPlay;
 
@@ -353,8 +355,8 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
   // the whole game's win chances, for the trace over the quarter rows (loaded
   // once, when they open)
   const [showBoards] = useShowScoreboards();
-  const board = showLinescore || showBoards;
-  const summary = useGameSummary(game, board);
+  const summary = useGameSummary(game, showLinescore || showBoards);
+  const board = showLinescore || (showBoards && (!!summary.data || !!summary.error));
   const awayWon = game.away?.winner;
   const homeWon = game.home?.winner;
 

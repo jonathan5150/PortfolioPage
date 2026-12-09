@@ -20,6 +20,20 @@ export const SPORT_PHOTOS = {
   ufc: { file: 'ufc.jpg', credit: 'Photo: Karnaz, CC BY-SA 3.0, via Wikimedia Commons (cropped)' },
 };
 
+const photoUrl = (photo) => `${process.env.PUBLIC_URL || ''}/images/sports/${photo.file}`;
+
+// all five fetched and decoded as soon as a sports page loads (this module comes
+// with the sport picker), so the menu's buttons open with their photos already
+// there, never filling in after
+if (typeof window !== 'undefined') {
+  Object.values(SPORT_PHOTOS).forEach((photo) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = photoUrl(photo);
+    img.decode?.().catch(() => {});
+  });
+}
+
 const SportTexture = ({ sport }) => {
   const photo = SPORT_PHOTOS[sport];
   if (!photo) return null;
@@ -28,7 +42,7 @@ const SportTexture = ({ sport }) => {
       className="sport-texture"
       aria-hidden="true"
       title={photo.credit}
-      style={{ backgroundImage: `url(${process.env.PUBLIC_URL || ''}/images/sports/${photo.file})` }}
+      style={{ backgroundImage: `url(${photoUrl(photo)})` }}
     />
   );
 };

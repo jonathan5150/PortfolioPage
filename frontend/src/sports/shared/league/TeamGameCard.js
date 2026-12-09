@@ -186,7 +186,16 @@ const useWinChances = (lg, game, enabled) => {
       initial: peekOdds(`summary:${lg}:${game.id}`),
     },
   );
-  return summary.data?.winChances || null;
+  // fetched with the page (or in the background after it, TeamSportPage)
+  // since this card appeared: used until its own load lands
+  const ready = peekOdds(`summary:${lg}:${game.id}`);
+  const data = summary.data || ready || null;
+  return {
+    chances: data?.winChances || null,
+    // nothing more to wait for: loaded (or failed), or a sport ESPN has no
+    // win chances for
+    settled: lg === 'nhl' || !!data || !!summary.error,
+  };
 };
 
 const InfoBar = ({ game }) => (
@@ -247,8 +256,11 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
   });
   // SETTINGS > SHOW SCOREBOARDS: a started game's score rows show even closed
   const [showBoards] = useShowScoreboards();
-  const board = open || (showBoards && !pre);
-  const chances = useWinChances(lg, game, board);
+  const pinned = showBoards && !pre;
+  const { chances, settled } = useWinChances(lg, game, open || pinned);
+  // an opened game shows its rows at once; one kept open by the setting waits
+  // for its win chances, so its rows never show without their fill
+  const board = open || (pinned && settled);
 
   const cells = ['away', 'home'].map((side) => {
     const other = side === 'away' ? 'home' : 'away';
@@ -345,7 +357,7 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
     <div className="score-grid" onClick={onToggle} style={{ ...gridStyle, position: 'relative' }}>
       {cells}
       {liveRow}
-      <InfoDrawer open={board} pinned={showBoards && !pre}>
+      <InfoDrawer open={board} pinned={pinned}>
         {pre ? <Starters lg={lg} game={game} /> : <Linescore lg={lg} game={game} chances={chances} />}
         <InfoBar game={game} />
       </InfoDrawer>

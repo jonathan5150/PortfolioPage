@@ -124,20 +124,26 @@ const TeamSportPage = ({ lg }) => {
       .then((data) =>
         (refresh > 0
           ? Promise.resolve()
-          : preloadOdds([
-              ...(data.events || [])
-                .filter((g) => g.status?.state === 'pre')
-                .map((g) => ({ key: `${lg}:${g.id}`, load: () => getLeagueOdds(lg, g.id) })),
-              // SHOW SCOREBOARDS on: the started games' win chances too, so the
-              // fill behind their score rows is there when the games appear
-              ...(readPreference('showScoreboards', false) && lg !== 'nhl' ? data.events || [] : [])
-                .filter((g) => g.status?.state === 'in' || g.status?.state === 'post')
-                .map((g) => ({
-                  key: `summary:${lg}:${g.id}`,
-                  load: () =>
-                    getLeagueSummary(lg, g.id, { live: g.status.state === 'in', final: g.status.state === 'post' }),
-                })),
-            ])
+          : (() => {
+              const odds = preloadOdds(
+                (data.events || [])
+                  .filter((g) => g.status?.state === 'pre')
+                  .map((g) => ({ key: `${lg}:${g.id}`, load: () => getLeagueOdds(lg, g.id) })),
+              );
+              // the started games' win chances too: waited for with SHOW
+              // SCOREBOARDS on (the fill is there when the games appear),
+              // fetched in the background otherwise (there when one opens)
+              const summaries = preloadOdds(
+                (lg === 'nhl' ? [] : data.events || [])
+                  .filter((g) => g.status?.state === 'in' || g.status?.state === 'post')
+                  .map((g) => ({
+                    key: `summary:${lg}:${g.id}`,
+                    load: () =>
+                      getLeagueSummary(lg, g.id, { live: g.status.state === 'in', final: g.status.state === 'post' }),
+                  })),
+              );
+              return readPreference('showScoreboards', false) ? Promise.all([odds, summaries]) : odds;
+            })()
         ).then(() => data),
       )
       .then((data) => {

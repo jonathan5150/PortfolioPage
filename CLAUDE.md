@@ -19,7 +19,7 @@
 - Dec 8 push: FILTER replaces TEAMS + GAMES on every sport (`GamesFilter.js`: TEAMS / GAMES lists, linked counts, "N HIDDEN" on sections via `SectionCount.js`; the old per-card hide mode is gone); sport menu options show free sport photos (`SportTexture.js`, `public/images/sports/`, credits page linked from the menu); UFC's MAIN EVENT tag hides on an opened fight.
 - Dec 8 push 2: SETTINGS gets FONT (10 Google fonts), COLORS (14 schemes, html[data-color]; the sports pages' gold is now `--accent-rgb` / `--accent-deep-rgb`) and STYLE (10 page looks with their own animated backgrounds, html[data-look], `SiteBackground/SiteLooks.css`) as drop-downs (`SettingSelect.js`), all in `utils/siteLook.js`, saved in cookies and synced to accounts; holding a sport menu option shows its photo credit (credits link in SETTINGS).
 - Dec 9 push: SETTINGS > SHOW SCOREBOARDS (`utils/scoreboards.js`, synced): ON keeps every live and finished game's score rows open on every sport (drawers marked `.pinned`), and the loading screen preloads their win chances (via `preloadOdds`, keys `nflsummary:` / `summary:<lg>:`); win chance border drawn unfiltered so it matches the cell; FONT button has a Tt icon, drop-down icons aligned, lists stay open after a pick; voice chat box: Enter adds a line, only SEND sends.
-- `App.test.js` fails to parse (old, unrelated); other tests pass.
+- Dec 9 push 2: scoreboards kept open by SHOW SCOREBOARDS wait for their win chances; every started game's summary loads with the page (awaited with the setting on, in the background otherwise), so opened games have their fill at once; sport menu photos preload with the page. The old CRA `App.test.js` was deleted (it couldn't parse axios and checked for the starter page); all tests pass.
 - Nothing known broken.
 
 **Key decisions:**
@@ -31,12 +31,13 @@
 - Tailscale Serve only, never Funnel: the dev server must not be public.
 - Road trips always use the live database (own cookie `tsid`): the only way one trip opens on dev, test and live.
 - Leaflet + free map services, Google only via links: no API key or billing needed.
+- Since Dec 9 pushes go to `main` only (`git push origin test:main`); the test site is kept but unused, since phone testing happens on the dev server over Tailscale.
 
 **Next steps / open questions:**
 - Voice effort from the phone: type `/effort` in the Voice session in the Claude app (start with `start-voice.ps1 -RemoteControl`). A panel restart button was tried and removed: the dev-channel warning needs the terminal (remote desktop) on every start.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-09. Show Scoreboards setting, preloaded win chances, settings polish (pushed to both sites).
+Last updated: 2026-12-09. Win chances preloaded for every started game, sport photos preloaded, App.test.js removed (pushed to main).
 
 ## Deploy workflow: test first, then main
 
