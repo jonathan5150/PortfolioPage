@@ -6,7 +6,7 @@ import { relativeDay } from '../utils/relativeDay';
 import { groupByDay, startLabel } from '../utils/dayGroups';
 import SlideOpen from '../components/SlideOpen';
 import LastUpdated from '../components/LastUpdated';
-import usePersistentState from '../hooks/usePersistentState';
+import usePersistentState, { readPreference } from '../hooks/usePersistentState';
 import useAsyncData from '../hooks/useAsyncData';
 import GamesFilter from '../components/GamesFilter';
 import SectionCount from '../components/SectionCount';
@@ -124,11 +124,20 @@ const TeamSportPage = ({ lg }) => {
       .then((data) =>
         (refresh > 0
           ? Promise.resolve()
-          : preloadOdds(
-              (data.events || [])
+          : preloadOdds([
+              ...(data.events || [])
                 .filter((g) => g.status?.state === 'pre')
                 .map((g) => ({ key: `${lg}:${g.id}`, load: () => getLeagueOdds(lg, g.id) })),
-            )
+              // SHOW SCOREBOARDS on: the started games' win chances too, so the
+              // fill behind their score rows is there when the games appear
+              ...(readPreference('showScoreboards', false) && lg !== 'nhl' ? data.events || [] : [])
+                .filter((g) => g.status?.state === 'in' || g.status?.state === 'post')
+                .map((g) => ({
+                  key: `summary:${lg}:${g.id}`,
+                  load: () =>
+                    getLeagueSummary(lg, g.id, { live: g.status.state === 'in', final: g.status.state === 'post' }),
+                })),
+            ])
         ).then(() => data),
       )
       .then((data) => {

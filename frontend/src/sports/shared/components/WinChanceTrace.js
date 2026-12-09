@@ -32,6 +32,11 @@ const H = 100;
 // edges that side touches.
 const side = (team, clip) => ({
   background: getTeamBackgroundStyle(getTeamColor(team) || 'rgba(120, 120, 120, 1)', { bothSides: true }).background,
+  clipPath: clip,
+});
+// its edge: a separate layer outside the wash's filter, so it's exactly the
+// team cell's border colour (the filter brightened it before)
+const edge = (team, clip) => ({
   boxShadow: `inset 0 0 0 2px ${getTeamBorderColor(team)}`,
   clipPath: clip,
 });
@@ -45,11 +50,15 @@ const WinChanceTrace = ({ game, chances }) => {
   const lastY = lastYRaw.toFixed(1);
   // the line from the left edge to the right one (flat after now), in percent
   const pct = (n, of) => `${((n / of) * 100).toFixed(2)}%`;
-  const edge = [[0, pts[0][1]], ...pts, [W, lastYRaw]].map(([x, y]) => `${pct(x, W)} ${pct(y, H)}`).join(', ');
+  const border = [[0, pts[0][1]], ...pts, [W, lastYRaw]].map(([x, y]) => `${pct(x, W)} ${pct(y, H)}`).join(', ');
+  const awayClip = `polygon(0% 0%, ${border}, 100% 0%)`;
+  const homeClip = `polygon(0% 100%, ${border}, 100% 100%)`;
   return (
     <div className="win-chance-trace" aria-hidden="true">
-      <div className="win-chance-wash" style={side(game.away?.team, `polygon(0% 0%, ${edge}, 100% 0%)`)} />
-      <div className="win-chance-wash" style={side(game.home?.team, `polygon(0% 100%, ${edge}, 100% 100%)`)} />
+      <div className="win-chance-wash" style={side(game.away?.team, awayClip)} />
+      <div className="win-chance-wash" style={side(game.home?.team, homeClip)} />
+      <div className="win-chance-edge" style={edge(game.away?.team, awayClip)} />
+      <div className="win-chance-edge" style={edge(game.home?.team, homeClip)} />
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         <polyline points={line} className="win-chance-line" />
         {/* now: a dot at the end of the line */}

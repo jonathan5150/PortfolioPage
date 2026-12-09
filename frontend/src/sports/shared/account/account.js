@@ -17,7 +17,8 @@ export const isSyncedPreference = (key) =>
   key.startsWith('selectedTeams:') ||
   key === 'siteFont' ||
   key === 'siteColor' ||
-  key === 'siteLook';
+  key === 'siteLook' ||
+  key === 'showScoreboards';
 
 // status: 'checking' (first look), 'out', 'in', or 'unavailable' (no accounts
 // on this copy of the site, or the server can't be reached)

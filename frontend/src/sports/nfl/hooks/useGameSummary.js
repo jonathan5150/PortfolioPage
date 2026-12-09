@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { whenStill } from '../../shared/utils/motionGate';
 import { getGameSummary } from '../api/nflDataService';
 import { peekGameSummary } from '../../shared/api/espnService';
+import { peekOdds } from '../../shared/utils/preloadOdds';
 
 const LIVE_SUMMARY_POLL_MS = 15000;
 
@@ -15,7 +16,8 @@ const useGameSummary = (game, enabled, pollMs = LIVE_SUMMARY_POLL_MS) => {
   // a finished game's box score that's already loaded (in the background, say)
   // shows straight away, with no loading message
   const [state, setState] = useState(() => ({
-    data: isFinal ? peekGameSummary(game.id) || null : null,
+    // (or one loaded with the page, NflPage's preload)
+    data: peekOdds(`nflsummary:${game.id}`) || (isFinal ? peekGameSummary(game.id) || null : null),
     error: null,
     loading: false,
   }));

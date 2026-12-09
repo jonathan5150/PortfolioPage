@@ -978,9 +978,12 @@ const ClaudeVoice = () => {
                 </button>
                 <textarea
                   value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) sendDraft(e);
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    // Enter adds a line (only SEND sends): grow with the text, up to the CSS max
+                    const t = e.target;
+                    t.style.height = 'auto';
+                    t.style.height = `${t.scrollHeight + 2}px`;
                   }}
                   rows={1}
                   placeholder="Type to Claude…"

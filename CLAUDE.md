@@ -18,6 +18,7 @@
 - Dec 8 push: win chance trace behind every sport's period-by-period score rows (ESPN's per-play chances; NFL, NBA, MLB; the NHL has none), white haloed scores, score rows as wide as the team cells, panels under the games fade again while sliding. Then the NFL live field (`LiveField.js`: end zones, ball, line of scrimmage, line to gain, possession arrow, latest play animated) went live on both sites too. Then: an NHL estimate was tried and removed (ESPN has no hockey win chances; ours looked bad), so the NHL has no trace; the trace spans the rows' full width (`TRACE_FULL_WIDTH`) and fills both rows: each team's side covers as much of the box as its win chance (away from the top, home from the bottom), filled with its team cell's gradient (one over the whole box) and edged in its cell border colour; team cells and the fill are dark at both sides, brightest in the middle (`getTeamBackgroundStyle(…, { bothSides: true })`); no line between the score rows and no team-coloured bar by their logos; the Rams' score-row logo is gold like its cell (`logoColorFilter`); no dashed midline; no gold tint on the leader's total.
 - Dec 8 push: FILTER replaces TEAMS + GAMES on every sport (`GamesFilter.js`: TEAMS / GAMES lists, linked counts, "N HIDDEN" on sections via `SectionCount.js`; the old per-card hide mode is gone); sport menu options show free sport photos (`SportTexture.js`, `public/images/sports/`, credits page linked from the menu); UFC's MAIN EVENT tag hides on an opened fight.
 - Dec 8 push 2: SETTINGS gets FONT (10 Google fonts), COLORS (14 schemes, html[data-color]; the sports pages' gold is now `--accent-rgb` / `--accent-deep-rgb`) and STYLE (10 page looks with their own animated backgrounds, html[data-look], `SiteBackground/SiteLooks.css`) as drop-downs (`SettingSelect.js`), all in `utils/siteLook.js`, saved in cookies and synced to accounts; holding a sport menu option shows its photo credit (credits link in SETTINGS).
+- Dec 9 push: SETTINGS > SHOW SCOREBOARDS (`utils/scoreboards.js`, synced): ON keeps every live and finished game's score rows open on every sport (drawers marked `.pinned`), and the loading screen preloads their win chances (via `preloadOdds`, keys `nflsummary:` / `summary:<lg>:`); win chance border drawn unfiltered so it matches the cell; FONT button has a Tt icon, drop-down icons aligned, lists stay open after a pick; voice chat box: Enter adds a line, only SEND sends.
 - `App.test.js` fails to parse (old, unrelated); other tests pass.
 - Nothing known broken.
 
@@ -35,7 +36,7 @@
 - Voice effort from the phone: type `/effort` in the Voice session in the Claude app (start with `start-voice.ps1 -RemoteControl`). A panel restart button was tried and removed: the dev-channel warning needs the terminal (remote desktop) on every start.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-08. Two-sided team cell gradient, cleaner score rows, gold Rams logo (pushed to both sites).
+Last updated: 2026-12-09. Show Scoreboards setting, preloaded win chances, settings polish (pushed to both sites).
 
 ## Deploy workflow: test first, then main
 

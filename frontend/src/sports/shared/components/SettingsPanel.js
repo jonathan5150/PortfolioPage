@@ -4,6 +4,7 @@ import { useGraphicsQuality } from '../utils/graphicsQuality';
 import { useReverseLogoSizes } from '../utils/logoSizes';
 import AccountPanel from '../account/AccountPanel';
 import SettingSelect from './SettingSelect';
+import { useShowScoreboards } from '../utils/scoreboards';
 import { COLORS, FONTS, STYLES, loadAllFonts, useSiteColor, useSiteFont, useSiteLook } from '../utils/siteLook';
 
 // SETTINGS, under MODEL on every sports page: a gold box that opens to the
@@ -13,6 +14,9 @@ import { COLORS, FONTS, STYLES, loadAllFonts, useSiteColor, useSiteFont, useSite
 //                     (graphicsQuality.js)
 //   REVERSE LOGO SIZES  OFF (the default) or ON, which swaps the team logos'
 //                     closed and open sizes (logoSizes.js)
+//   SHOW SCOREBOARDS  OFF (the default): a game's score rows (and win chance
+//                     fill) only when it's open; ON: under every live and
+//                     finished game (utils/scoreboards.js)
 //   FONT              ten typefaces, each shown in itself; Bricolage the default
 //   COLORS            colour schemes, each with its accent's swatch; Gold the default
 //   STYLE             the page's look: its moving background and how its boxes
@@ -36,6 +40,7 @@ const SettingsPanel = () => {
   const [font, setFont] = useSiteFont();
   const [color, setColor] = useSiteColor();
   const [look, setLook] = useSiteLook();
+  const [showBoards, setShowBoards] = useShowScoreboards();
   // which drop-down is open (one at a time)
   const [menu, setMenu] = useState(null);
   const toggleMenu = (name) => () => setMenu((m) => (m === name ? null : name));
@@ -92,6 +97,22 @@ const SettingsPanel = () => {
                   ))}
                 </div>
               </div>
+              <div className="settings-row">
+                <span className="model-filter-title">SHOW SCOREBOARDS</span>
+                <div className="bet-filter settings-choices" aria-label="Show scoreboards">
+                  {ON_OFF.map((o) => (
+                    <button
+                      key={o.label}
+                      type="button"
+                      className={`bet-filter-btn ${showBoards === o.key ? 'active' : ''}`}
+                      aria-pressed={showBoards === o.key}
+                      onClick={() => setShowBoards(o.key)}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <SettingSelect
                 title="FONT"
                 options={FONTS}
@@ -99,10 +120,17 @@ const SettingsPanel = () => {
                 onChange={setFont}
                 open={menu === 'font'}
                 onToggle={toggleMenu('font')}
-                renderOption={(f) => (
-                  // each font's name in that font
-                  <span className="font-preview setting-font" style={{ '--preview-font': f.family }}>
-                    {f.label}
+                renderOption={(f, inButton) => (
+                  // each font's name in that font; the button also gets a Tt icon
+                  <span className="setting-with-icon">
+                    {inButton && (
+                      <span className="setting-icon setting-font-icon" aria-hidden="true">
+                        Tt
+                      </span>
+                    )}
+                    <span className="font-preview setting-font" style={{ '--preview-font': f.family }}>
+                      {f.label}
+                    </span>
                   </span>
                 )}
               />
@@ -114,8 +142,10 @@ const SettingsPanel = () => {
                 open={menu === 'color'}
                 onToggle={toggleMenu('color')}
                 renderOption={(c) => (
-                  <span className="setting-color" style={{ '--swatch': c.swatch }}>
-                    <span className="settings-swatch" aria-hidden="true" />
+                  <span className="setting-color setting-with-icon" style={{ '--swatch': c.swatch }}>
+                    <span className="setting-icon" aria-hidden="true">
+                      <span className="settings-swatch" />
+                    </span>
                     {c.label}
                   </span>
                 )}
@@ -128,8 +158,10 @@ const SettingsPanel = () => {
                 open={menu === 'look'}
                 onToggle={toggleMenu('look')}
                 renderOption={(st) => (
-                  <span className="setting-look">
-                    <span className={`setting-look-preview look-preview-${st.key}`} aria-hidden="true" />
+                  <span className="setting-look setting-with-icon">
+                    <span className="setting-icon" aria-hidden="true">
+                      <span className={`setting-look-preview look-preview-${st.key}`} />
+                    </span>
                     <span className="setting-look-text">
                       {st.label}
                       <span className="setting-look-note">{st.note}</span>

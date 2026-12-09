@@ -3,20 +3,29 @@ import '../shared/styles/sports.scss';
 import LoadingField from '../shared/components/LoadingField';
 import useSwapPhase, { useHeld } from '../shared/hooks/useSwapPhase';
 import GameList from './components/GameList';
-import usePersistentState from '../shared/hooks/usePersistentState';
-import { getTeams, getScoreboard, getTeamRankings } from './api/nflDataService';
+import usePersistentState, { readPreference } from '../shared/hooks/usePersistentState';
+import { getTeams, getScoreboard, getTeamRankings, getGameSummary } from './api/nflDataService';
 import { weekAfterFinished } from './api/currentWeek';
 import { isLiveStatus } from '../shared/api/espnParsers';
 import { getEventOdds } from '../shared/api/bettingService';
 import { preloadOdds } from '../shared/utils/preloadOdds';
 
-// the moneylines the team cells show before kickoff, fetched during the loading screen
+// the moneylines the team cells show before kickoff, fetched during the loading
+// screen; with SETTINGS > SHOW SCOREBOARDS on, every started game's summary
+// too (its win chances, the fill behind the score rows), so the scoreboards
+// appear complete with the games
 const preloadWeekOdds = (events) =>
-  preloadOdds(
-    (events || [])
+  preloadOdds([
+    ...(events || [])
       .filter((e) => e.status?.state === 'pre')
       .map((e) => ({ key: `nfl:${e.id}`, load: () => getEventOdds(e.id) })),
-  );
+    ...(readPreference('showScoreboards', false) ? events || [] : [])
+      .filter((e) => e.status?.state === 'in' || e.status?.state === 'post')
+      .map((e) => ({
+        key: `nflsummary:${e.id}`,
+        load: () => getGameSummary(e.id, { live: e.status.state === 'in', final: e.status.state === 'post' }),
+      })),
+  ]);
 
 const LIVE_POLL_MS = 15000;
 const PREGAME_POLL_MS = 30000;

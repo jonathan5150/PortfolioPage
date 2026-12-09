@@ -3,13 +3,14 @@ import SlideOpen from './SlideOpen';
 
 // One SETTINGS row with a drop-down: the setting's name on the left, the
 // current choice in a button on the right; tapping it opens the choices in a
-// list under the row (and tapping one picks it and closes the list). Only one
-// list is open at a time (SettingsPanel keeps which).
+// list under the row; tapping one picks it and leaves the list open (the
+// button, or another drop-down, closes it). Only one list is open at a time
+// (SettingsPanel keeps which).
 //   options: [{ key, label }]; renderOption(option): what each choice shows
 //   (the font in itself, the colour's swatch...), also used for the button
 const SettingSelect = ({ title, options, value, onChange, open, onToggle, renderOption = null, columns = 2 }) => {
   const current = options.find((o) => o.key === value) || options[0];
-  const show = (o) => (renderOption ? renderOption(o) : o.label);
+  const show = (o, inButton = false) => (renderOption ? renderOption(o, inButton) : o.label);
   return (
     <div className={`setting-select ${open ? 'open' : ''}`}>
       <div className="settings-row">
@@ -21,7 +22,7 @@ const SettingSelect = ({ title, options, value, onChange, open, onToggle, render
           aria-expanded={open}
           onClick={onToggle}
         >
-          <span className="setting-select-current">{show(current)}</span>
+          <span className="setting-select-current">{show(current, true)}</span>
           <span className="bet-results-caret" aria-hidden="true" />
         </button>
       </div>
@@ -34,10 +35,7 @@ const SettingSelect = ({ title, options, value, onChange, open, onToggle, render
               role="option"
               aria-selected={o.key === current.key}
               className={`bet-filter-btn setting-select-option ${o.key === current.key ? 'active' : ''}`}
-              onClick={() => {
-                onChange(o.key);
-                onToggle();
-              }}
+              onClick={() => onChange(o.key)}
             >
               {show(o)}
             </button>

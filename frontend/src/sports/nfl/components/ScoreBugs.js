@@ -12,6 +12,7 @@ import useAsyncData from '../../shared/hooks/useAsyncData';
 import { getTeamBorderColor } from '../../shared/utils/teamColors';
 import { DRAWER_TRANSITION } from '../../shared/utils/detailsTiming';
 import LiveField from './LiveField';
+import { useShowScoreboards } from '../../shared/utils/scoreboards';
 
 // Three score bug variants, matching the MLB app's Before / Live / After bugs.
 
@@ -43,9 +44,12 @@ const infoBoxStyle = (corner) => ({
 // Everything below the team cells that only shows once the game is opened.
 // It eases its real height (a one-row grid going from 0fr to 1fr), so it opens
 // and closes at the same steady speed whatever is in it.
-const InfoDrawer = ({ open, children }) => (
+// pinned: kept open by SETTINGS > SHOW SCOREBOARDS, closed or opening (sports.scss
+// otherwise folds every drawer until the open game's details take over, which
+// made it vanish and come back as a game opened)
+const InfoDrawer = ({ open, pinned = false, children }) => (
   <div
-    className="info-drawer"
+    className={`info-drawer ${pinned ? 'pinned' : ''}`}
     style={{
       gridColumn: '1 / span 2',
       display: 'grid',
@@ -259,7 +263,10 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
   // quarter-by-quarter rows, only loaded while they're showing, every minute)
   // and, during a stoppage, the last real play for the ticker (every 15s);
   // both also refresh on every score / quarter change
-  const summary = useGameSummary(game, stoppage || showLinescore, stoppage ? 15000 : 60000);
+  // SETTINGS > SHOW SCOREBOARDS: the score rows show even while closed
+  const [showBoards] = useShowScoreboards();
+  const board = showLinescore || showBoards;
+  const summary = useGameSummary(game, stoppage || board, stoppage ? 15000 : 60000);
   const lastScore = summary.data?.scoringPlays?.[summary.data.scoringPlays.length - 1]?.text;
   const playText = stoppage ? summary.data?.latestPlay || lastScore || s?.lastPlay : s?.lastPlay;
 
@@ -332,7 +339,7 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
 
       <LiveField game={game} />
 
-      <InfoDrawer open={showLinescore}>
+      <InfoDrawer open={board} pinned={showBoards}>
         <Linescore game={game} chances={summary.data?.winChances} />
         <KickoffBar game={game} label={startTime(game)} />
       </InfoDrawer>
@@ -345,7 +352,9 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
 export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
   // the whole game's win chances, for the trace over the quarter rows (loaded
   // once, when they open)
-  const summary = useGameSummary(game, showLinescore);
+  const [showBoards] = useShowScoreboards();
+  const board = showLinescore || showBoards;
+  const summary = useGameSummary(game, board);
   const awayWon = game.away?.winner;
   const homeWon = game.home?.winner;
 
@@ -362,7 +371,7 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
           expanded={showLinescore}
         />
       ))}
-      <InfoDrawer open={showLinescore}>
+      <InfoDrawer open={board} pinned={showBoards}>
         <Linescore game={game} chances={summary.data?.winChances} />
         <KickoffBar
           game={game}

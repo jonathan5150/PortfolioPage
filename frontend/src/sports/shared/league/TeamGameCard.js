@@ -5,6 +5,7 @@ import useAsyncData from '../hooks/useAsyncData';
 import { getTeamColor, getTeamRingColors, washOut } from '../utils/teamColors';
 import { getLeagueOdds, getLeagueSummary, LEAGUES } from './leagueApi';
 import WinChanceTrace, { TRACE_FULL_WIDTH } from '../components/WinChanceTrace';
+import { useShowScoreboards } from '../utils/scoreboards';
 import { peekOdds } from '../utils/preloadOdds';
 import { BoxScorePanel, LinesPanel, PlayersPanel, useLinesData } from './TeamPanels';
 import TeamStatsCompare from '../components/TeamStatsCompare';
@@ -24,9 +25,12 @@ const gridStyle = {
 };
 
 // eases its real height (see ScoreBugs' InfoDrawer)
-const InfoDrawer = ({ open, children }) => (
+// pinned: kept open by SETTINGS > SHOW SCOREBOARDS, closed or opening (sports.scss
+// otherwise folds every drawer until the open game's details take over, which
+// made it vanish and come back as a game opened)
+const InfoDrawer = ({ open, pinned = false, children }) => (
   <div
-    className="info-drawer"
+    className={`info-drawer ${pinned ? 'pinned' : ''}`}
     style={{
       gridColumn: '1 / span 2',
       display: 'grid',
@@ -175,7 +179,12 @@ const useWinChances = (lg, game, enabled) => {
   const summary = useAsyncData(
     () => getLeagueSummary(lg, game.id, { live, final: game.status.state === 'post' }),
     [lg, game.id, game.status.state, tick, game.away?.score, game.home?.score],
-    { enabled: enabled && game.status.state !== 'pre' && lg !== 'nhl', keepPrevious: true },
+    {
+      enabled: enabled && game.status.state !== 'pre' && lg !== 'nhl',
+      keepPrevious: true,
+      // loaded with the page (TeamSportPage's preload, SHOW SCOREBOARDS on)
+      initial: peekOdds(`summary:${lg}:${game.id}`),
+    },
   );
   return summary.data?.winChances || null;
 };
@@ -236,7 +245,10 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
     enabled: pre,
     initial: peekOdds(`${lg}:${game.id}`),
   });
-  const chances = useWinChances(lg, game, open);
+  // SETTINGS > SHOW SCOREBOARDS: a started game's score rows show even closed
+  const [showBoards] = useShowScoreboards();
+  const board = open || (showBoards && !pre);
+  const chances = useWinChances(lg, game, board);
 
   const cells = ['away', 'home'].map((side) => {
     const other = side === 'away' ? 'home' : 'away';
@@ -249,7 +261,7 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
         showOdds={pre}
         moneyLine={odds.data?.[side]?.moneyLine}
         isWinner={state === 'post' && game[side]?.winner}
-        corner={state === 'in' ? 'top' : open ? 'top' : 'all'}
+        corner={state === 'in' ? 'top' : board ? 'top' : 'all'}
         expanded={open}
         dimmed={state === 'post' && game[other]?.winner}
       />
@@ -333,7 +345,7 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
     <div className="score-grid" onClick={onToggle} style={{ ...gridStyle, position: 'relative' }}>
       {cells}
       {liveRow}
-      <InfoDrawer open={open}>
+      <InfoDrawer open={board} pinned={showBoards && !pre}>
         {pre ? <Starters lg={lg} game={game} /> : <Linescore lg={lg} game={game} chances={chances} />}
         <InfoBar game={game} />
       </InfoDrawer>
