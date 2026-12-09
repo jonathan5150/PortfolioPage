@@ -19,7 +19,9 @@ import { ModelResults } from '../components/PredictionRecord';
 import ModelPanel from '../components/ModelPanel';
 import { MODEL_NOTES } from '../components/modelNotes';
 import SettingsPanel from '../components/SettingsPanel';
-import { graderFor, seasonLoaderFor } from '../api/modelGrading';
+import { graderFor, picksForGame, seasonLoaderFor } from '../api/modelGrading';
+import { prefetchSeasonGrades } from '../components/PredictionRecord';
+import preloadImages from '../utils/preloadImages';
 import {
   LEAGUES,
   dayFromKey,
@@ -31,6 +33,9 @@ import {
   getLeaguePredictor,
   getLeagueSummary,
   getLeagueTeamSchedule,
+  getLeagueRoster,
+  getLeagueTeamLeaders,
+  getLeagueGameLog,
 } from './leagueApi';
 import useBackgroundPrefetch, { byPriority } from '../hooks/useBackgroundPrefetch';
 import { loadTeamModel } from '../api/teamModels';
@@ -73,7 +78,30 @@ const leagueBackgroundTasks = (lg, games) => {
     ...finished.map(leagueBoxTask(lg)),
     ...finished.flatMap(leagueLinesTasks(lg)),
     ...(lg === 'nba' ? [{ key: 'nba:teamModel', run: () => loadTeamModel('nba') }] : []),
+    // every game's picks (LINES), asked for together: one request
+    ...(games.length
+      ? [{ key: `${lg}:picks:${games.map((g) => g.id).join(',')}`, run: () => Promise.all(games.map((g) => picksForGame(lg, g))) }]
+      : []),
+    // MODEL > SEASON TO DATE
+    { key: `${lg}:seasonGrades`, run: () => prefetchSeasonGrades(seasonLoaderFor(lg), graderFor(lg)) },
     ...byPriority(games).flatMap(leagueScheduleTasks(lg)),
+    // PLAYERS (it opens on the away team): the roster, the team's leaders and
+    // the top one's game log
+    ...byPriority(games).map((game) => ({
+      key: `${lg}:players:${game.id}`,
+      run: async () => {
+        const teamId = game.away?.teamId;
+        const [roster, leaders] = await Promise.all([
+          getLeagueRoster(lg, teamId),
+          getLeagueTeamLeaders(lg, teamId, game.date),
+        ]);
+        const leader = (roster || []).find((p) => p.id === (leaders || []).find((id) => (roster || []).some((r) => r.id === id)));
+        if (leader) {
+          preloadImages([leader.headshot]);
+          await getLeagueGameLog(lg, leader.id);
+        }
+      },
+    })),
   ];
 };
 
@@ -134,7 +162,7 @@ const TeamSportPage = ({ lg }) => {
               // SCOREBOARDS on (the fill is there when the games appear),
               // fetched in the background otherwise (there when one opens)
               const summaries = preloadOdds(
-                (lg === 'nhl' ? [] : data.events || [])
+                (data.events || [])
                   .filter((g) => g.status?.state === 'in' || g.status?.state === 'post')
                   .map((g) => ({
                     key: `summary:${lg}:${g.id}`,
@@ -142,7 +170,8 @@ const TeamSportPage = ({ lg }) => {
                       getLeagueSummary(lg, g.id, { live: g.status.state === 'in', final: g.status.state === 'post' }),
                   })),
               );
-              return readPreference('showScoreboards', false) ? Promise.all([odds, summaries]) : odds;
+              // (the NHL has no win chances: its summaries are only for BOX SCORE)
+              return readPreference('showScoreboards', false) && lg !== 'nhl' ? Promise.all([odds, summaries]) : odds;
             })()
         ).then(() => data),
       )
@@ -182,6 +211,10 @@ const TeamSportPage = ({ lg }) => {
 
   // ---- teams filter ----
   const teams = useAsyncData(() => getLeagueTeams(lg), [lg]);
+  // FILTER > TEAMS and GAMES draw every team's logo: fetched ahead, while idle
+  useEffect(() => {
+    preloadImages((teams.data || []).map((t) => t.logo));
+  }, [teams.data]);
   const [savedTeams, setSavedTeams] = usePersistentState(`selectedTeams:${lg}`, null);
   const allTeamIds = useMemo(() => (teams.data || []).map((t) => t.id), [teams.data]);
   const selectedTeams = Array.isArray(savedTeams) ? savedTeams : allTeamIds;
@@ -247,6 +280,10 @@ const TeamSportPage = ({ lg }) => {
   // with none, it keeps going even then.
   const hasLive = shownGames.some((g) => g.status?.state === 'in');
   useBackgroundPrefetch(leagueBackgroundTasks(lg, shownGames), { paused: hasLive && hasOpenGame });
+  // FILTER > GAMES: the day's games' logos
+  useEffect(() => {
+    preloadImages(games.flatMap((g) => [g.away?.team?.logo, g.home?.team?.logo]));
+  }, [games]);
   const { focusSpace } = useGameFocus({
     openKey: openGame?.id,
     lineA: openGame ? teamLineColor(openGame.away?.team) : null,

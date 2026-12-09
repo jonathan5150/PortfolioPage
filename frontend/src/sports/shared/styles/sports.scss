@@ -413,6 +413,7 @@
 .nfl-data-container .prediction-record-loading {
   font-size: 11px;
   opacity: 0.7;
+  animation: message-after-a-moment 0.2s ease 0.15s both;
 }
 
 .nfl-data-container .prediction-record-row {
@@ -1915,6 +1916,14 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   text-align: center;
   color: rgba(255, 255, 255, 0.75);
   font-size: 0.7rem;
+  /* shown only if it's still there after a moment: something already loaded
+     in the background replaces it within a frame or two, and a message
+     flashing up for that long just looked like flicker */
+  animation: message-after-a-moment 0.2s ease 0.15s both;
+}
+
+@keyframes message-after-a-moment {
+  from { opacity: 0; } /* to its own opacity */
 }
 
 .nfl-data-container .bet-lines {
@@ -3146,6 +3155,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 
 .nfl-data-container .scoring-play-meta {
   opacity: 0.7;
+  white-space: nowrap; /* "Q2 12:36" on one line in every font */
 }
 
 .nfl-data-container .scoring-play-team {

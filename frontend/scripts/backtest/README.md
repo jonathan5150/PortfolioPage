@@ -129,3 +129,34 @@ alone rather than fitted to 23 games. UFC (only September-November 2026 have
 prices on ESPN): winner picks +1.3u over 129 fights, the value BETs 16-8
 (+7.9u), rounds 66%, method 51%; unchanged. With two seasons and many rules
 tried, some of this is luck: treat it as a shortlist, not a guarantee.
+
+## Second look (December 9, 2026): nothing beat the current picks
+
+Ideas from the betting-market research (favourite-longshot bias, model-market
+disagreement, overreaction to big line moves, key numbers, early-season NBA
+totals, late-season NFL spots) were scored against what the app picks now, at
+flat 1-unit stakes, every game. A change had to beat the current pick in each
+season on its own, not just in total. None did, so the picks are unchanged.
+
+- **MLB** (2025 and 2026, every game, leans plus the BET spots): the moneyline
+  lean on the home team (+10.4u / -37.6u) beat the favourite, heavy favourites
+  only, ESPN's predictor side (with and without a 3% edge) and following or
+  fading 3-point price moves; the run line lean on the +1.5 side (+61.1u /
+  -53.3u) beat the home team, the predictor side and the -1.5 on heavy
+  favourites; the total lean on the under beat following or fading the move,
+  overs on low totals and the shorter-priced side. Some won one season and
+  lost the other by more.
+- **NBA** (2025-26 and 2026-27 to date): taking ESPN's predictor side on the
+  spread looked better at the opening line (-3.7% vs -5.2%, +1.2% vs -3.9%)
+  but worse at the closing line (-6.7% vs -5.8%, -13.8% vs -9.6%): the
+  predictor updates with news that also moves the line, so at the opener it
+  was seeing the future. The underdog when the opening spread is 8+ covered
+  47.3%, 49.0%, 51.0% and 50.0% over four seasons: a coin flip. The total
+  under lean beat the projected total, following the move, early-season overs
+  and big-total unders.
+- **NFL** (replay.js, 2019-2025 and 2026): moneyline on the favourite when the
+  dog is +250 or more (+1.7u over 2019-25, -2.5u in 2026), the dog at +7
+  (-4.3u, +1.9u), fading a 1.5-point total move (+5.1u, -23.2u), the FPI side
+  when it disagrees with the price by 5-8%, dogs at +3, road dogs, following or
+  fading spread moves, unders on 49+, overs on 38 or less and late-season dogs
+  all did worse overall or in 2026.

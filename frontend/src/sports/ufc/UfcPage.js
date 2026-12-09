@@ -532,6 +532,15 @@ const UfcPage = () => {
               run: () => getUfcOdds(event.id, f.id, { final: f.status.state === 'post' }),
             },
           ]),
+          // every fight's picks, asked for together (one request)
+          ...(shownFights.length
+            ? [
+                {
+                  key: `ufc:picks:${event.id}:${shownFights.map((f) => f.id).join(',')}`,
+                  run: () => Promise.all(shownFights.map((f) => picksForGame('ufc', { ...f, eventId: event.id }))),
+                },
+              ]
+            : []),
         ]
       : [],
     { paused: fightsLive && Boolean(openFight) },

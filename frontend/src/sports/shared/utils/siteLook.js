@@ -18,18 +18,35 @@ import usePersistentState, { readPreference } from '../hooks/usePersistentState'
 // account/account.js);
 // an account's choice wins on sign-in.
 
+// Each face but the default is drawn the size of Bricolage, so switching
+// fonts doesn't move anything on the page: size (CSS size-adjust) scales it so
+// a line of the site's usual text (capitals, names and numbers, bold) is as
+// wide as in Bricolage, without its capitals growing more than 10% taller;
+// ascent / descent (ascent- and descent-override, which size-adjust scales
+// too) give every line exactly Bricolage's height and baseline. Measured in
+// the browser from each font's own metrics (December 2026).
 export const FONTS = [
-  { key: 'bricolage', label: 'Bricolage', family: "'Bricolage Grotesque', sans-serif", google: 'Bricolage+Grotesque:wght@300;400;500;600;700;800' },
-  { key: 'inter', label: 'Inter', family: "'Inter', sans-serif", google: 'Inter:wght@300;400;500;600;700;800;900' },
-  { key: 'oswald', label: 'Oswald', family: "'Oswald', sans-serif", google: 'Oswald:wght@300;400;500;600;700' },
-  { key: 'barlow', label: 'Barlow Condensed', family: "'Barlow Condensed', sans-serif", google: 'Barlow+Condensed:wght@300;400;500;600;700;800;900' },
-  { key: 'kanit', label: 'Kanit', family: "'Kanit', sans-serif", google: 'Kanit:wght@300;400;500;600;700;800;900' },
-  { key: 'saira', label: 'Saira', family: "'Saira', sans-serif", google: 'Saira:wght@300;400;500;600;700;800;900' },
-  { key: 'chakra', label: 'Chakra Petch', family: "'Chakra Petch', sans-serif", google: 'Chakra+Petch:wght@300;400;500;600;700' },
-  { key: 'sora', label: 'Sora', family: "'Sora', sans-serif", google: 'Sora:wght@300;400;500;600;700;800' },
-  { key: 'outfit', label: 'Outfit', family: "'Outfit', sans-serif", google: 'Outfit:wght@300;400;500;600;700;800;900' },
-  { key: 'teko', label: 'Teko', family: "'Teko', sans-serif", google: 'Teko:wght@300;400;500;600;700' },
+  { key: 'bricolage', label: 'Bricolage', family: 'Bricolage Grotesque' },
+  { key: 'montserrat', label: 'Montserrat', family: 'Montserrat', google: 'Montserrat:wght@300..900', size: 93.4, ascent: 99.6, descent: 28.9 },
+  { key: 'poppins', label: 'Poppins', family: 'Poppins', google: 'Poppins:wght@300;400;500;600;700;800;900', size: 98.1, ascent: 94.8, descent: 27.5 },
+  { key: 'opensans', label: 'Open Sans', family: 'Open Sans', google: 'Open+Sans:wght@300..800', size: 99.3, ascent: 93.6, descent: 27.2 },
+  { key: 'robotocondensed', label: 'Roboto Condensed', family: 'Roboto Condensed', google: 'Roboto+Condensed:wght@300..900', size: 102.3, ascent: 91.0, descent: 26.4 },
+  { key: 'nunito', label: 'Nunito', family: 'Nunito', google: 'Nunito:wght@300..1000', size: 99.0, ascent: 94.0, descent: 27.3 },
+  { key: 'robotoslab', label: 'Roboto Slab', family: 'Roboto Slab', google: 'Roboto+Slab:wght@300..900', size: 99.8, ascent: 93.2, descent: 27.1 },
+  { key: 'playfair', label: 'Playfair Display', family: 'Playfair Display', google: 'Playfair+Display:wght@400..900', size: 102.3, ascent: 91.0, descent: 26.4 },
+  { key: 'jetbrains', label: 'JetBrains Mono', family: 'JetBrains Mono', google: 'JetBrains+Mono:wght@300..800', size: 89.0, ascent: 104.5, descent: 30.3 },
+  { key: 'orbitron', label: 'Orbitron', family: 'Orbitron', google: 'Orbitron:wght@400..900', size: 83.2, ascent: 111.7, descent: 32.4 },
 ];
+
+// the CSS font-family list a font is used by: its size-matched copy, then
+// Bricolage (same size, so nothing moves while the copy loads)
+const BASE = "'Bricolage Grotesque', sans-serif";
+const alias = (font) => `Site ${font.family}`;
+export const fontStack = (font) => {
+  if (!font.google) return BASE;
+  // Google's own copy, at the font's own size, if ours couldn't be made
+  return font.unmatched ? `'${alias(font)}', '${font.family}', ${BASE}` : `'${alias(font)}', ${BASE}`;
+};
 
 // COLORS: swatch is the accent shown beside its name (the colours themselves
 // are in SiteStyle.css, html[data-color])
@@ -72,26 +89,63 @@ const valid = (list, key) => (list.some((x) => x.key === key) ? key : list[0].ke
 
 // ---------- applying ----------
 
-const loaded = new Set(['bricolage']); // index.html loads the default
+// Google's stylesheet for the font, read here and turned into faces of our
+// own (FontFace) under the font's alias, with its size and line metrics
+// matched to Bricolage. The latin faces are fetched straight away (the other
+// alphabets only if a page needs them). If that fails, the stylesheet goes in
+// as is: the font still shows, just at its own size.
+const loading = new Map();
+// the basic latin face (the browser writes its range U+0-FF, Google U+0000-00FF)
+const LATIN = /U\+0+-0*FF(?![0-9A-F])/i;
 const loadFont = (font) => {
-  if (loaded.has(font.key) || typeof document === 'undefined') return;
-  loaded.add(font.key);
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = `https://fonts.googleapis.com/css2?family=${font.google}&display=swap`;
-  link.dataset.siteFont = font.key;
-  document.head.appendChild(link);
+  if (!font?.google || typeof document === 'undefined') return Promise.resolve();
+  if (loading.has(font.key)) return loading.get(font.key);
+  const url = `https://fonts.googleapis.com/css2?family=${font.google}&display=swap`;
+  const fallback = () => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = url;
+    document.head.appendChild(link);
+    // eslint-disable-next-line no-param-reassign
+    font.unmatched = true;
+    if (document.documentElement.dataset.font === font.key) {
+      document.documentElement.style.setProperty('--site-font', fontStack(font));
+    }
+  };
+  const done = (typeof FontFace === 'undefined' ? Promise.reject(new Error('no FontFace')) : fetch(url))
+    .then((res) => (res.ok ? res.text() : Promise.reject(new Error(`fonts ${res.status}`))))
+    .then((css) => {
+      const faces = (css.match(/@font-face\s*{[^}]*}/g) || []).map((block) => {
+        const get = (prop) => (block.match(new RegExp(`${prop}:\\s*([^;]+);`)) || [])[1];
+        return new FontFace(alias(font), get('src'), {
+          style: get('font-style') || 'normal',
+          weight: get('font-weight') || '400',
+          unicodeRange: get('unicode-range') || 'U+0-10FFFF',
+          display: 'swap',
+          sizeAdjust: `${font.size}%`,
+          ascentOverride: `${font.ascent}%`,
+          descentOverride: `${font.descent}%`,
+          lineGapOverride: '0%',
+        });
+      });
+      if (!faces.length) throw new Error('no faces');
+      faces.forEach((face) => document.fonts.add(face));
+      return Promise.all(faces.filter((f) => LATIN.test(f.unicodeRange)).map((f) => f.load().catch(() => {})));
+    })
+    .catch(fallback);
+  loading.set(font.key, done);
+  return done;
 };
 
 // every face, for the FONT choices (each written in its own font)
-export const loadAllFonts = () => FONTS.forEach(loadFont);
+export const loadAllFonts = () => Promise.all(FONTS.map(loadFont));
 
 export const applyFont = (key) => {
   const font = FONTS.find((f) => f.key === valid(FONTS, key));
   loadFont(font);
   const root = document.documentElement;
   root.dataset.font = font.key;
-  root.style.setProperty('--site-font', font.family);
+  root.style.setProperty('--site-font', fontStack(font));
 };
 
 // the first (the default) sets no attribute: the site as it was

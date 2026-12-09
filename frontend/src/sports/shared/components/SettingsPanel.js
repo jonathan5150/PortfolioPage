@@ -5,7 +5,8 @@ import { useReverseLogoSizes } from '../utils/logoSizes';
 import AccountPanel from '../account/AccountPanel';
 import SettingSelect from './SettingSelect';
 import { useShowScoreboards } from '../utils/scoreboards';
-import { COLORS, FONTS, STYLES, loadAllFonts, useSiteColor, useSiteFont, useSiteLook } from '../utils/siteLook';
+import keepInPlace from '../utils/keepInPlace';
+import { COLORS, FONTS, STYLES, fontStack, loadAllFonts, useSiteColor, useSiteFont, useSiteLook } from '../utils/siteLook';
 
 // SETTINGS, under MODEL on every sports page: a gold box that opens to the
 // site's settings, each remembered on this device:
@@ -106,7 +107,12 @@ const SettingsPanel = () => {
                       type="button"
                       className={`bet-filter-btn ${showBoards === o.key ? 'active' : ''}`}
                       aria-pressed={showBoards === o.key}
-                      onClick={() => setShowBoards(o.key)}
+                      onClick={(e) => {
+                        // every game's score rows open or close above: hold
+                        // this row where it is on screen while they do
+                        if (showBoards !== o.key) keepInPlace(e.currentTarget);
+                        setShowBoards(o.key);
+                      }}
                     >
                       {o.label}
                     </button>
@@ -128,7 +134,7 @@ const SettingsPanel = () => {
                         Tt
                       </span>
                     )}
-                    <span className="font-preview setting-font" style={{ '--preview-font': f.family }}>
+                    <span className="font-preview setting-font" style={{ '--preview-font': fontStack(f) }}>
                       {f.label}
                     </span>
                   </span>

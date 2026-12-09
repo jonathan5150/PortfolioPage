@@ -56,7 +56,7 @@ const TeamGameLog = ({ team, season, numGames, setNumGames, defaultPlayerId, thr
     [selectedPlayer?.position, recentGames]
   );
 
-  if (roster.loading || starter.loading) return <div style={messageStyle}>Loading roster…</div>;
+  if ((roster.loading && !roster.data) || (starter.loading && !starter.data)) return <div style={messageStyle}>Loading roster…</div>;
   if (roster.error || !players.length) return <div style={messageStyle}>Roster unavailable right now.</div>;
 
   return (
@@ -82,7 +82,7 @@ const TeamGameLog = ({ team, season, numGames, setNumGames, defaultPlayerId, thr
         </select>
       </div>
 
-      {log.loading ? (
+      {log.loading && !log.data ? (
         <div style={messageStyle}>Loading game log…</div>
       ) : log.error ? (
         <div style={messageStyle}>Game log unavailable right now.</div>

@@ -156,11 +156,23 @@ export const getStoredPicks = (lg, gameId) =>
 
 // What a game card shows: the stored picks; on the dev server only, when the
 // database has none yet, picks made here and marked { local: true }.
-export const picksForGame = async (lg, game) => {
+// Kept for a minute, so a game's LINES opens at once on picks loaded in the
+// background (the pages' useBackgroundPrefetch asks for every game's together).
+const picksMemo = new Map(); // `${lg}:${id}:${state}` -> { at, promise }
+const loadPicksForGame = async (lg, game) => {
   const found = await getStoredPicks(lg, game.id);
   if (found || process.env.NODE_ENV !== 'development') return found;
   const local = await makePicks(lg, game).catch(() => null);
   return local && !local.noOdds ? { ...local, local: true } : null;
+};
+export const picksForGame = (lg, game) => {
+  const key = `${lg}:${game.id}:${game.status?.state}`;
+  const hit = picksMemo.get(key);
+  if (hit && Date.now() - hit.at < STORED_PICKS_MS) return hit.promise;
+  const promise = loadPicksForGame(lg, game);
+  picksMemo.set(key, { at: Date.now(), promise });
+  promise.catch(() => picksMemo.delete(key));
+  return promise;
 };
 
 // ---------- the season's finished games ----------

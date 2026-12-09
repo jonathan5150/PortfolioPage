@@ -20,6 +20,8 @@
 - Dec 8 push 2: SETTINGS gets FONT (10 Google fonts), COLORS (14 schemes, html[data-color]; the sports pages' gold is now `--accent-rgb` / `--accent-deep-rgb`) and STYLE (10 page looks with their own animated backgrounds, html[data-look], `SiteBackground/SiteLooks.css`) as drop-downs (`SettingSelect.js`), all in `utils/siteLook.js`, saved in cookies and synced to accounts; holding a sport menu option shows its photo credit (credits link in SETTINGS).
 - Dec 9 push: SETTINGS > SHOW SCOREBOARDS (`utils/scoreboards.js`, synced): ON keeps every live and finished game's score rows open on every sport (drawers marked `.pinned`), and the loading screen preloads their win chances (via `preloadOdds`, keys `nflsummary:` / `summary:<lg>:`); win chance border drawn unfiltered so it matches the cell; FONT button has a Tt icon, drop-down icons aligned, lists stay open after a pick; voice chat box: Enter adds a line, only SEND sends.
 - Dec 9 push 2: scoreboards kept open by SHOW SCOREBOARDS wait for their win chances; every started game's summary loads with the page (awaited with the setting on, in the background otherwise), so opened games have their fill at once; sport menu photos preload with the page. The old CRA `App.test.js` was deleted (it couldn't parse axios and checked for the starter page); all tests pass.
+- Dec 9 push 3 (main only; test stays at push 2): new FONT list (Montserrat, Poppins, Open Sans, Roboto Condensed, Nunito, Roboto Slab, Playfair Display, JetBrains Mono, Orbitron) loaded as size-matched FontFace copies so switching moves nothing (`siteLook.js`); SHOW SCOREBOARDS toggle holds the settings row in place (`utils/keepInPlace.js`); menus preloaded (`useAsyncData` remembers results and draws instant loads mid-slide, more background prefetch, `utils/preloadImages.js`); model alternatives tested, none better, so no pick changes (backtest README).
+- `scripts/backtest/season/collect.js` fails to bundle: `entry.js` still imports `../../model-results/shim` (now `model-picks/shim`).
 - Nothing known broken.
 
 **Key decisions:**
@@ -37,7 +39,7 @@
 - Voice effort from the phone: type `/effort` in the Voice session in the Claude app (start with `start-voice.ps1 -RemoteControl`). A panel restart button was tried and removed: the dev-channel warning needs the terminal (remote desktop) on every start.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-09. Win chances preloaded for every started game, sport photos preloaded, App.test.js removed (pushed to main).
+Last updated: 2026-12-09. Overnight work (fonts, no-jump toggle, menu preloading, model check) pushed to main.
 
 ## Deploy workflow: test first, then main
 

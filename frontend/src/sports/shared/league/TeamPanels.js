@@ -24,6 +24,7 @@ import {
   peekLeagueSummary,
 } from './leagueApi';
 import { picksForGame } from '../api/modelGrading';
+import { peekOdds } from '../utils/preloadOdds';
 import PicksStamp from '../components/PicksStamp';
 
 const accent = (team) => washOut(getTeamColor(team) || 'rgba(120,120,120,0.6)', 0.15).replace(/[\d.]+\)$/, '1)');
@@ -279,7 +280,9 @@ export const BoxScorePanel = ({ lg, game }) => {
   // a finished game's box score that's already loaded (in the background, say)
   // shows straight away, with no loading message
   const summary = useAsyncData(() => getLeagueSummary(lg, game.id, { live, final }), [lg, game.id, live, tick], {
-    initial: final ? peekLeagueSummary(lg, game.id) : undefined,
+    // a live game's: the copy loaded with the page (TeamSportPage), shown
+    // until this one comes in
+    initial: final ? peekLeagueSummary(lg, game.id) : peekOdds(`summary:${lg}:${game.id}`),
   });
   const [side, setSide] = useState('away');
   const teamBox = (summary.data?.box || []).find((b) => b.teamId === game[side]?.teamId);
@@ -407,7 +410,7 @@ export const PlayersPanel = ({ lg, game }) => {
   // the best of the leaders still on the roster
   const leaderId = (leaders.data || []).find((id) => players.some((p) => p.id === id)) || null;
   const byId = (id) => players.find((p) => p.id === id) || null;
-  const player = byId(pickedId) || byId(leaderId) || (leaders.loading ? null : players[0]) || null;
+  const player = byId(pickedId) || byId(leaderId) || (leaders.loading && !leaders.data ? null : players[0]) || null;
   const accentColor = accent(game[side]?.team);
   return (
     <div className="box-score-tab">

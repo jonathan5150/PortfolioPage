@@ -6,7 +6,10 @@ import LoadingField from '../../shared/components/LoadingField';
 import usePersistentState from '../../shared/hooks/usePersistentState';
 import { ParlayProvider } from '../../shared/components/ParlayContext';
 import ParlayBar from '../../shared/components/ParlayBar';
-import ModelResults from '../../shared/components/PredictionRecord';
+import ModelResults, { prefetchSeasonGrades } from '../../shared/components/PredictionRecord';
+import { graderFor, picksForGame, seasonLoaderFor } from '../../shared/api/modelGrading';
+import preloadImages from '../../shared/utils/preloadImages';
+import { headshotUrl } from '../../shared/api/endpoints';
 import ModelPanel from '../../shared/components/ModelPanel';
 import { MODEL_NOTES } from '../../shared/components/modelNotes';
 import SettingsPanel from '../../shared/components/SettingsPanel';
@@ -168,6 +171,14 @@ const GameList = ({
   // (see useBackgroundPrefetch). With live games on, it waits while one is open;
   // with none, it keeps going even then.
   const liveGames = shownGames.filter((g) => g.status?.state === 'in');
+  const upcoming = byPriority(shownGames.filter((g) => g.status?.state === 'pre'));
+  // FILTER > TEAMS and GAMES draw every team's logo: fetched ahead, while idle
+  useEffect(() => {
+    preloadImages([
+      ...(teams || []).map((t) => t.logo),
+      ...games.flatMap((g) => [g.away?.team?.logo, g.home?.team?.logo]),
+    ]);
+  }, [teams, games]);
   const hasLive = liveGames.length > 0;
   useBackgroundPrefetch(
     [
@@ -180,7 +191,37 @@ const GameList = ({
       ...shownGames.filter((g) => g.status?.state === 'post').map(nflBoxTask),
       ...shownGames.filter((g) => g.status?.state === 'post').flatMap(nflLinesTasks),
       { key: 'nfl:teamModel', run: () => loadTeamModel('nfl') },
+      // LINES waits on the sportsbook's slate (one download for the whole
+      // week, kept for a while), and every game's picks, asked for together
+      ...(upcoming.length ? [{ key: 'nfl:bookSlate', run: () => getBookOdds(upcoming[0]) }] : []),
+      ...(shownGames.length
+        ? [
+            {
+              key: `nfl:picks:${shownGames.map((g) => g.id).join(',')}`,
+              run: () => Promise.all(shownGames.map((g) => picksForGame('nfl', g))),
+            },
+          ]
+        : []),
+      // MODEL > SEASON TO DATE
+      { key: 'nfl:seasonGrades', run: () => prefetchSeasonGrades(seasonLoaderFor('nfl'), graderFor('nfl')) },
       ...byPriority(shownGames).flatMap(nflTeamTasks),
+      // TD ODDS for the next two games to start (each team's players are a
+      // big load, so not for every game)
+      ...upcoming.slice(0, 2).flatMap((game) =>
+        ['away', 'home'].map((side) => ({
+          key: `nfl:players:${game.id}:${side}`,
+          run: async () => {
+            const players = await getTeamPlayers(game[side]?.teamId, game);
+            // and their headshots
+            preloadImages(
+              Object.values(players || {})
+                .flat()
+                .filter(Boolean)
+                .map((p) => p.headshot || headshotUrl(p.id)),
+            );
+          },
+        })),
+      ),
     ],
     { paused: hasLive && hasOpenGame },
   );

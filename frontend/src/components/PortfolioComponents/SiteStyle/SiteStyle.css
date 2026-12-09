@@ -12,6 +12,12 @@ html[data-font] body *:not(code):not(pre):not(kbd) {
 }
 
 /* SETTINGS > FONT: each choice is written in its own font (siteLook.js) */
+/* plain, full-height figures in every font (Playfair Display draws old-style
+   ones by default, which made scores look uneven) */
+html[data-font] body {
+  font-variant-numeric: lining-nums;
+}
+
 html[data-font] body .font-preview {
   font-family: var(--preview-font) !important;
 }

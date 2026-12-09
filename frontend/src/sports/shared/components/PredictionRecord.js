@@ -74,9 +74,34 @@ export const pct = ({ W, L }) => (W + L ? `${Math.round((W / (W + L)) * 100)}%` 
 const nflSeasonGames = seasonLoaderFor('nfl');
 
 // The season's graded games, from the site's stored grades (one download).
+// The finished result is kept for a few minutes (and worked out ahead of time
+// in the background by prefetchSeasonGrades), so SEASON TO DATE opens on it.
+const SEASON_MEMO_MS = 5 * 60 * 1000;
+const seasonMemo = new Map(); // loadSeason -> { at, grades, total, lastSeason }
+const freshSeason = (loadSeason) => {
+  const hit = seasonMemo.get(loadSeason);
+  return hit && Date.now() - hit.at < SEASON_MEMO_MS ? hit : null;
+};
+export const prefetchSeasonGrades = async (loadSeason, gradeGame) => {
+  if (freshSeason(loadSeason)) return;
+  const finished = await loadSeason();
+  const results = await runWithConcurrency(
+    finished.map((g) => () => gradeGame(g)),
+    3,
+  );
+  const grades = results.map((r) => (r.ok ? r.value : null)).filter(Boolean);
+  seasonMemo.set(loadSeason, { at: Date.now(), grades, total: finished.length, lastSeason: Boolean(finished.lastSeason) });
+};
+
 const useSeasonGrades = (loadSeason, gradeGame) => {
-  const [state, setState] = useState({ grades: null, done: 0, total: 0, error: null, lastSeason: false });
+  const [state, setState] = useState(() => {
+    const hit = freshSeason(loadSeason);
+    return hit
+      ? { grades: hit.grades, done: hit.total, total: hit.total, error: null, lastSeason: hit.lastSeason }
+      : { grades: null, done: 0, total: 0, error: null, lastSeason: false };
+  });
   useEffect(() => {
+    if (freshSeason(loadSeason)) return undefined;
     let active = true;
     (async () => {
       try {
@@ -95,10 +120,9 @@ const useSeasonGrades = (loadSeason, gradeGame) => {
           }),
           3,
         );
-        if (active) {
-          const grades = results.map((r) => (r.ok ? r.value : null)).filter(Boolean);
-          setState({ grades, done: finished.length, total: finished.length, error: null, lastSeason });
-        }
+        const grades = results.map((r) => (r.ok ? r.value : null)).filter(Boolean);
+        seasonMemo.set(loadSeason, { at: Date.now(), grades, total: finished.length, lastSeason });
+        if (active) setState({ grades, done: finished.length, total: finished.length, error: null, lastSeason });
       } catch (error) {
         if (active) setState((prev) => ({ ...prev, error }));
       }

@@ -9,7 +9,7 @@ import { SEASON_VIEWS, sortRows } from './playerStatColumns';
 const SEASONS_BACK = 6;
 
 const TeamSeasonTable = ({ state, view, sort, onSort, team }) => {
-  if (state.loading) return <div style={messageStyle}>Loading {team?.abbreviation} season stats…</div>;
+  if (state.loading && !state.data) return <div style={messageStyle}>Loading {team?.abbreviation} season stats…</div>;
   if (state.error || !state.data) return <div style={messageStyle}>Season stats unavailable right now.</div>;
 
   const config = SEASON_VIEWS[view];

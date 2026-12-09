@@ -578,7 +578,7 @@ const SearchPanel = ({ game, deep, odds, rankings, teamSide, openKey, setOpenKey
         onChange={(e) => setQuery(e.target.value)}
         aria-label="Search players"
       />
-      {roster.loading ? (
+      {roster.loading && !roster.data ? (
         <div className="bet-message breathing">Loading rosters…</div>
       ) : (
         <TdPlayerList
@@ -797,10 +797,10 @@ const Betting = ({ game, rankings, isOpen = true }) => {
   const deep = useMemo(
     () => ({
       ...players,
-      loading: players.loading || lines.loading,
+      loading: (players.loading && !players.data) || (lines.loading && !lines.data),
       data: players.data ? { players: players.data, bookOdds } : null,
     }),
-    [players, lines.loading, bookOdds],
+    [players, lines.loading, lines.data, bookOdds],
   );
 
   // The winner / spread / total picks come from the site's server (made hourly,
