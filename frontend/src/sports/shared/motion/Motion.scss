@@ -303,9 +303,7 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
   .nfl-data-container .sport-switcher-menu li:active {
     scale: 0.97;
   }
-  .nfl-data-container .score-grid:active {
-    scale: 0.985;
-  }
+  /* not the games' team cells: opening or closing one dipped them */
 }
 
 /* ---------- LOADING SHIMMER ---------- */

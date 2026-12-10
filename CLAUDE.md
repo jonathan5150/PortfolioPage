@@ -41,7 +41,7 @@
 - Voice effort from the phone: type `/effort` in the Voice session in the Claude app (start with `start-voice.ps1 -RemoteControl`). A panel restart button was tried and removed: the dev-channel warning needs the terminal (remote desktop) on every start.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-10. Pushed to main: all 18 animations kept (MOTION LAB removed), FILTER keeps the open game, win chance draws once, no replayed scoreboard fades.
+Last updated: 2026-12-10. Pushed to main: games' team cells no longer dip when tapped (press squish kept on rows, tabs, menus); before that the animation pass kept whole, MOTION LAB removed.
 
 ## Deploy workflow: test first, then main
 
