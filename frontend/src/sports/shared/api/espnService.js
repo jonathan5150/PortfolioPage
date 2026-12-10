@@ -55,6 +55,27 @@ export const isUnavailable = (injuryStatus) =>
 export const getStartingQbId = async (teamId, season) =>
   parseStartingQb(await fetchJson(espnUrls.depthChart(teamId, season), { ttlMs: 30 * MINUTE }));
 
+// The QB a team is expected to start (depth chart first), with his season
+// passing: the pre-game card's QB. The scoreboard's passing leader can be a
+// QB who has since left or been benched. null if there's no depth chart.
+export const getStartingQb = async (teamId, season) => {
+  const id = await getStartingQbId(teamId, season);
+  if (!id) return null;
+  const [athlete, log] = await Promise.all([
+    getCoreAthlete(id, season).catch(() => null),
+    // eslint-disable-next-line no-use-before-define
+    getPlayerGameLog(id, season).catch(() => null),
+  ]);
+  if (!athlete) return null;
+  // eslint-disable-next-line no-use-before-define
+  const line = log ? seasonLineFromGameLog(athlete, log) : null;
+  return {
+    id,
+    name: athlete.name,
+    passing: line && line.passing.attempts > 0 ? line.passing : null,
+  };
+};
+
 export const getRoster = async (teamId) =>
   parseRoster(await fetchJson(espnUrls.roster(teamId), { ttlMs: 30 * MINUTE }));
 

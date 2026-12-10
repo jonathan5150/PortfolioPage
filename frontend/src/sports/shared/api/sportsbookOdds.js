@@ -100,7 +100,51 @@ const parseTouchdowns = (event) => {
   return players;
 };
 
-export const parseSgoEvent = (event) => ({ players: parseTouchdowns(event) });
+// PLAYER STATS' prices: DraftKings' over/under for each player prop
+// (ESPN lists the NFL's lines with no prices). statIDs as SportsGameOdds
+// names them.
+export const NFL_PROP_STATS = [
+  'passing_yards',
+  'passing_touchdowns',
+  'passing_completions',
+  'passing_attempts',
+  'passing_interceptions',
+  'rushing_yards',
+  'rushing_attempts',
+  'receiving_yards',
+  'receiving_receptions',
+  'passing+rushing_yards',
+  'rushing+receiving_yards',
+];
+
+// { playerKey: { statID: { line, over, under } } }
+const parseProps = (event) => {
+  const out = {};
+  Object.values(event?.odds || {}).forEach((odd) => {
+    if (odd.betTypeID !== 'ou' || odd.periodID !== 'game' || !NFL_PROP_STATS.includes(odd.statID)) return;
+    if (odd.sideID !== 'over' && odd.sideID !== 'under') return;
+    const playerID = odd.playerID || (!['home', 'away', 'all'].includes(odd.statEntityID) ? odd.statEntityID : null);
+    if (!playerID) return;
+    const b = bookOf(odd);
+    const line = toNumber(b?.overUnder ?? odd.bookOverUnder);
+    if (!b || line === null) return;
+    const key = normalizeName(event.players?.[playerID]?.name || playerID);
+    if (!out[key]) out[key] = {};
+    const prop = out[key][odd.statID] || { line, over: null, under: null };
+    if (prop.line !== line) return; // the two sides of one line only
+    prop[odd.sideID] = toNumber(b.odds);
+    out[key][odd.statID] = prop;
+  });
+  return out;
+};
+
+export const parseSgoEvent = (event) => {
+  const players = parseTouchdowns(event);
+  Object.entries(parseProps(event)).forEach(([key, props]) => {
+    players[key] = { ...(players[key] || {}), props };
+  });
+  return { players };
+};
 
 export const findSgoEvent = (events, game) => {
   const home = game.home?.team?.displayName;
@@ -124,7 +168,7 @@ const HOUR = 60 * MINUTE;
 const SLATE_WINDOW = 6 * HOUR;
 const windowStart = (now = Date.now()) => Math.floor(now / SLATE_WINDOW) * SLATE_WINDOW;
 const slateExpiry = () => windowStart() + SLATE_WINDOW;
-const STORAGE_KEY = 'nflStatsWizard:sgoSlate:v3'; // v1: unfiltered 15 MB slate, v2: another book
+const STORAGE_KEY = 'nflStatsWizard:sgoSlate:v4'; // v1: unfiltered 15 MB slate, v2: another book, v3: TD odds only
 let slateCache = null;
 
 // The free plan allows 10 requests a minute, so the slate is also kept in
@@ -139,16 +183,66 @@ const readStoredSlate = () => {
 };
 const storeSlate = (events) => {
   try {
-    ['nflStatsWizard:sgoSlate', 'nflStatsWizard:sgoSlate:v2'].forEach((k) => window.localStorage.removeItem(k));
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ book: BOOK.id, expires: slateExpiry(), events }));
+    ['nflStatsWizard:sgoSlate', 'nflStatsWizard:sgoSlate:v2', 'nflStatsWizard:sgoSlate:v3'].forEach((k) =>
+      window.localStorage.removeItem(k),
+    );
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ book: BOOK.id, expires: slateExpiry(), events: events.map(slimEvent) }),
+    );
   } catch {
     // storage full or blocked – the in-memory cache still works
   }
 };
 
-// Only anytime TD odds. Without this filter the slate is ~15 MB (every prop
-// the book offers); with it, well under 1 MB. PLAYER_ID matches any player.
-export const SLATE_ODD_IDS = ['touchdowns-PLAYER_ID-game-yn-yes'];
+// Anytime TD odds and the player props PLAYER STATS shows. Without this
+// filter the slate is ~15 MB (every prop the book offers). PLAYER_ID matches
+// any player. More odds per game don't cost more of the free plan, which
+// counts games.
+export const SLATE_ODD_IDS = [
+  'touchdowns-PLAYER_ID-game-yn-yes',
+  ...NFL_PROP_STATS.flatMap((stat) => [`${stat}-PLAYER_ID-game-ou-over`, `${stat}-PLAYER_ID-game-ou-under`]),
+];
+
+// Only what the page reads, so a week of props fits in localStorage.
+const slimEvent = (e) => ({
+  eventID: e.eventID,
+  startsAt: e.startsAt,
+  status: e.status ? { startsAt: e.status.startsAt } : undefined,
+  teams: {
+    home: { names: { long: e.teams?.home?.names?.long } },
+    away: { names: { long: e.teams?.away?.names?.long } },
+  },
+  players: Object.fromEntries(Object.entries(e.players || {}).map(([id, p]) => [id, { name: p?.name }])),
+  odds: Object.fromEntries(
+    Object.entries(e.odds || {}).map(([id, o]) => {
+      const b = o?.byBookmaker?.[BOOK.id];
+      return [
+        id,
+        {
+          statID: o.statID,
+          statEntityID: o.statEntityID,
+          playerID: o.playerID,
+          periodID: o.periodID,
+          betTypeID: o.betTypeID,
+          sideID: o.sideID,
+          bookOverUnder: o.bookOverUnder,
+          byBookmaker: b
+            ? {
+                [BOOK.id]: {
+                  odds: b.odds,
+                  overUnder: b.overUnder,
+                  spread: b.spread,
+                  available: b.available,
+                  deeplink: b.deeplink,
+                },
+              }
+            : {},
+        },
+      ];
+    }),
+  ),
+});
 
 const requestSlate = async () => {
   // Rounded to the 6-hour window so everyone in that window sends the identical

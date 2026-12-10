@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
+import { onOverlay } from '../../shared/utils/overlay';
 import TitleText from '../../shared/components/TitleText';
 import GamesFilter from '../../shared/components/GamesFilter';
 import SportSwitcher from '../../shared/components/SportSwitcher';
@@ -65,7 +66,7 @@ const NflNavbar = ({
     const handlePointerDown = (event) => {
       const inTeams = teamsRef.current?.contains(event.target);
       const inWeek = weekRef.current?.contains(event.target);
-      if (!inTeams && !inWeek) {
+      if (!inTeams && !inWeek && !onOverlay(event.target)) {
         setIsTeamsMenuOpen(false);
         setIsWeekMenuOpen(false);
         onOutsideClose?.();

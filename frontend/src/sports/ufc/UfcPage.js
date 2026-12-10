@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { onOverlay } from '../shared/utils/overlay';
 import FitText from '../shared/components/FitText';
 import SportSwitcher from '../shared/components/SportSwitcher';
 import DayCalendar from '../shared/components/DayCalendar';
@@ -621,7 +622,7 @@ const UfcPage = () => {
   useEffect(() => {
     if (!pickingDay) return undefined;
     const close = (e) => {
-      if (!dayRef.current?.contains(e.target)) setPickingDay(false);
+      if (!dayRef.current?.contains(e.target) && !onOverlay(e.target)) setPickingDay(false);
     };
     document.addEventListener('pointerdown', close, true);
     return () => document.removeEventListener('pointerdown', close, true);

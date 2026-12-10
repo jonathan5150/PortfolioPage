@@ -14,6 +14,7 @@ export {
   getStandings,
   getTeamSchedule,
   getStartingQbId,
+  getStartingQb,
   SKILL_POSITIONS,
 } from '../../shared/api/espnService';
 

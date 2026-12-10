@@ -18,7 +18,8 @@ import SlideOpen from '../../shared/components/SlideOpen';
 import LastUpdated from '../../shared/components/LastUpdated';
 import useGameFocus, { teamLineColor } from '../../shared/hooks/useGameFocus';
 import useBackgroundPrefetch, { byPriority } from '../../shared/hooks/useBackgroundPrefetch';
-import { getGameSummary } from '../api/nflDataService';
+import { getGameSummary, getStartingQb } from '../api/nflDataService';
+import { prefetchPlayerStats } from '../../shared/components/PlayerStatsPanel';
 import {
   getEventLiveLines,
   getEventOdds,
@@ -183,6 +184,13 @@ const GameList = ({
   useBackgroundPrefetch(
     [
       ...(liveGames.length === 1 ? nflLoneLiveTasks(liveGames[0]) : []),
+      // each upcoming game's starting QBs (the card's QB row, shown on opening)
+      ...upcoming.flatMap((game) =>
+        ['away', 'home'].map((side) => ({
+          key: `nfl:startingQb:${game[side]?.teamId}:${game.season}`,
+          run: () => getStartingQb(game[side]?.teamId, game.season),
+        })),
+      ),
       ...byPriority(shownGames.filter((g) => g.status?.state !== 'post')).flatMap(nflLinesTasks),
       // every team's season stats (one download), for upcoming games' STATS
       ...(shownGames.some((g) => g.status?.state === 'pre')
@@ -205,7 +213,13 @@ const GameList = ({
       // MODEL > SEASON TO DATE
       { key: 'nfl:seasonGrades', run: () => prefetchSeasonGrades(seasonLoaderFor('nfl'), graderFor('nfl')) },
       ...byPriority(shownGames).flatMap(nflTeamTasks),
-      // TD ODDS for the next two games to start (each team's players are a
+      // PLAYER STATS for the next two games to start: rosters and DraftKings'
+      // player lines (about 1 MB a game, so not for every game)
+      ...upcoming.slice(0, 2).map((game) => ({
+        key: `nfl:playerStats:${game.id}`,
+        run: () => prefetchPlayerStats('nfl', game, { logs: 0 }),
+      })),
+      // its ANYTIME TD list for the same two games (each team's players are a
       // big load, so not for every game)
       ...upcoming.slice(0, 2).flatMap((game) =>
         ['away', 'home'].map((side) => ({

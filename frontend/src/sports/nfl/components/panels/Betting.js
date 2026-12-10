@@ -9,7 +9,6 @@ import {
   getEventPredictor,
   getTeamPlayers,
   TD_SHOWN,
-  getGameSkillPlayers,
   getRecentGames,
 } from '../../../shared/api/bettingService';
 import { BOOK, getBookOdds, playerMarketsFor } from '../../../shared/api/sportsbookOdds';
@@ -24,18 +23,22 @@ import {
 } from '../../../shared/api/picks';
 import { headshotUrl } from '../../../shared/api/endpoints';
 import { Holdable } from '../../../shared/components/ParlayContext';
-import TeamToggle from '../../../shared/components/TeamToggle';
 import BoxScore from './BoxScore';
 import useGameSummary from '../../hooks/useGameSummary';
 import TeamStatsCompare from '../../../shared/components/TeamStatsCompare';
+import PlayerStatsPanel, { PropChart, SeasonRow } from '../../../shared/components/PlayerStatsPanel';
+import NoBoxScoreYet from '../../../shared/components/NoBoxScoreYet';
+import GAME_TABS from '../../../shared/components/gameTabs';
 import { touchdownScorers } from '../../../shared/api/espnParsers';
 import { hasStarted, frozenOdds, saveOddsSnapshot } from '../../../shared/api/oddsSnapshots';
 
 // Betting tab (bet mode only).
-//   BOX SCORE – scoring plays and each team's player stats
-//   LINES   – main lines, win probability, one-line winner / spread / total picks
-//   PLAYERS – touchdown chances and DraftKings anytime TD odds for each team's
-//             QB, top RBs and WR/TEs, plus SEARCH for any skill player
+//   BOX SCORE    – scoring plays and each team's player stats (a note before kickoff)
+//   GAME LINES   – main lines, win probability, one-line winner / spread / total picks
+//   TEAM STATS   – both teams' season stats side by side
+//   PLAYER STATS – DraftKings player props with each player's last 10 games
+//                  (PlayerStatsPanel); its ANYTIME TD is the touchdown chances
+//                  and anytime TD odds for each team's QB, top RBs and WR/TEs
 // Hold a line, pick or player to add it to the parlay slip.
 
 const settle = async (promise) => {
@@ -325,24 +328,24 @@ const Headshot = ({ player, team, size = '' }) => (
   </div>
 );
 
-// One player's touchdown card: our chance, the book's anytime TD odds, the call
-// and why. Hold it to add the anytime TD bet to the parlay slip.
-// This season's games (last 10 at most), oldest to newest: date and opponent
-// over a block that's gold when they scored, grey when they didn't.
-const TdHistory = ({ history }) => {
+// A touchdown card's games as PLAYER STATS' bar chart: touchdowns per game,
+// the anytime line drawn at one touchdown (gold bars made it; the price is in
+// the card's corner).
+const TD_STAT = { key: 'td', value: (st) => st.td || 0 };
+const TdChart = ({ history }) => {
   if (!history?.length) return null;
+  const games = history.map((g) => ({ id: g.id, dateLabel: g.date, opp: g.opp, stats: { td: g.tds } }));
   const scored = history.filter((g) => g.scored).length;
   return (
-    <div className="td-history" aria-label={`Scored in ${scored} of ${history.length} games this season`}>
-      <div className="td-history-games">
-        {history.map((g) => (
-          <div key={g.id} className="td-history-col" title={g.label}>
-            <span className="td-history-date">{g.date}</span>
-            <span className="td-history-opp">{g.opp}</span>
-            <span className={`td-history-game ${g.scored ? 'hit' : ''}`}>{g.tds > 1 ? g.tds : ''}</span>
-          </div>
-        ))}
-      </div>
+    <div aria-label={`Scored in ${scored} of ${history.length} games this season`}>
+      <PropChart
+        games={games}
+        stat={TD_STAT}
+        line={0.5}
+        atLeast={1}
+        hideZero
+        lineLabel="1+ TD"
+      />
     </div>
   );
 };
@@ -356,6 +359,9 @@ const teamTextStyle = (team) => {
   return color ? { color } : undefined;
 };
 
+// One player's touchdown card: our chance, the book's anytime TD odds, the
+// call and why. Under its top row, his season so far; then his touchdowns per
+// game as a bar chart. Hold it to add the anytime TD bet to the parlay slip.
 // onCollapse: tapping its top row folds it back into the player's row
 const TouchdownCard = ({ pick, game, large = false, onCollapse }) => {
   const { player, td, stats, tdHistory } = pick;
@@ -385,17 +391,8 @@ const TouchdownCard = ({ pick, game, large = false, onCollapse }) => {
           <span className="td-card-odds">{td.price !== null ? `TD ${fmtOdds(td.price)}` : 'no odds yet'}</span>
         </div>
       </div>
-      <TdHistory history={tdHistory} />
-      {stats && (
-        <div className="td-stats" title={`${stats.season} season`}>
-          {stats.items.map((item) => (
-            <div key={item.label} className="td-stat">
-              <span className="td-stat-value">{item.value}</span>
-              <span className="td-stat-label">{item.label}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      <SeasonRow stats={stats} />
+      <TdChart history={tdHistory} />
       {td.factors.length > 0 && (
         <dl className="td-factors">
           {td.factors.map((f) => (
@@ -534,107 +531,28 @@ const TdPlayerList = ({ entries, game, openKey, setOpenKey, card, empty }) => {
   );
 };
 
-// SEARCH: every QB / RB / WR / TE on the chosen team(s) with a DraftKings TD
-// price, narrowed by name, team or position as you type.
-const SearchPanel = ({ game, deep, odds, rankings, teamSide, openKey, setOpenKey }) => {
-  const [query, setQuery] = useState('');
-  const roster = useAsyncData(() => getGameSkillPlayers(game), [game.id, game.away?.teamId, game.home?.teamId]);
-  const bookOdds = deep.data?.bookOdds;
-  const q = query.trim().toLowerCase();
-  const entries = useMemo(
-    () =>
-      (roster.data || [])
-        .map((p) => {
-          const yes = playerMarketsFor(bookOdds, p.name)?.anytimeTd?.yes;
-          return yes
-            ? {
-                key: `${p.teamSide}-${p.id}`,
-                player: p,
-                price: yes.price ?? null,
-                leg: tdLeg(game, p, { price: yes.price ?? null, link: yes.link || null }),
-              }
-            : null;
-        })
-        .filter(Boolean)
-        .filter(({ player: p }) => teamSide === 'all' || p.teamSide === teamSide)
-        .filter(
-          ({ player: p }) =>
-            !q ||
-            p.name.toLowerCase().includes(q) ||
-            p.position.toLowerCase() === q ||
-            (p.teamAbbr || '').toLowerCase() === q,
-        )
-        .sort(byPrice),
-    [roster.data, bookOdds, teamSide, q, game],
-  );
+// PLAYER STATS > ANYTIME TD with ALL PLAYERS: each team's QB, top 2 RBs and
+// top 5 WR/TEs, best odds first; tap one for his card. (Any other player is
+// picked from PLAYER STATS' player list, drawn by SearchResult.)
+const TD_FROM = ['qb', 'rb', 'wr'];
 
-  return (
-    <div className="bet-search">
-      <input
-        type="search"
-        className="search-input"
-        placeholder="Search QBs, RBs, WRs, TEs… (name, team or position)"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        aria-label="Search players"
-      />
-      {roster.loading && !roster.data ? (
-        <div className="bet-message breathing">Loading rosters…</div>
-      ) : (
-        <TdPlayerList
-          entries={entries}
-          game={game}
-          openKey={openKey}
-          setOpenKey={setOpenKey}
-          empty={q ? `No players with TD odds match “${query}”.` : 'No TD odds for this team yet.'}
-          card={(entry, close, loadingRow) => (
-            <SearchResult
-              player={entry.player}
-              game={game}
-              deep={deep}
-              odds={odds}
-              rankings={rankings}
-              onCollapse={close}
-              loadingRow={loadingRow}
-            />
-          )}
-        />
-      )}
-    </div>
-  );
-};
-
-// ALL: every player we have a card for; the others narrow it by position.
-const GROUPS = [
-  { key: 'all', label: 'ALL', from: ['qb', 'rb', 'wr'] },
-  { key: 'qbrb', label: 'QBs/RBs', from: ['qb', 'rb'] },
-  { key: 'wr', label: 'WRs/TEs', from: ['wr'] },
-  { key: 'search', label: 'SEARCH' },
-];
-const BOTH_TEAMS = { key: 'all', label: 'ALL' };
-
-const PlayersTab = ({ game, deep, playerPicks, isFinal, odds, rankings, oddsProblem, onRetryOdds }) => {
-  const [group, setGroup] = useState('all');
-  // 'away', 'home' or 'all' (both teams)
-  const [teamSide, setTeamSide] = useState('all');
+const TdScorers = ({ game, deep, playerPicks, isFinal, teamSide, oddsProblem, onRetryOdds }) => {
   const [openKey, setOpenKey] = useState(null);
-  const from = GROUPS.find((g) => g.key === group)?.from;
   // Once DraftKings has TD odds for the game, a player without a price isn't
   // listed; each team shows its top QB, 2 RBs and 5 WR/TEs that have one.
   // (With no TD odds at all, everyone stays, with our chances only.)
   const priced = Object.keys(deep.data?.bookOdds?.players || {}).length > 0;
   const entries = useMemo(() => {
-    if (!from || !playerPicks) return [];
+    if (!playerPicks) return [];
     const seen = new Set();
-    return from
-      .flatMap((key) =>
-        ['away', 'home'].flatMap((side) =>
-          (playerPicks[key] || [])
-            .filter((p) => p.player.teamSide === side)
-            .filter((p) => !priced || (p.td.price !== null && p.td.price !== undefined))
-            .slice(0, TD_SHOWN[key] ?? Infinity),
-        ),
-      )
+    return TD_FROM.flatMap((key) =>
+      ['away', 'home'].flatMap((side) =>
+        (playerPicks[key] || [])
+          .filter((p) => p.player.teamSide === side)
+          .filter((p) => !priced || (p.td.price !== null && p.td.price !== undefined))
+          .slice(0, TD_SHOWN[key] ?? Infinity),
+      ),
+    )
       .filter((p) => teamSide === 'all' || p.player.teamSide === teamSide)
       .map((p) => ({
         key: `${p.player.teamSide}-${p.player.id}`,
@@ -649,38 +567,11 @@ const PlayersTab = ({ game, deep, playerPicks, isFinal, odds, rankings, oddsProb
         return true;
       })
       .sort(byPrice);
-  }, [from, playerPicks, teamSide, game, priced]);
+  }, [playerPicks, teamSide, game, priced]);
 
   return (
     <>
-      <div className="bet-subtabs" role="tablist">
-        {GROUPS.map((g) => (
-          <button
-            key={g.key}
-            type="button"
-            role="tab"
-            aria-selected={group === g.key}
-            className={group === g.key ? 'active' : ''}
-            onClick={() => setGroup(g.key)}
-          >
-            {g.label}
-          </button>
-        ))}
-      </div>
-      <div className="td-team-toggle">
-        <TeamToggle game={game} teamSide={teamSide} onChange={setTeamSide} middle={BOTH_TEAMS} filled />
-      </div>
-      {group === 'search' ? (
-        <SearchPanel
-          game={game}
-          deep={deep}
-          odds={odds}
-          rankings={rankings}
-          teamSide={teamSide}
-          openKey={openKey}
-          setOpenKey={setOpenKey}
-        />
-      ) : !playerPicks ? (
+      {!playerPicks ? (
         <div className="bet-message breathing">Loading players…</div>
       ) : (
         <TdPlayerList
@@ -701,14 +592,6 @@ const PlayersTab = ({ game, deep, playerPicks, isFinal, odds, rankings, oddsProb
 
 // ---------- panel ----------
 
-// An upcoming game has no box score yet: its first tab is STATS instead, the
-// two teams' season stats side by side (TeamStatsCompare).
-const TABS = [
-  { key: 'boxscore', label: 'BOX SCORE' },
-  { key: 'lines', label: 'LINES' },
-  { key: 'players', label: 'TD ODDS' },
-];
-const UPCOMING_TABS = [{ key: 'stats', label: 'STATS' }, ...TABS.slice(1)];
 
 // Lines refresh this often while the game is open and hasn't started.
 const LINES_REFRESH_MS = 5 * 60 * 1000;
@@ -827,7 +710,7 @@ const Betting = ({ game, rankings, isOpen = true }) => {
   return (
     <div className="betting-panel" ref={ref}>
       <div className="bet-tabs" role="tablist">
-        {(game.status.state === 'pre' ? UPCOMING_TABS : TABS).map((t) => (
+        {GAME_TABS.map((t) => (
           <button
             key={t.key}
             type="button"
@@ -841,7 +724,12 @@ const Betting = ({ game, rankings, isOpen = true }) => {
         ))}
       </div>
 
-      {tab === 'boxscore' && <BoxScore key={openCount} game={game} summaryState={summaryState} withToggle />}
+      {tab === 'boxscore' &&
+        (game.status.state === 'pre' ? (
+          <NoBoxScoreYet lg="nfl" game={game} />
+        ) : (
+          <BoxScore key={openCount} game={game} summaryState={summaryState} withToggle />
+        ))}
       {tab === 'stats' && <TeamStatsCompare lg="nfl" game={game} />}
       {tab === 'lines' && (
         <LinesTab
@@ -856,15 +744,38 @@ const Betting = ({ game, rankings, isOpen = true }) => {
       )}
       {tab === 'players' && (
         <TdScorersContext.Provider value={tdScorers}>
-          <PlayersTab
+          <PlayerStatsPanel
+            lg="nfl"
             game={game}
-            deep={deep}
-            playerPicks={playerPicks}
-            isFinal={isFinal}
-            odds={odds}
-            rankings={rankings}
-            oddsProblem={lines.data?.problem}
-            onRetryOdds={() => setOddsAttempt((n) => n + 1)}
+            bookOdds={bookOdds}
+            extra={{
+              key: 'td',
+              label: 'ANYTIME TD',
+              fits: () => true,
+              price: (p) => playerMarketsFor(bookOdds, p.name)?.anytimeTd?.yes?.price ?? null,
+              all: (teamSide) => (
+                <TdScorers
+                  game={game}
+                  deep={deep}
+                  playerPicks={playerPicks}
+                  isFinal={isFinal}
+                  teamSide={teamSide}
+                  oddsProblem={lines.data?.problem}
+                  onRetryOdds={() => setOddsAttempt((n) => n + 1)}
+                />
+              ),
+              player: (player) => (
+                <SearchResult
+                  key={player.id}
+                  player={player}
+                  game={game}
+                  deep={deep}
+                  odds={odds}
+                  rankings={rankings}
+                  loadingRow={<div className="bet-message breathing">Loading {player.name}…</div>}
+                />
+              ),
+            }}
           />
         </TdScorersContext.Provider>
       )}

@@ -8,6 +8,7 @@ import { STOPPAGE_PLAY } from '../../shared/api/espnParsers';
 import { getEventOdds } from '../../shared/api/bettingService';
 import { peekOdds } from '../../shared/utils/preloadOdds';
 import { getGameConditions } from '../api/gameConditions';
+import { getStartingQb } from '../api/nflDataService';
 import useAsyncData from '../../shared/hooks/useAsyncData';
 import { getTeamBorderColor } from '../../shared/utils/teamColors';
 import { DRAWER_TRANSITION } from '../../shared/utils/detailsTiming';
@@ -178,15 +179,40 @@ export const PreGameScoreBug = ({ game, onToggle, showLinescore }) => {
   // the moneylines fill the score spot before kickoff
   const odds = useAsyncData(() => getEventOdds(game.id), [game.id], { initial: peekOdds(`nfl:${game.id}`) });
 
+  // the QB expected to start (depth chart): the scoreboard's passing leader
+  // can be one who has since left the team or lost the job
+  const starters = {
+    away: useAsyncData(() => getStartingQb(game.away?.teamId, game.season), [game.away?.teamId, game.season], {
+      enabled: Boolean(game.away?.teamId && game.season),
+    }),
+    home: useAsyncData(() => getStartingQb(game.home?.teamId, game.season), [game.home?.teamId, game.season], {
+      enabled: Boolean(game.home?.teamId && game.season),
+    }),
+  };
+
   const rows = (side) => {
-    const competitor = game[side];
-    const qb = passingLeader(competitor);
+    const leader = passingLeader(game[side]);
+    const starter = starters[side];
+    // until the depth chart is in, a blank row (not a QB who may be gone)
+    if (!starter.data && starter.loading) return [{ label: 'QB', name: ' ', statLine: null, headshot: null }];
+    const s = starter.data;
+    if (s && String(s.id) !== String(leader?.athleteId)) {
+      const p = s.passing;
+      return [
+        {
+          label: 'QB',
+          name: s.name,
+          statLine: p ? `${p.yards} YDS, ${p.touchdowns} TD, ${p.interceptions} INT` : null,
+          headshot: headshotUrl(s.id),
+        },
+      ];
+    }
     return [
       {
         label: 'QB',
-        name: qb ? qb.athleteFullName || qb.athleteName : null,
-        statLine: qb ? qbStatLine(qb.value) : null,
-        headshot: qb?.athleteId ? headshotUrl(qb.athleteId) : null,
+        name: leader ? leader.athleteFullName || leader.athleteName : null,
+        statLine: leader ? qbStatLine(leader.value) : null,
+        headshot: leader?.athleteId ? headshotUrl(leader.athleteId) : null,
       },
     ];
   };

@@ -182,7 +182,7 @@
 .cv-head {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   padding: 4px 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -321,12 +321,18 @@
   opacity: 0;
   font-size: 16px; /* no zoom on focus */
 }
-/* EFFORT and CLEAR: one size */
+/* EFFORT, CLEAR and COLLAPSE: one height; EFFORT has room for "EXTRA HIGH"
+   and its arrow, CLEAR and COLLAPSE share a narrower width, so all three fit
+   beside the title on a phone */
 .cv-effort,
 .cv-clear {
   box-sizing: border-box;
-  width: 88px; /* room for "EXTRA HIGH" and the arrow */
+  width: 88px;
   height: 24px;
+  flex: none;
+}
+.cv-clear {
+  width: 64px;
 }
 .cv-toggle.on {
   background: #f5d16b;
@@ -454,8 +460,7 @@
 .cv-input textarea {
   flex: 1;
   resize: none;
-  min-height: 40px;
-  max-height: 110px;
+  height: 40px;
   padding: 9px 10px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.2);

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { typingInOverlay } from '../shared/utils/overlay';
 import '../shared/styles/sports.scss';
 import LoadingField from '../shared/components/LoadingField';
 import useSwapPhase, { useHeld } from '../shared/hooks/useSwapPhase';
@@ -87,7 +88,12 @@ function NFLData() {
 
   // Mobile browsers: keep full-height layout correct when the URL bar shows/hides.
   useEffect(() => {
-    const update = () => document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
+    // (not while typing in the Claude chat: the phone keyboard opening there
+    // mustn't shrink the page)
+    const update = () => {
+      if (typingInOverlay()) return;
+      document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
+    };
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);

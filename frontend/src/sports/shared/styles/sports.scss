@@ -5688,3 +5688,269 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   background: var(--swatch);
   box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.25);
 }
+
+/* ---------- four game tabs (BOX SCORE, GAME LINES, TEAM STATS, PLAYER STATS) ----------
+   narrower sides and spacing so all four fit on a phone on one line */
+.nfl-data-container .bet-tabs button {
+  padding-left: 3px;
+  padding-right: 3px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* ---------- PLAYER STATS ---------- */
+.nfl-data-container .player-stats-panel .td-list {
+  padding: 0 8px 8px;
+}
+
+/* player and stat pickers: under the team buttons, lined up with them */
+.nfl-data-container .prop-pickers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: -2px 8px 8px;
+}
+
+.nfl-data-container .prop-select-wrap {
+  position: relative;
+}
+
+.nfl-data-container .prop-select {
+  width: 100%;
+  height: 34px;
+  padding: 0 30px 0 10px;
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1.5px solid var(--player-accent, rgba(255, 255, 255, 0.22));
+  border-radius: 7px;
+  background: var(--player-fill, rgba(20, 20, 20, 0.92));
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+.nfl-data-container .prop-select option,
+.nfl-data-container .prop-select optgroup {
+  background: #1b1b1b;
+  color: #ffffff;
+}
+
+.nfl-data-container .prop-select-caret {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin-top: -2px;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid rgb(var(--accent-rgb));
+  pointer-events: none;
+}
+
+/* ALL PLAYERS rows, right side, three fixed columns so every row lines up:
+   how many of his last 10 went over (a pill, gold when more than half), the
+   line, and DraftKings' over / under prices stacked beside it */
+.nfl-data-container button.prop-row {
+  width: 100%;
+  font-family: inherit;
+}
+
+.nfl-data-container .prop-row-hits {
+  flex: none;
+  width: 38px;
+  padding: 3px 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+.nfl-data-container .prop-row-hits.hot {
+  background: rgba(var(--accent-rgb), 0.16);
+  color: rgb(var(--accent-rgb));
+}
+
+.nfl-data-container .prop-row-line {
+  flex: none;
+  width: 38px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 800;
+  color: rgb(var(--accent-rgb));
+  font-variant-numeric: tabular-nums;
+}
+
+.nfl-data-container .prop-row-prices {
+  flex: none;
+  width: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the season row right under a player's picture (TD cards and PLAYER STATS) */
+.nfl-data-container .td-card .prop-season {
+  margin-top: 7px;
+}
+
+/* one player's card */
+.nfl-data-container .prop-card {
+  margin: 0 8px 8px;
+}
+
+.nfl-data-container .prop-card-stat {
+  margin-top: 6px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* the chart: his last 10 games as bars, the line dotted across */
+.nfl-data-container .prop-chart {
+  margin-top: 4px;
+}
+
+.nfl-data-container .prop-chart-bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 112px;
+  padding-top: 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.nfl-data-container .prop-chart-col {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+}
+
+.nfl-data-container .prop-chart-value {
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.8);
+  margin-bottom: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nfl-data-container .prop-chart-bar {
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 0;
+  background: rgba(255, 255, 255, 0.16);
+  box-sizing: border-box;
+}
+
+.nfl-data-container .prop-chart-bar.hit {
+  background: linear-gradient(180deg, rgb(var(--accent-rgb)), rgb(var(--accent-deep-rgb)));
+  border-color: rgb(var(--accent-rgb));
+}
+
+/* this game (a finished one): ringed */
+.nfl-data-container .prop-chart-col.current .prop-chart-bar {
+  box-shadow: 0 0 0 1.5px #ffffff;
+}
+
+.nfl-data-container .prop-chart-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  border-top: 1.5px dashed rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+}
+
+.nfl-data-container .prop-chart-line span {
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.65);
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.nfl-data-container .prop-chart-labels {
+  display: flex;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.nfl-data-container .prop-chart-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+}
+
+.nfl-data-container .prop-chart-label.current .td-history-date {
+  color: #ffffff;
+  font-weight: 800;
+}
+
+/* No blue on a long press (Android Chrome): its tap highlight is off
+   everywhere on the sports pages (the property is inherited), and players'
+   rows, cards and pictures can't be selected or picked up. Pressing still
+   shows our own gold hold fill. */
+.nfl-data-container {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nfl-data-container .td-row,
+.nfl-data-container .td-card,
+.nfl-data-container .prop-row,
+.nfl-data-container .player-headshot,
+.nfl-data-container .player-headshot img,
+.nfl-data-container .td-row-team img {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.nfl-data-container .player-headshot img,
+.nfl-data-container .td-row-team img {
+  pointer-events: none;
+}
+
+/* The Rams' logo is gold wherever it shows (win/loss history, team buttons,
+   FILTER, TD rows…), the same gold as its team cell (TeamCell's
+   WATERMARK_STYLE.LAR). ESPN serves it at …/teamlogos/nfl/500[/scoreboard]/lar.png;
+   an inline filter (the cell itself, the score rows) still wins. */
+img[src*='/teamlogos/nfl/'][src*='/lar.png'] {
+  filter: grayscale(1) brightness(2.6) sepia(1) saturate(4.5) hue-rotate(12deg);
+}
+
+/* BOX SCORE before the game: its note with room above and below */
+.nfl-data-container .bet-message.no-box-score {
+  margin: 14px 0;
+}

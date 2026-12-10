@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { onOverlay } from '../utils/overlay';
 import { getTeamRingColors } from '../utils/teamColors';
 import { holdBackgroundWork } from './useBackgroundPrefetch';
 import { isLowQuality } from '../utils/graphicsQuality';
@@ -149,7 +150,7 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
   useEffect(() => {
     if (!isOpen) return undefined;
     const closeOnTapBelow = (e) => {
-      if (e.target.closest?.('.game-slot.open, .parlay-bar, .hide-done-bar, .side-rail')) return;
+      if (e.target.closest?.('.game-slot.open, .parlay-bar, .hide-done-bar, .side-rail') || onOverlay(e.target)) return;
       const slot = document.querySelector('.game-slot.open');
       if (!slot || e.clientY <= slot.getBoundingClientRect().bottom) return;
       closeRef.current();

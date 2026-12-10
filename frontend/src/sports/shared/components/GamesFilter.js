@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { onOverlay } from '../utils/overlay';
 import TeamsMenu from './TeamsMenu';
 import FitText from './FitText';
 import { getTeamBorderColor, getTeamColor, washOut } from '../utils/teamColors';
@@ -116,7 +117,7 @@ const GamesFilter = ({
   useEffect(() => {
     if (!open) return undefined;
     const close = (e) => {
-      if (!ref.current?.contains(e.target)) setOpen(false);
+      if (!ref.current?.contains(e.target) && !onOverlay(e.target)) setOpen(false);
     };
     document.addEventListener('pointerdown', close, true);
     return () => document.removeEventListener('pointerdown', close, true);

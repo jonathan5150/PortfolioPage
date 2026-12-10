@@ -489,5 +489,6 @@ export const getLeagueGameLog = async (lg, athleteId) => {
     ),
   );
   games.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
-  return { labels: json?.labels || [], games };
+  // names: ESPN's key for each column (points, totalRebounds, …), for PLAYER STATS
+  return { labels: json?.labels || [], names: json?.names || [], games };
 };

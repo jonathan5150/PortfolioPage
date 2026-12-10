@@ -7,7 +7,10 @@ import { getLeagueOdds, getLeagueSummary, LEAGUES } from './leagueApi';
 import WinChanceTrace, { TRACE_FULL_WIDTH } from '../components/WinChanceTrace';
 import { useShowScoreboards } from '../utils/scoreboards';
 import { peekOdds } from '../utils/preloadOdds';
-import { BoxScorePanel, LinesPanel, PlayersPanel, useLinesData } from './TeamPanels';
+import { BoxScorePanel, LinesPanel, useLinesData } from './TeamPanels';
+import PlayerStatsPanel from '../components/PlayerStatsPanel';
+import NoBoxScoreYet from '../components/NoBoxScoreYet';
+import GAME_TABS from '../components/gameTabs';
 import TeamStatsCompare from '../components/TeamStatsCompare';
 import { DRAWER_TRANSITION, PANEL_TRANSITION } from '../utils/detailsTiming';
 
@@ -367,13 +370,6 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
 
 // ---------- the card ----------
 
-const TABS = [
-  { key: 'boxscore', label: 'BOX SCORE' },
-  { key: 'lines', label: 'LINES' },
-  { key: 'players', label: 'PLAYERS' },
-];
-// an upcoming game has no box score yet: STATS (both teams' season stats) instead
-const UPCOMING_TABS = [{ key: 'stats', label: 'STATS' }, ...TABS.slice(1)];
 
 const TeamGameCard = memo(({ lg, game, isOpen, onUserToggle, hideMode, hidden, onToggleHidden }) => {
   const [hasOpened, setHasOpened] = useState(false);
@@ -464,7 +460,7 @@ const TeamGameCard = memo(({ lg, game, isOpen, onUserToggle, hideMode, hidden, o
                 {hasOpened && (
                   <div className="betting-panel">
                     <div className="bet-tabs" role="tablist">
-                      {(game.status.state === 'pre' ? UPCOMING_TABS : TABS).map((t) => (
+                      {GAME_TABS.map((t) => (
                         <button
                           key={t.key}
                           type="button"
@@ -477,10 +473,15 @@ const TeamGameCard = memo(({ lg, game, isOpen, onUserToggle, hideMode, hidden, o
                         </button>
                       ))}
                     </div>
-                    {tab === 'boxscore' && <BoxScorePanel lg={lg} game={game} />}
+                    {tab === 'boxscore' &&
+                      (game.status.state === 'pre' ? (
+                        <NoBoxScoreYet lg={lg} game={game} />
+                      ) : (
+                        <BoxScorePanel lg={lg} game={game} />
+                      ))}
                     {tab === 'stats' && <TeamStatsCompare lg={lg} game={game} />}
                     {tab === 'lines' && <LinesPanel lg={lg} game={game} data={linesData} />}
-                    {tab === 'players' && <PlayersPanel lg={lg} game={game} />}
+                    {tab === 'players' && <PlayerStatsPanel lg={lg} game={game} />}
                   </div>
                 )}
               </div>

@@ -10,6 +10,9 @@ export const mountClaudeVoice = () => {
   if (document.getElementById('claude-voice-root')) return;
   const el = document.createElement('div');
   el.id = 'claude-voice-root';
+  // not part of the page: tapping or typing here leaves the page alone
+  // (sports/shared/utils/overlay.js)
+  el.dataset.overlay = '';
   document.body.appendChild(el);
   createRoot(el).render(<ClaudeVoice />);
 };

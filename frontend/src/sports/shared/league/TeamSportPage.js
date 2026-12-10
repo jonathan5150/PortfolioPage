@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onOverlay } from '../utils/overlay';
 import FitText from '../components/FitText';
 import SportSwitcher from '../components/SportSwitcher';
 import DayCalendar from '../components/DayCalendar';
@@ -22,6 +23,7 @@ import SettingsPanel from '../components/SettingsPanel';
 import { graderFor, picksForGame, seasonLoaderFor } from '../api/modelGrading';
 import { prefetchSeasonGrades } from '../components/PredictionRecord';
 import preloadImages from '../utils/preloadImages';
+import { prefetchPlayerStats } from '../components/PlayerStatsPanel';
 import {
   LEAGUES,
   dayFromKey,
@@ -33,9 +35,6 @@ import {
   getLeaguePredictor,
   getLeagueSummary,
   getLeagueTeamSchedule,
-  getLeagueRoster,
-  getLeagueTeamLeaders,
-  getLeagueGameLog,
 } from './leagueApi';
 import useBackgroundPrefetch, { byPriority } from '../hooks/useBackgroundPrefetch';
 import { loadTeamModel } from '../api/teamModels';
@@ -67,6 +66,7 @@ const leagueScheduleTasks = (lg) => (game) =>
     key: `${lg}:schedule:${game[side]?.teamId}:${game.season}`,
     run: () => getLeagueTeamSchedule(lg, game[side]?.teamId, game.season),
   }));
+const PLAYER_STATS_AHEAD = 4;
 const leagueBackgroundTasks = (lg, games) => {
   const finished = games.filter((g) => g.status?.state === 'post');
   return [
@@ -85,23 +85,12 @@ const leagueBackgroundTasks = (lg, games) => {
     // MODEL > SEASON TO DATE
     { key: `${lg}:seasonGrades`, run: () => prefetchSeasonGrades(seasonLoaderFor(lg), graderFor(lg)) },
     ...byPriority(games).flatMap(leagueScheduleTasks(lg)),
-    // PLAYERS (it opens on the away team): the roster, the team's leaders and
-    // the top one's game log
-    ...byPriority(games).map((game) => ({
-      key: `${lg}:players:${game.id}`,
-      run: async () => {
-        const teamId = game.away?.teamId;
-        const [roster, leaders] = await Promise.all([
-          getLeagueRoster(lg, teamId),
-          getLeagueTeamLeaders(lg, teamId, game.date),
-        ]);
-        const leader = (roster || []).find((p) => p.id === (leaders || []).find((id) => (roster || []).some((r) => r.id === id)));
-        if (leader) {
-          preloadImages([leader.headshot]);
-          await getLeagueGameLog(lg, leader.id);
-        }
-      },
-    })),
+    // PLAYER STATS for the first few games: both rosters, DraftKings' player
+    // lines (a big download, so not for every game), and the game logs and
+    // headshots of the players ALL PLAYERS lists first
+    ...byPriority(games)
+      .slice(0, PLAYER_STATS_AHEAD)
+      .map((game) => ({ key: `${lg}:playerStats:${game.id}`, run: () => prefetchPlayerStats(lg, game) })),
   ];
 };
 
@@ -349,7 +338,7 @@ const TeamSportPage = ({ lg }) => {
   useEffect(() => {
     if (!pickingDay) return undefined;
     const close = (e) => {
-      if (!dayRef.current?.contains(e.target)) setPickingDay(false);
+      if (!dayRef.current?.contains(e.target) && !onOverlay(e.target)) setPickingDay(false);
     };
     document.addEventListener('pointerdown', close, true);
     return () => document.removeEventListener('pointerdown', close, true);

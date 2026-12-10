@@ -141,6 +141,42 @@ const ClaudeVoice = () => {
   const [opening, setOpening] = useState(false); // growing: taps (and the tap that opened it) are ignored
   const [progress, setProgress] = useState(''); // Claude's latest progress note while it works
   const [askClear, setAskClear] = useState(false); // "Clear the chat?" showing
+  // COLLAPSE: the messages folded away (kept, not cleared), so the page shows
+  // behind the chat; remembered on this device
+  const [collapsed, setCollapsed] = useState(() => Boolean(loadStore().collapsed));
+  const collapseAnim = useRef(null);
+  const setCollapsedSaved = (value) => {
+    saveStore({ collapsed: value });
+    setCollapsed(value);
+  };
+  // Folding slides the chat down to its title bar and type box (opening it
+  // again slides back up: the compact -> open animation below). The messages
+  // stay in place and are clipped as it shrinks; it goes compact at the end.
+  const toggleCollapsed = () => {
+    const panel = panelRef.current;
+    const list = listRef.current;
+    if (collapsed || !panel || !list || reduceMotion()) {
+      setCollapsedSaved(!collapsed);
+      return;
+    }
+    const from = panel.offsetHeight;
+    const to = from - list.offsetHeight;
+    collapseAnim.current?.forEach((a) => a.cancel());
+    const timing = { duration: 380, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' };
+    const anim = panel.animate([{ height: `${from}px` }, { height: `${to}px` }], timing);
+    // the message area's own padding eases away with it, so it can shrink to
+    // nothing and never pushes the type box down before it lets go
+    const pad = getComputedStyle(list);
+    const padAnim = list.animate(
+      [
+        { paddingTop: pad.paddingTop, paddingBottom: pad.paddingBottom },
+        { paddingTop: '0px', paddingBottom: '0px' },
+      ],
+      timing,
+    );
+    collapseAnim.current = [anim, padAnim];
+    anim.onfinish = () => setCollapsedSaved(true);
+  };
   const panelRef = useRef(null);
 
   const recognition = useRef(null);
@@ -744,19 +780,36 @@ const ClaudeVoice = () => {
 
   // An empty chat is just its title bar and the type box (no message area);
   // the first message slides the message area open, and it stays that size.
-  const compact = messages.length === 0 && !interim && !progress;
+  // (or COLLAPSE folded it)
+  const compact = collapsed || (messages.length === 0 && !interim && !progress);
   const panelHeight = useRef(0);
   const wasCompact = useRef(compact);
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
+    // a finished COLLAPSE slide held its end height until now: let go
+    if (compact && collapseAnim.current) {
+      collapseAnim.current.forEach((a) => a.cancel());
+      collapseAnim.current = null;
+    }
     // offsetHeight: the layout height, not the morph's scaled box
     const h = panel.offsetHeight;
     if (wasCompact.current && !compact && panelHeight.current && !reduceMotion()) {
-      panel.animate([{ height: `${panelHeight.current}px` }, { height: `${h}px` }], {
-        duration: 420,
-        easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
-      });
+      const timing = { duration: 420, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+      panel.animate([{ height: `${panelHeight.current}px` }, { height: `${h}px` }], timing);
+      // the message area's padding grows in with it (from none), so the type
+      // box doesn't dip on the first frame
+      const list = listRef.current;
+      if (list) {
+        const pad = getComputedStyle(list);
+        list.animate(
+          [
+            { paddingTop: '0px', paddingBottom: '0px' },
+            { paddingTop: pad.paddingTop, paddingBottom: pad.paddingBottom },
+          ],
+          timing,
+        );
+      }
     }
     wasCompact.current = compact;
     panelHeight.current = h;
@@ -888,6 +941,16 @@ const ClaudeVoice = () => {
               >
                 CLEAR
               </button>
+              <button
+                type="button"
+                className="cv-clear"
+                onClick={toggleCollapsed}
+                disabled={!collapsed && !messages.length}
+                aria-pressed={collapsed}
+                title={collapsed ? 'Show the messages again' : 'Fold the messages away (they stay)'}
+              >
+                {collapsed ? 'EXPAND' : 'COLLAPSE'}
+              </button>
               <button type="button" className="cv-close" onClick={closeChat} aria-label="Close the chat">
                 ×
               </button>
@@ -978,13 +1041,9 @@ const ClaudeVoice = () => {
                 </button>
                 <textarea
                   value={draft}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    // Enter adds a line (only SEND sends): grow with the text, up to the CSS max
-                    const t = e.target;
-                    t.style.height = 'auto';
-                    t.style.height = `${t.scrollHeight + 2}px`;
-                  }}
+                  // Enter adds a line (only SEND sends); the box stays one size
+                  // and scrolls once the text is longer
+                  onChange={(e) => setDraft(e.target.value)}
                   rows={1}
                   placeholder="Type to Claude…"
                 />

@@ -1,0 +1,442 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import useAsyncData from '../hooks/useAsyncData';
+import TeamToggle from './TeamToggle';
+import { fmtOdds } from '../api/betting';
+import { getTeamBorderColor, getTeamBackgroundStyle, getTeamColor, getTeamTextColor } from '../utils/teamColors';
+import {
+  PLAYER_STATS,
+  gamesForChart,
+  getPlayerGames,
+  getPlayerProps,
+  propFor,
+  seasonStats,
+  statFits,
+} from '../api/playerProps';
+import { playerMarketsFor } from '../api/sportsbookOdds';
+import { getGamePlayers } from '../api/gamePlayers';
+import preloadImages from '../utils/preloadImages';
+
+// PLAYER STATS (every sport but UFC): pick a team (or both), a stat, then a
+// player (or ALL PLAYERS) from those DraftKings has that stat for. ALL PLAYERS lists everyone DraftKings has a line for in
+// that stat, biggest line first, with how often they went over it in their
+// last 10 games; tap one (or pick him) for his chart: his last 10 games as
+// bars, gold where he went over the line, the line itself dotted across.
+//
+// Wherever a line shows, DraftKings' price shows beside it. ESPN gives the
+// NFL's lines without prices, so there they come from the SportsGameOdds
+// slate (bookOdds), when its line is the same one.
+//
+// extra (the NFL's ANYTIME TD): a stat drawn by the page itself,
+// { key, label, fits(position), price(player), all(teamSide), player(player) }
+// (price: his price for it, or null when he has none).
+
+const BOTH_TEAMS = { key: 'all', label: 'ALL' };
+const LAST = 10;
+const NO_STATS = [];
+
+export const fmtLine = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+const has = (v) => v !== null && v !== undefined;
+// DraftKings' prices for a line: both sides of an over/under ("O -109 ·
+// U -117"), the over of a one-sided market ("1+"), or '' when there are none
+const prices = (prop) =>
+  prop ? [has(prop.over) ? `O ${fmtOdds(prop.over)}` : null, has(prop.under) ? `U ${fmtOdds(prop.under)}` : null].filter(Boolean) : [];
+export const priceText = (prop) => prices(prop).join(' · ');
+// the line as the chart labels it: "27.5", or "1+" for an at-least market
+export const lineNumber = (prop) => (has(prop?.atLeast) ? `${prop.atLeast}+` : fmtLine(prop.line));
+const avg = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+const headshotOf = (lg, player) =>
+  player.headshot || `https://a.espncdn.com/i/headshots/${lg}/players/full/${player.id}.png`;
+
+const teamTextStyle = (team) => {
+  const color = team ? getTeamTextColor(team) : null;
+  return color ? { color } : undefined;
+};
+
+const Headshot = ({ lg, player, team, size = '' }) => (
+  <div className={`player-headshot ${size}`} style={team ? { borderColor: getTeamBorderColor(team) } : undefined}>
+    <img
+      src={headshotOf(lg, player)}
+      alt=""
+      draggable={false}
+      onError={(e) => {
+        e.currentTarget.style.display = 'none';
+      }}
+    />
+  </div>
+);
+
+// ---------- the chart ----------
+
+// The last games as bars, oldest on the left: the number over each bar, the
+// date and opponent under it; gold above the line, grey under it (gold for
+// all with no line). The line runs dotted across at its height.
+// g.dateLabel stands in for g.date when the caller has its own (the TD card);
+// lineLabel for the line's number (it shows its price too).
+// hideZero: no number over an empty bar (the TD chart, where most are).
+// atLeast (a "1+" market: anytime TD, to score a goal, a home run): the line
+// is drawn at that number, level with the top of a bar that just makes it,
+// rather than at the half point under it.
+export const PropChart = ({ games, stat, line, atLeast = null, currentId, lineLabel, hideZero = false }) => {
+  const values = games.map((g) => stat.value(g.stats || {}));
+  const drawAt = has(atLeast) ? atLeast : line;
+  const top = Math.max(1, drawAt ?? 0, ...values) * 1.18;
+  const pct = (v) => `${Math.max(0, Math.min(100, (v / top) * 100))}%`;
+  return (
+    <div className="prop-chart">
+      <div className="prop-chart-bars">
+        {line !== null && line !== undefined && (
+          <div className="prop-chart-line" style={{ bottom: pct(drawAt) }}>
+            <span>{lineLabel || fmtLine(line)}</span>
+          </div>
+        )}
+        {games.map((g, i) => {
+          const v = values[i];
+          const over = line === null || line === undefined ? true : v > line;
+          return (
+            <div key={g.id} className={`prop-chart-col ${g.id === currentId ? 'current' : ''}`}>
+              <span className="prop-chart-value">{hideZero && !v ? '' : fmtLine(v)}</span>
+              <div className={`prop-chart-bar ${over ? 'hit' : ''}`} style={{ height: pct(v) }} />
+            </div>
+          );
+        })}
+      </div>
+      <div className="prop-chart-labels">
+        {games.map((g) => (
+          <div key={g.id} className={`prop-chart-label ${g.id === currentId ? 'current' : ''}`}>
+            <span className="td-history-date">
+              {g.id === currentId
+                ? 'THIS'
+                : (g.dateLabel ??
+                  (g.date
+                    ? new Date(g.date).toLocaleDateString([], {
+                        month: 'numeric',
+                        day: 'numeric',
+                      })
+                    : ''))}
+            </span>
+            <span className="td-history-opp">{g.opp}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// how many of the games went over the line: { over, of }
+const overCount = (games, stat, line) => {
+  if (line === null || line === undefined) return null;
+  return {
+    over: games.filter((g) => stat.value(g.stats || {}) > line).length,
+    of: games.length,
+  };
+};
+
+// The player's season so far, in the row right under his picture (the TD
+// card has the same row).
+export const SeasonRow = ({ stats }) =>
+  stats ? (
+    <div className="td-stats prop-season" title={`${stats.season} season`}>
+      {stats.items.map((item) => (
+        <div key={item.label} className="td-stat">
+          <span className="td-stat-value">{item.value}</span>
+          <span className="td-stat-label">{item.label}</span>
+        </div>
+      ))}
+    </div>
+  ) : null;
+
+// ---------- one player's card ----------
+
+const PlayerCard = ({ lg, game, player, stat, prop }) => {
+  const team = game[player.teamSide]?.team;
+  const log = useAsyncData(() => getPlayerGames(lg, player.id, game.season), [lg, player.id, game.season]);
+  const games = useMemo(() => gamesForChart(log.data, game, LAST), [log.data, game]);
+  const values = games.map((g) => stat.value(g.stats || {}));
+  const count = overCount(games, stat, prop?.line);
+  const average = avg(values);
+  const season = useMemo(
+    () => (log.data ? seasonStats(lg, player.position, log.data, game) : null),
+    [lg, player.position, log.data, game],
+  );
+  return (
+    <div className="td-card prop-card">
+      <div className="td-card-top">
+        <Headshot lg={lg} player={player} team={team} size="large" />
+        <div className="td-card-name">
+          <span className="player-name">{player.name}</span>
+          <span className="player-pos">
+            {player.position} ·{' '}
+            <span className="td-team-abbr" style={teamTextStyle(team)}>
+              {team?.abbreviation}
+            </span>
+          </span>
+        </div>
+        <div className="td-card-numbers">
+          <span className="td-card-pct">{prop ? lineNumber(prop) : '—'}</span>
+          <span className="td-card-odds">{prop ? priceText(prop) || 'DK LINE' : 'no line'}</span>
+        </div>
+      </div>
+      <SeasonRow stats={season} />
+      <div className="prop-card-stat">{stat.label}</div>
+      {log.loading && !log.data ? (
+        <div className="bet-message small breathing">Loading {player.shortName || player.name}'s games…</div>
+      ) : !games.length ? (
+        <div className="bet-message small">No games yet.</div>
+      ) : (
+        <>
+          <PropChart
+            games={games}
+            stat={stat}
+            line={prop?.line}
+            atLeast={prop?.atLeast}
+            lineLabel={prop ? lineNumber(prop) : null}
+            currentId={String(game.id)}
+          />
+          <div className="td-stats">
+            <div className="td-stat">
+              <span className="td-stat-value">{prop ? lineNumber(prop) : '—'}</span>
+              <span className="td-stat-label">LINE</span>
+              {priceText(prop) && <span className="td-stat-label">{priceText(prop)}</span>}
+            </div>
+            <div className="td-stat">
+              <span className="td-stat-value">{average === null ? '—' : average.toFixed(1)}</span>
+              <span className="td-stat-label">L{games.length} AVG</span>
+            </div>
+            <div className="td-stat">
+              <span className="td-stat-value">{count ? `${count.over}/${count.of}` : '—'}</span>
+              <span className="td-stat-label">OVER</span>
+            </div>
+            <div className="td-stat">
+              <span className="td-stat-value">{fmtLine(Math.max(...values))}</span>
+              <span className="td-stat-label">HIGH</span>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+// ---------- ALL PLAYERS: a row per player with a line ----------
+
+const PropRow = ({ lg, game, player, stat, prop, onOpen }) => {
+  const team = game[player.teamSide]?.team;
+  const log = useAsyncData(() => getPlayerGames(lg, player.id, game.season), [lg, player.id, game.season]);
+  const count = useMemo(
+    () => (log.data ? overCount(gamesForChart(log.data, game, LAST), stat, prop.line) : null),
+    [log.data, game, stat, prop.line],
+  );
+  return (
+    <button type="button" className="td-row prop-row" onClick={onOpen}>
+      <Headshot lg={lg} player={player} team={team} size="small" />
+      <span className="td-row-team" style={teamTextStyle(team)}>
+        {team?.logo && <img src={team.logo} alt="" draggable={false} />}
+        {team?.abbreviation}
+      </span>
+      <span className="td-row-name">
+        {player.name}
+        <span className="player-pos"> {player.position}</span>
+      </span>
+      {/* how many of his last 10 went over, then the line and its prices */}
+      <span
+        className={`prop-row-hits ${count && count.over * 2 > count.of ? 'hot' : ''}`}
+        title={count && count.of ? `Over in ${count.over} of his last ${count.of}` : undefined}
+      >
+        {count && count.of ? `${count.over}/${count.of}` : '–'}
+      </span>
+      <span className="prop-row-line">{lineNumber(prop)}</span>
+      <span className="prop-row-prices">
+        {prices(prop).map((text) => (
+          <span key={text}>{text}</span>
+        ))}
+      </span>
+    </button>
+  );
+};
+
+// ---------- loaded ahead (useBackgroundPrefetch) ----------
+
+// What PLAYER STATS opens on: both rosters, the game's lines, and (for the
+// first stat's ALL PLAYERS list) each listed player's games and headshot.
+export const prefetchPlayerStats = async (lg, game, { logs = 12 } = {}) => {
+  const final = game.status?.state === 'post';
+  const [players, props] = await Promise.all([
+    getGamePlayers(lg, game),
+    getPlayerProps(lg, game.id, { final }).catch(() => null),
+  ]);
+  const stat = (PLAYER_STATS[lg] || [])[0];
+  if (!stat || !props) return;
+  const listed = players
+    .filter((p) => statFits(stat, p.position) && propFor(props, p.id, stat))
+    .sort((a, b) => propFor(props, b.id, stat).line - propFor(props, a.id, stat).line)
+    .slice(0, logs);
+  preloadImages(listed.map((p) => headshotOf(lg, p)));
+  // one at a time: it's background work
+  for (const p of listed) {
+    // eslint-disable-next-line no-await-in-loop
+    await getPlayerGames(lg, p.id, game.season).catch(() => null);
+  }
+};
+
+// ---------- the panel ----------
+
+const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
+  const stats = PLAYER_STATS[lg] || NO_STATS;
+  const final = game.status?.state === 'post';
+  const [teamSide, setTeamSide] = useState('all');
+  const [playerId, setPlayerId] = useState(null); // null: ALL PLAYERS
+  const [statKey, setStatKey] = useState(extra ? extra.key : stats[0]?.key);
+
+  const roster = useAsyncData(() => getGamePlayers(lg, game), [lg, game.id, game.away?.teamId, game.home?.teamId]);
+  const props = useAsyncData(() => getPlayerProps(lg, game.id, { final }), [lg, game.id, final]);
+
+  // a player's line in a stat, with DraftKings' prices: ESPN's, priced from
+  // the SportsGameOdds slate (NFL) when it has the same line; the slate's own
+  // when ESPN has none
+  const lineFor = useCallback(
+    (p, s) => {
+      const espn = propFor(props.data, p.id, s);
+      const book = s?.sgo ? playerMarketsFor(bookOdds, p.name)?.props?.[s.sgo] : null;
+      if (!book) return espn;
+      if (!espn) return book;
+      if (has(espn.over)) return espn;
+      return book.line === espn.line ? { ...espn, over: book.over, under: book.under } : espn;
+    },
+    [props.data, bookOdds],
+  );
+
+  const players = useMemo(
+    () => (roster.data || []).filter((p) => teamSide === 'all' || p.teamSide === teamSide),
+    [roster.data, teamSide],
+  );
+
+  // STAT comes first: every stat any of the team's (or both teams') players has
+  const options = useMemo(() => {
+    const list = stats.filter((s) => players.some((p) => statFits(s, p.position)));
+    return extra ? [{ key: extra.key, label: extra.label, extra: true }, ...list] : list;
+  }, [stats, extra, players]);
+  const stat = options.find((s) => s.key === statKey) || options[0] || null;
+
+  // then PLAYER: only the players DraftKings has that stat for (a line, or
+  // for ANYTIME TD a price), biggest line (or best price) first. A stat no one
+  // has a line in lists everyone it applies to, so their games still show.
+  const ordered = useMemo(() => {
+    if (!stat) return [];
+    const fitting = players.filter((p) => (stat.extra ? extra.fits(p.position) : statFits(stat, p.position)));
+    const rank = stat.extra ? (p) => extra.price?.(p) ?? null : (p) => lineFor(p, stat)?.line ?? null;
+    const offered = fitting.filter((p) => rank(p) !== null);
+    if (!offered.length) return [...fitting].sort((a, b) => a.name.localeCompare(b.name));
+    const dir = stat.extra ? 1 : -1; // prices: favourites first; lines: biggest first
+    return offered.sort((a, b) => dir * (rank(a) - rank(b)) || a.name.localeCompare(b.name));
+  }, [players, stat, extra, lineFor]);
+  const player = ordered.find((p) => p.id === playerId) || null;
+
+  // a picked player who isn't on the list (another team, or no line in the
+  // new stat) goes back to ALL PLAYERS
+  useEffect(() => {
+    if (playerId && roster.data && !player) setPlayerId(null);
+  }, [playerId, player, roster.data]);
+
+  const listed = useMemo(
+    () =>
+      stat && !stat.extra ? ordered.map((p) => ({ player: p, prop: lineFor(p, stat) })).filter((x) => x.prop) : [],
+    [ordered, stat, lineFor],
+  );
+
+  const pickTeam = teamSide === 'all' ? null : game[teamSide]?.team;
+  const playerTeam = player ? game[player.teamSide]?.team : pickTeam;
+  const selectStyle = playerTeam
+    ? {
+        '--player-accent': getTeamBorderColor(playerTeam),
+        '--player-fill': getTeamBackgroundStyle(getTeamColor(playerTeam) || 'rgba(120, 120, 120, 1)').background,
+      }
+    : undefined;
+
+  const teamGroup = (side) => (
+    <optgroup key={side} label={game[side]?.team?.displayName || game[side]?.team?.abbreviation || side}>
+      {ordered
+        .filter((p) => p.teamSide === side)
+        .map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+            {p.position ? ` · ${p.position}` : ''}
+          </option>
+        ))}
+    </optgroup>
+  );
+
+  let body;
+  if (!stat) body = null;
+  else if (stat.extra) body = player ? extra.player(player) : extra.all(teamSide);
+  else if (roster.loading && !roster.data) body = <div className="bet-message breathing">Loading players…</div>;
+  else if (player) {
+    body = (
+      <PlayerCard
+        key={`${player.id}-${stat.key}`}
+        lg={lg}
+        game={game}
+        player={player}
+        stat={stat}
+        prop={lineFor(player, stat)}
+      />
+    );
+  } else if (props.loading && !props.data)
+    body = <div className="bet-message breathing">Loading DraftKings lines…</div>;
+  else if (!listed.length) {
+    body = (
+      <div className="bet-message small">
+        DraftKings has no {stat.label.toLowerCase()} lines for this game
+        {final ? '' : ' yet'}. Pick a player for his last {LAST} games.
+      </div>
+    );
+  } else {
+    body = (
+      <div className="td-list">
+        {listed.map(({ player: p, prop }) => (
+          <PropRow key={p.id} lg={lg} game={game} player={p} stat={stat} prop={prop} onOpen={() => setPlayerId(p.id)} />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="player-stats-panel">
+      <div className="td-team-toggle">
+        <TeamToggle game={game} teamSide={teamSide} onChange={setTeamSide} middle={BOTH_TEAMS} filled />
+      </div>
+      <div className="prop-pickers">
+        <div className="prop-select-wrap">
+          <select
+            className="prop-select"
+            value={stat?.key || ''}
+            onChange={(e) => setStatKey(e.target.value)}
+            aria-label="Stat"
+          >
+            {/* just the stats' names: their lines and prices are on the card */}
+            {options.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <span className="prop-select-caret" aria-hidden="true" />
+        </div>
+        <div className="prop-select-wrap" style={selectStyle}>
+          <select
+            className="prop-select"
+            value={player?.id || ''}
+            onChange={(e) => setPlayerId(e.target.value || null)}
+            aria-label="Player"
+          >
+            <option value="">ALL PLAYERS</option>
+            {teamSide === 'all' ? ['away', 'home'].map(teamGroup) : teamGroup(teamSide)}
+          </select>
+          <span className="prop-select-caret" aria-hidden="true" />
+        </div>
+      </div>
+      {body}
+    </div>
+  );
+};
+
+export default PlayerStatsPanel;
