@@ -101,7 +101,10 @@ export const getPlayerProps = async (lg, eventId, { final = false } = {}) => {
 // ---------- the stats each sport offers ----------
 
 const n = (v) => (Number.isFinite(v) ? v : 0);
-const sum = (...keys) => (s) => keys.reduce((t, k) => t + n(s[k]), 0);
+const sum =
+  (...keys) =>
+  (s) =>
+    keys.reduce((t, k) => t + n(s[k]), 0);
 // MLB innings "6.1" (6 and a third) -> 19 outs
 const outs = (s) => {
   const ip = n(s.innings);
@@ -132,17 +135,94 @@ export const PLAYER_STATS = {
     { key: 'blk', label: 'BLOCKS', props: [], value: sum('blocks') },
   ],
   nfl: [
-    { key: 'passYds', sgo: 'passing_yards', label: 'PASSING YARDS', props: ['8'], value: sum('passingYards'), for: NFL_QB },
-    { key: 'rushYds', sgo: 'rushing_yards', label: 'RUSHING YARDS', props: ['12'], value: sum('rushingYards'), for: NFL_RUSH },
-    { key: 'recYds', sgo: 'receiving_yards', label: 'RECEIVING YARDS', props: ['13'], value: sum('receivingYards'), for: NFL_CATCH },
-    { key: 'rec', sgo: 'receiving_receptions', label: 'RECEPTIONS', props: ['14'], value: sum('receptions'), for: NFL_CATCH },
-    { key: 'passTd', sgo: 'passing_touchdowns', label: 'PASSING TDs', props: ['10'], value: sum('passingTouchdowns'), for: NFL_QB },
-    { key: 'comp', sgo: 'passing_completions', label: 'COMPLETIONS', props: ['9'], value: sum('completions'), for: NFL_QB },
-    { key: 'att', sgo: 'passing_attempts', label: 'PASS ATTEMPTS', props: ['16'], value: sum('passingAttempts'), for: NFL_QB },
-    { key: 'int', sgo: 'passing_interceptions', label: 'INTERCEPTIONS', props: ['15'], value: sum('interceptions'), for: NFL_QB },
-    { key: 'carries', sgo: 'rushing_attempts', label: 'CARRIES', props: ['11'], value: sum('rushingAttempts'), for: NFL_RUSH },
-    { key: 'passRush', sgo: 'passing+rushing_yards', label: 'PASS + RUSH YARDS', props: ['18'], value: sum('passingYards', 'rushingYards'), for: NFL_QB },
-    { key: 'rushRec', sgo: 'rushing+receiving_yards', label: 'RUSH + REC YARDS', props: ['20'], value: sum('rushingYards', 'receivingYards'), for: NFL_CATCH },
+    {
+      key: 'passYds',
+      sgo: 'passing_yards',
+      label: 'PASSING YARDS',
+      props: ['8'],
+      value: sum('passingYards'),
+      for: NFL_QB,
+    },
+    {
+      key: 'rushYds',
+      sgo: 'rushing_yards',
+      label: 'RUSHING YARDS',
+      props: ['12'],
+      value: sum('rushingYards'),
+      for: NFL_RUSH,
+    },
+    {
+      key: 'recYds',
+      sgo: 'receiving_yards',
+      label: 'RECEIVING YARDS',
+      props: ['13'],
+      value: sum('receivingYards'),
+      for: NFL_CATCH,
+    },
+    {
+      key: 'rec',
+      sgo: 'receiving_receptions',
+      label: 'RECEPTIONS',
+      props: ['14'],
+      value: sum('receptions'),
+      for: NFL_CATCH,
+    },
+    {
+      key: 'passTd',
+      sgo: 'passing_touchdowns',
+      label: 'PASSING TDs',
+      props: ['10'],
+      value: sum('passingTouchdowns'),
+      for: NFL_QB,
+    },
+    {
+      key: 'comp',
+      sgo: 'passing_completions',
+      label: 'COMPLETIONS',
+      props: ['9'],
+      value: sum('completions'),
+      for: NFL_QB,
+    },
+    {
+      key: 'att',
+      sgo: 'passing_attempts',
+      label: 'PASS ATTEMPTS',
+      props: ['16'],
+      value: sum('passingAttempts'),
+      for: NFL_QB,
+    },
+    {
+      key: 'int',
+      sgo: 'passing_interceptions',
+      label: 'INTERCEPTIONS',
+      props: ['15'],
+      value: sum('interceptions'),
+      for: NFL_QB,
+    },
+    {
+      key: 'carries',
+      sgo: 'rushing_attempts',
+      label: 'CARRIES',
+      props: ['11'],
+      value: sum('rushingAttempts'),
+      for: NFL_RUSH,
+    },
+    {
+      key: 'passRush',
+      sgo: 'passing+rushing_yards',
+      label: 'PASS + RUSH YARDS',
+      props: ['18'],
+      value: sum('passingYards', 'rushingYards'),
+      for: NFL_QB,
+    },
+    {
+      key: 'rushRec',
+      sgo: 'rushing+receiving_yards',
+      label: 'RUSH + REC YARDS',
+      props: ['20'],
+      value: sum('rushingYards', 'receivingYards'),
+      for: NFL_CATCH,
+    },
   ],
   nhl: [
     { key: 'pts', label: 'POINTS', props: ['1'], value: sum('points'), skip: GOALIE },
@@ -160,13 +240,20 @@ export const PLAYER_STATS = {
       props: ['52', '236'],
       value: (s) => n(s.hits) + n(s.doubles) + 2 * n(s.triples) + 3 * n(s.homeRuns),
       skip: PITCHER,
+      noBox: true, // the box score has no doubles or triples
     },
     { key: 'hr', label: 'HOME RUNS', props: ['240'], value: sum('homeRuns'), skip: PITCHER },
     { key: 'rbi', label: 'RBIs', props: ['59', '237'], value: sum('RBIs'), skip: PITCHER },
     { key: 'runs', label: 'RUNS', props: ['58', '244'], value: sum('runs'), skip: PITCHER },
-    { key: 'hrr', label: 'HITS + RUNS + RBIs', props: ['56', '248'], value: sum('hits', 'runs', 'RBIs'), skip: PITCHER },
+    {
+      key: 'hrr',
+      label: 'HITS + RUNS + RBIs',
+      props: ['56', '248'],
+      value: sum('hits', 'runs', 'RBIs'),
+      skip: PITCHER,
+    },
     { key: 'bb', label: 'WALKS', props: ['251', '250'], value: sum('walks'), skip: PITCHER },
-    { key: 'sb', label: 'STOLEN BASES', props: ['242'], value: sum('stolenBases'), skip: PITCHER },
+    { key: 'sb', label: 'STOLEN BASES', props: ['242'], value: sum('stolenBases'), skip: PITCHER, noBox: true },
     { key: 'k', label: 'STRIKEOUTS', props: ['46', '235'], value: sum('strikeouts'), only: PITCHER },
     { key: 'outs', label: 'OUTS RECORDED', props: ['57'], value: outs, only: PITCHER },
     { key: 'ha', label: 'HITS ALLOWED', props: ['54', '238'], value: sum('hits'), only: PITCHER },
@@ -298,7 +385,13 @@ const SEASON_SETS = {
   mlb: (pos) =>
     PITCHER.test(pos)
       ? [
-          ['IP', (g) => { const o = total(g, outs); return `${Math.floor(o / 3)}.${o % 3}`; }],
+          [
+            'IP',
+            (g) => {
+              const o = total(g, outs);
+              return `${Math.floor(o / 3)}.${o % 3}`;
+            },
+          ],
           ['K', (g) => total(g, stat('strikeouts'))],
           ['ERA', (g) => rate(total(g, stat('earnedRuns')) * 27, total(g, outs), 2)],
           ['WHIP', (g) => rate((total(g, stat('hits')) + total(g, stat('walks'))) * 3, total(g, outs), 2)],
@@ -318,7 +411,11 @@ const SEASON_SETS = {
 export const seasonStats = (lg, position, games, game) => {
   const played = gamesForChart(games, game, Infinity);
   if (lg === 'nfl') {
-    return seasonStatLine(played.map((g) => ({ ...g, eventId: g.id })), position || 'WR', game.season);
+    return seasonStatLine(
+      played.map((g) => ({ ...g, eventId: g.id })),
+      position || 'WR',
+      game.season,
+    );
   }
   if (!played.length || !SEASON_SETS[lg]) return null;
   return {
@@ -330,3 +427,71 @@ export const seasonStats = (lg, position, games, game) => {
   };
 };
 
+// ---------- this game: did he make it? ----------
+
+// The game's box score (ESPN's summary, the same request the box score and
+// score rows make), as { athleteId: stats } with the game logs' names.
+// Box scores split some numbers ("9-17", "18/38") and name a few
+// differently; the NHL lists no points (goals + assists).
+const BOX_NAMES = { rebounds: 'totalRebounds', 'fullInnings.partInnings': 'innings' };
+const SUMMARY_PATHS = { nfl: 'football/nfl', nba: 'basketball/nba', mlb: 'baseball/mlb', nhl: 'hockey/nhl' };
+
+export const parseBoxStats = (json) => {
+  const out = {};
+  (json?.boxscore?.players || []).forEach((team) =>
+    (team?.statistics || []).forEach((category) => {
+      const keys = category?.keys || category?.names || [];
+      (category?.athletes || []).forEach((a) => {
+        const id = a?.athlete?.id ? String(a.athlete.id) : null;
+        if (!id) return;
+        if (!out[id]) out[id] = {};
+        const stats = out[id];
+        keys.forEach((key, i) => {
+          const raw = String(a.stats?.[i] ?? '');
+          const names = key.split(/[-/]/);
+          const values = names.length > 1 ? raw.split(/[-/]/) : [raw];
+          if (values.length !== names.length) return;
+          names.forEach((name, j) => {
+            const v = Number(values[j]);
+            const k = BOX_NAMES[name] || name;
+            // first wins: a QB's passing interceptions, not a defender's
+            if (stats[k] === undefined && values[j] !== '' && Number.isFinite(v)) stats[k] = v;
+          });
+        });
+      });
+    }),
+  );
+  Object.values(out).forEach((st) => {
+    if (st.points === undefined && (st.goals !== undefined || st.assists !== undefined)) {
+      st.points = n(st.goals) + n(st.assists);
+    }
+  });
+  return out;
+};
+
+export const getGameStats = async (lg, game) => {
+  const live = game.status?.state === 'in';
+  const json = await fetchJson(
+    `https://site.api.espn.com/apis/site/v2/sports/${SUMMARY_PATHS[lg]}/summary?event=${game.id}`,
+    {
+      ttlMs: live ? 20 * 1000 : 12 * 60 * MIN,
+    },
+  );
+  return parseBoxStats(json);
+};
+
+// whether a game's number makes the line: over it, or (a "1+" market) at least it
+export const madeLine = (value, prop) =>
+  Boolean(prop) &&
+  Number.isFinite(value) &&
+  (prop.atLeast !== undefined && prop.atLeast !== null ? value >= prop.atLeast : value > prop.line);
+
+// His stats in `game` once it has started: its line in his game log (a
+// finished game, once ESPN has added it), else the box score (none for a stat
+// the box score can't give).
+export const statsInGame = (games, game, boxStats, stat) => {
+  if (!game.status || game.status.state === 'pre') return null;
+  const logged = (games || []).find((g) => g.id === String(game.id));
+  if (logged) return logged.stats;
+  return stat?.noBox ? null : boxStats || null;
+};

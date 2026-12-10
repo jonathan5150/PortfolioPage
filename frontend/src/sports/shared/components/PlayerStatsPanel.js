@@ -8,9 +8,12 @@ import {
   gamesForChart,
   getPlayerGames,
   getPlayerProps,
+  getGameStats,
+  madeLine,
   propFor,
   seasonStats,
   statFits,
+  statsInGame,
 } from '../api/playerProps';
 import { playerMarketsFor } from '../api/sportsbookOdds';
 import { getGamePlayers } from '../api/gamePlayers';
@@ -39,7 +42,11 @@ const has = (v) => v !== null && v !== undefined;
 // DraftKings' prices for a line: both sides of an over/under ("O -109 ·
 // U -117"), the over of a one-sided market ("1+"), or '' when there are none
 const prices = (prop) =>
-  prop ? [has(prop.over) ? `O ${fmtOdds(prop.over)}` : null, has(prop.under) ? `U ${fmtOdds(prop.under)}` : null].filter(Boolean) : [];
+  prop
+    ? [has(prop.over) ? `O ${fmtOdds(prop.over)}` : null, has(prop.under) ? `U ${fmtOdds(prop.under)}` : null].filter(
+        Boolean,
+      )
+    : [];
 export const priceText = (prop) => prices(prop).join(' · ');
 // the line as the chart labels it: "27.5", or "1+" for an at-least market
 export const lineNumber = (prop) => (has(prop?.atLeast) ? `${prop.atLeast}+` : fmtLine(prop.line));
@@ -147,7 +154,13 @@ export const SeasonRow = ({ stats }) =>
 
 // ---------- one player's card ----------
 
-const PlayerCard = ({ lg, game, player, stat, prop }) => {
+// the green corner (like a TD scorer's): he made the line in this game
+const MadeIt = ({ stats, stat, prop }) =>
+  stats && madeLine(stat.value(stats), prop) ? (
+    <span className="pick-result right" title={`Made it: ${stat.value(stats)}`} />
+  ) : null;
+
+const PlayerCard = ({ lg, game, player, stat, prop, boxStats }) => {
   const team = game[player.teamSide]?.team;
   const log = useAsyncData(() => getPlayerGames(lg, player.id, game.season), [lg, player.id, game.season]);
   const games = useMemo(() => gamesForChart(log.data, game, LAST), [log.data, game]);
@@ -178,6 +191,7 @@ const PlayerCard = ({ lg, game, player, stat, prop }) => {
       </div>
       <SeasonRow stats={season} />
       <div className="prop-card-stat">{stat.label}</div>
+      <MadeIt stats={statsInGame(log.data, game, boxStats, stat)} stat={stat} prop={prop} />
       {log.loading && !log.data ? (
         <div className="bet-message small breathing">Loading {player.shortName || player.name}'s games…</div>
       ) : !games.length ? (
@@ -219,7 +233,7 @@ const PlayerCard = ({ lg, game, player, stat, prop }) => {
 
 // ---------- ALL PLAYERS: a row per player with a line ----------
 
-const PropRow = ({ lg, game, player, stat, prop, onOpen }) => {
+const PropRow = ({ lg, game, player, stat, prop, onOpen, boxStats }) => {
   const team = game[player.teamSide]?.team;
   const log = useAsyncData(() => getPlayerGames(lg, player.id, game.season), [lg, player.id, game.season]);
   const count = useMemo(
@@ -250,6 +264,7 @@ const PropRow = ({ lg, game, player, stat, prop, onOpen }) => {
           <span key={text}>{text}</span>
         ))}
       </span>
+      <MadeIt stats={statsInGame(log.data, game, boxStats, stat)} stat={stat} prop={prop} />
     </button>
   );
 };
@@ -288,6 +303,21 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   const [statKey, setStatKey] = useState(extra ? extra.key : stats[0]?.key);
 
   const roster = useAsyncData(() => getGamePlayers(lg, game), [lg, game.id, game.away?.teamId, game.home?.teamId]);
+  // this game's box score (once it starts), for the green corners; every 30
+  // seconds while it's live
+  const state = game.status?.state;
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (state !== 'in') return undefined;
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'hidden') setTick((t) => t + 1);
+    }, 30000);
+    return () => clearInterval(id);
+  }, [state]);
+  const box = useAsyncData(() => getGameStats(lg, game), [lg, game.id, state, tick], {
+    enabled: state === 'in' || state === 'post',
+    keepPrevious: true,
+  });
   const props = useAsyncData(() => getPlayerProps(lg, game.id, { final }), [lg, game.id, final]);
 
   // a player's line in a stat, with DraftKings' prices: ESPN's, priced from
@@ -378,6 +408,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
         player={player}
         stat={stat}
         prop={lineFor(player, stat)}
+        boxStats={box.data?.[player.id]}
       />
     );
   } else if (props.loading && !props.data)
@@ -393,7 +424,16 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
     body = (
       <div className="td-list">
         {listed.map(({ player: p, prop }) => (
-          <PropRow key={p.id} lg={lg} game={game} player={p} stat={stat} prop={prop} onOpen={() => setPlayerId(p.id)} />
+          <PropRow
+            key={p.id}
+            lg={lg}
+            game={game}
+            player={p}
+            stat={stat}
+            prop={prop}
+            boxStats={box.data?.[p.id]}
+            onOpen={() => setPlayerId(p.id)}
+          />
         ))}
       </div>
     );
