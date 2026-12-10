@@ -1,0 +1,407 @@
+/* The site's motion (the December 10 animation pass): entrances, live-game
+   touches and small presses, each block below named for what it does.
+   Nothing here runs on GRAPHICS > LOW or when the phone asks for reduced
+   motion (the mixin); the motions drawn by code (CountUp, useChangeFlash)
+   ask motionOn() the same. Only transform, opacity and a few small paints
+   move, so the phone's GPU does the work.
+
+   Entrances that a game hiding and coming back would replay (the others
+   hide while one is open) only play while the list is new: .m-entering on
+   the scroll panel for a moment after the day, week or FILTER changes
+   (useEntering.js). */
+
+$ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+$spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+
+// $name: which motion it is, for reading only
+@mixin motion($name) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-quality='low']) {
+      @content;
+    }
+  }
+}
+
+@keyframes m-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+  }
+}
+
+@keyframes m-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+}
+
+@keyframes m-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- GAMES CASCADE IN ---------- */
+@include motion('cascade') {
+  .m-entering .game-cell {
+    animation: m-rise 0.55s $ease-out backwards;
+  }
+  /* within each day: one after another (its first child is the day's label) */
+  @for $i from 1 through 16 {
+    .m-entering .game-cell:nth-child(#{$i + 1}) {
+      animation-delay: #{($i - 1) * 55}ms;
+    }
+  }
+}
+
+/* ---------- ROWS CASCADE IN ---------- */
+@include motion('rows') {
+  .nfl-data-container .td-list > *,
+  .nfl-data-container .pick-lines > *,
+  .nfl-data-container .games-menu-grid > *,
+  .nfl-data-container .teams-menu-grid > *,
+  .nfl-data-container .sport-switcher-menu > li,
+  .nfl-data-container .scoring-play,
+  .nfl-data-container .league-box-table tbody tr {
+    animation: m-fade-up 0.4s $ease-out backwards;
+  }
+  @for $i from 1 through 20 {
+    .nfl-data-container .td-list > :nth-child(#{$i}),
+    .nfl-data-container .pick-lines > :nth-child(#{$i}),
+    .nfl-data-container .games-menu-grid > :nth-child(#{$i}),
+    .nfl-data-container .teams-menu-grid > :nth-child(#{$i}),
+    .nfl-data-container .sport-switcher-menu > li:nth-child(#{$i}),
+    .nfl-data-container .scoring-play:nth-child(#{$i}),
+    .nfl-data-container .league-box-table tbody tr:nth-child(#{$i}) {
+      animation-delay: #{($i - 1) * 35}ms;
+    }
+  }
+}
+
+/* ---------- BARS GROW (PLAYER STATS charts, TD cards, GAME LINES results) ---------- */
+@keyframes m-bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes m-line-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes m-block-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@include motion('bars') {
+  .nfl-data-container .prop-chart-bar {
+    transform-origin: 50% 100%;
+    animation: m-bar-grow 0.65s $ease-out backwards;
+    animation-delay: calc(var(--i, 0) * 50ms + 80ms);
+  }
+  .nfl-data-container .prop-chart-value {
+    animation: m-fade 0.35s ease backwards;
+    animation-delay: calc(var(--i, 0) * 50ms + 520ms);
+  }
+  .nfl-data-container .prop-chart-line {
+    transform-origin: 0 50%;
+    animation: m-line-draw 0.8s $ease-out backwards 0.25s;
+  }
+  /* each team's recent results (W / L blocks) pop in left to right */
+  .nfl-data-container .team-results-history .td-history-game {
+    animation: m-block-pop 0.4s $spring backwards;
+  }
+  @for $i from 1 through 17 {
+    .nfl-data-container .team-results-history .td-history-col:nth-child(#{$i}) .td-history-game {
+      animation-delay: #{($i - 1) * 30 + 100}ms;
+    }
+  }
+}
+
+/* ---------- TAB GLIDE ---------- */
+.nfl-data-container .bet-tabs {
+  position: relative;
+}
+
+.nfl-data-container .bet-tabs-glider {
+  display: none;
+}
+
+@keyframes m-pane-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+}
+
+@include motion('tabs') {
+  .nfl-data-container .bet-tabs-glider {
+    display: block;
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: rgb(var(--accent-deep-rgb));
+    box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.55);
+    pointer-events: none;
+  }
+  .nfl-data-container .bet-tabs-glider.moving {
+    transition:
+      transform 0.4s $ease-out,
+      width 0.4s $ease-out;
+  }
+  /* the glider is the underline now */
+  .nfl-data-container .bet-tabs button.active {
+    border-bottom-color: transparent;
+  }
+  .nfl-data-container .m-tab-pane {
+    animation: m-pane-in 0.32s $ease-out backwards;
+  }
+}
+
+/* ---------- SCORE POP ---------- */
+@keyframes m-score-pop {
+  0% {
+    scale: 1;
+  }
+  22% {
+    scale: 1.4;
+    color: rgb(var(--accent-rgb));
+    text-shadow: 0 0 14px rgba(var(--accent-rgb), 0.9);
+  }
+  60% {
+    scale: 0.96;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@include motion('score') {
+  .nfl-data-container .team-score.m-flash {
+    animation: m-score-pop 1.2s $ease-out;
+  }
+}
+
+/* ---------- LIVE SHINE ---------- */
+@keyframes m-live-shine {
+  0% {
+    transform: translateX(-100%) skewX(-20deg);
+  }
+  28%,
+  100% {
+    transform: translateX(350%) skewX(-20deg);
+  }
+}
+
+@include motion('liveShine') {
+  .nfl-data-container .game-slot.state-in .team-info-container::after {
+    content: '';
+    position: absolute;
+    top: -10px;
+    bottom: -10px;
+    left: 0;
+    width: 35%;
+    z-index: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.2) 50%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    transform: translateX(-150%) skewX(-20deg);
+    animation: m-live-shine 6.5s cubic-bezier(0.25, 0.6, 0.4, 1) infinite;
+  }
+  /* the home cell a beat after the away one */
+  .nfl-data-container .game-slot.state-in .score-grid > :nth-child(2) .team-info-container::after {
+    animation-delay: 0.35s;
+  }
+}
+
+/* ---------- LIVE LOGOS BREATHE ---------- */
+@keyframes m-breathe {
+  50% {
+    scale: 1.06;
+  }
+}
+
+@include motion('liveLogo') {
+  .nfl-data-container .game-slot.state-in .team-logo-watermark {
+    animation: m-breathe 5s ease-in-out infinite;
+  }
+  .nfl-data-container .game-slot.state-in .score-grid > :nth-child(2) .team-logo-watermark {
+    animation-delay: -2.5s;
+  }
+}
+
+/* ---------- WIN CHANCE DRAWS ---------- */
+@keyframes m-stroke-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* m-draw: WinChanceTrace adds it the first time its score rows are on screen
+   (loaded with SHOW SCOREBOARDS on, or a game opened with it off), so opening
+   a game whose fill is already showing doesn't play it again */
+@include motion('trace') {
+  .nfl-data-container .win-chance-trace.m-draw .win-chance-line {
+    stroke-dasharray: 1;
+    animation: m-stroke-draw 1.4s $ease-out backwards 0.2s;
+  }
+  .nfl-data-container .win-chance-trace.m-draw .win-chance-wash,
+  .nfl-data-container .win-chance-trace.m-draw .win-chance-edge {
+    animation: m-fade 0.9s ease backwards 0.6s;
+  }
+}
+
+/* ---------- WIN BAR FILLS ---------- */
+@keyframes m-split {
+  from {
+    width: 50%;
+  }
+}
+
+@include motion('winBar') {
+  .nfl-data-container .bet-winprob-bar > div {
+    animation: m-split 1.1s $ease-out backwards 0.15s;
+  }
+}
+
+/* ---------- CORNERS POP ---------- */
+@keyframes m-corner-pop {
+  from {
+    transform: scale(0);
+  }
+}
+
+@include motion('corner') {
+  .nfl-data-container .pick-result {
+    transform-origin: 100% 100%;
+    animation: m-corner-pop 0.5s $spring backwards 0.35s;
+  }
+}
+
+/* ---------- PRESS SQUISH ----------
+   instant on press and release: a transition here would replace the ones
+   these already have (the hold-to-add fill) */
+@include motion('press') {
+  .nfl-data-container .td-row:active,
+  .nfl-data-container .bet-tabs button:active,
+  .nfl-data-container .bet-filter-btn:active,
+  .nfl-data-container .search-team-toggle button:active,
+  .nfl-data-container .games-menu-cell:active,
+  .nfl-data-container .teams-menu-cell:active,
+  .nfl-data-container .sport-switcher-menu li:active {
+    scale: 0.97;
+  }
+  .nfl-data-container .score-grid:active {
+    scale: 0.985;
+  }
+}
+
+/* ---------- LOADING SHIMMER ---------- */
+@keyframes m-shimmer {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -30% 0;
+  }
+}
+
+@include motion('shimmer') {
+  .nfl-data-container .bet-message.breathing,
+  .nfl-data-container .prediction-record-loading {
+    color: transparent;
+    background: linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0.45) 30%,
+      rgb(var(--accent-rgb)) 50%,
+      rgba(255, 255, 255, 0.45) 70%
+    );
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: m-shimmer 1.6s linear infinite;
+  }
+}
+
+/* ---------- ODDS ROLL IN ---------- */
+@keyframes m-roll {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 70%, 0);
+  }
+}
+
+@include motion('odds') {
+  .m-entering .team-odds-value {
+    display: inline-block;
+    animation: m-roll 0.5s $ease-out backwards 0.25s;
+  }
+  .m-entering .score-grid > :nth-child(2) .team-odds-value {
+    animation-delay: 0.35s;
+  }
+}
+
+/* ---------- BET PICKS GLOW ---------- */
+@keyframes m-glow {
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(var(--accent-rgb), 0.55),
+      0 0 16px rgba(var(--accent-rgb), 0.28);
+  }
+}
+
+@include motion('pickGlow') {
+  .nfl-data-container .pick-line.is-bet {
+    animation: m-glow 3.4s ease-in-out infinite;
+  }
+}
+
+/* ---------- LIVE RING ----------
+   a live game's ring (the open game's team-coloured border) breathes softly
+   while it's closed: only its opacity moves */
+@keyframes m-ring-breathe {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@include motion('liveRing') {
+  .nfl-data-container .game-slot.state-in:not(.open) .game-ring {
+    animation: m-ring-breathe 3.6s ease-in-out infinite;
+  }
+}
+
+/* ---------- STARTING SOON ---------- */
+@keyframes m-soon {
+  0%,
+  100% {
+    text-shadow: none;
+    opacity: 0.75;
+  }
+  50% {
+    text-shadow: 0 0 10px rgba(var(--accent-rgb), 0.85);
+    opacity: 1;
+  }
+}
+
+@include motion('soon') {
+  .nfl-data-container .game-cell.soon .game-group-subtime {
+    animation: m-soon 2.4s ease-in-out infinite;
+  }
+}

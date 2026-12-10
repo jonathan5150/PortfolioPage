@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import useChangeFlash from '../motion/useChangeFlash';
 
 import { getTeamBackgroundStyle, getTeamColor, getTeamBorderColor } from '../utils/teamColors';
 
@@ -229,6 +230,8 @@ const TeamCell = ({
   expanded = false,
 }) => {
   const team = competitor?.team;
+  // motion "SCORE POP": the score just changed (not a spread or odds)
+  const scoreFlash = useChangeFlash(scoreIsSpread ? null : score);
 
   // the per-team logo tweaks above are for NFL teams; other leagues share abbreviations
 
@@ -351,7 +354,9 @@ const TeamCell = ({
           {showOdds && hasPrice(moneyLine) ? (
             <OddsStack moneyLine={moneyLine} />
           ) : (
-            <div className={`team-score ${isWinner ? 'winner' : ''} ${scoreIsSpread ? 'spread' : ''}`}>
+            <div
+              className={`team-score ${isWinner ? 'winner' : ''} ${scoreIsSpread ? 'spread' : ''} ${scoreFlash ? 'm-flash' : ''}`}
+            >
               {score}
 
               {subScore && <div className="team-moneyline">{subScore}</div>}

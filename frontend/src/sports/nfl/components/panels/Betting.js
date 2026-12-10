@@ -15,12 +15,7 @@ import { BOOK, getBookOdds, playerMarketsFor } from '../../../shared/api/sportsb
 import { fmtLine, fmtOdds } from '../../../shared/api/betting';
 import { picksForGame } from '../../../shared/api/modelGrading';
 import PicksStamp from '../../../shared/components/PicksStamp';
-import {
-  gradeLinePicks,
-  buildPlayerPicks,
-  pickPlayer,
-  impliedTeamPoints,
-} from '../../../shared/api/picks';
+import { gradeLinePicks, buildPlayerPicks, pickPlayer, impliedTeamPoints } from '../../../shared/api/picks';
 import { headshotUrl } from '../../../shared/api/endpoints';
 import { Holdable } from '../../../shared/components/ParlayContext';
 import BoxScore from './BoxScore';
@@ -29,6 +24,8 @@ import TeamStatsCompare from '../../../shared/components/TeamStatsCompare';
 import PlayerStatsPanel, { PropChart, SeasonRow } from '../../../shared/components/PlayerStatsPanel';
 import NoBoxScoreYet from '../../../shared/components/NoBoxScoreYet';
 import GAME_TABS from '../../../shared/components/gameTabs';
+import GameTabsBar from '../../../shared/components/GameTabsBar';
+import CountUp from '../../../shared/motion/CountUp';
 import { touchdownScorers } from '../../../shared/api/espnParsers';
 import { hasStarted, frozenOdds, saveOddsSnapshot } from '../../../shared/api/oddsSnapshots';
 
@@ -338,14 +335,7 @@ const TdChart = ({ history }) => {
   const scored = history.filter((g) => g.scored).length;
   return (
     <div aria-label={`Scored in ${scored} of ${history.length} games this season`}>
-      <PropChart
-        games={games}
-        stat={TD_STAT}
-        line={0.5}
-        atLeast={1}
-        hideZero
-        lineLabel="1+ TD"
-      />
+      <PropChart games={games} stat={TD_STAT} line={0.5} atLeast={1} hideZero lineLabel="1+ TD" />
     </div>
   );
 };
@@ -387,7 +377,9 @@ const TouchdownCard = ({ pick, game, large = false, onCollapse }) => {
         </div>
         <span className="pick-market-verdict td-chance">{td.chance}</span>
         <div className="td-card-numbers">
-          <span className="td-card-pct">{fmtPct(td.probability)}</span>
+          <span className="td-card-pct">
+            <CountUp value={fmtPct(td.probability)} />
+          </span>
           <span className="td-card-odds">{td.price !== null ? `TD ${fmtOdds(td.price)}` : 'no odds yet'}</span>
         </div>
       </div>
@@ -483,7 +475,13 @@ const TdRow = ({ player, game, price, leg, onOpen, loading = false }) => {
   const scored = React.useContext(TdScorersContext)[player.id];
   const team = game[player.teamSide]?.team;
   return (
-    <Holdable className={`td-row ${loading ? 'loading' : ''}`} leg={leg} onClick={onOpen} role="button" aria-expanded={false}>
+    <Holdable
+      className={`td-row ${loading ? 'loading' : ''}`}
+      leg={leg}
+      onClick={onOpen}
+      role="button"
+      aria-expanded={false}
+    >
       <Headshot player={player} team={team} size="small" />
       <span className="td-row-team" style={teamTextStyle(team)}>
         {team?.logo && <img src={team.logo} alt="" draggable={false} />}
@@ -591,7 +589,6 @@ const TdScorers = ({ game, deep, playerPicks, isFinal, teamSide, oddsProblem, on
 };
 
 // ---------- panel ----------
-
 
 // Lines refresh this often while the game is open and hasn't started.
 const LINES_REFRESH_MS = 5 * 60 * 1000;
@@ -709,76 +706,65 @@ const Betting = ({ game, rankings, isOpen = true }) => {
 
   return (
     <div className="betting-panel" ref={ref}>
-      <div className="bet-tabs" role="tablist">
-        {GAME_TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.key}
-            className={tab === t.key ? 'active' : ''}
-            onClick={() => setTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'boxscore' &&
-        (game.status.state === 'pre' ? (
-          <NoBoxScoreYet lg="nfl" game={game} />
-        ) : (
-          <BoxScore key={openCount} game={game} summaryState={summaryState} withToggle />
-        ))}
-      {tab === 'stats' && <TeamStatsCompare lg="nfl" game={game} />}
-      {tab === 'lines' && (
-        <LinesTab
-          game={game}
-          lines={lines}
-          live={live}
-          linePicks={linePicks}
-          grades={grades}
-          found={found}
-          picksLoading={modelPicks.loading && !found}
-        />
-      )}
-      {tab === 'players' && (
-        <TdScorersContext.Provider value={tdScorers}>
-          <PlayerStatsPanel
-            lg="nfl"
+      <GameTabsBar tabs={GAME_TABS} tab={tab} onChange={setTab} />
+      {/* keyed by tab: motion "TAB GLIDE" fades each tab in */}
+      <div key={tab} className="m-tab-pane">
+        {tab === 'boxscore' &&
+          (game.status.state === 'pre' ? (
+            <NoBoxScoreYet lg="nfl" game={game} />
+          ) : (
+            <BoxScore key={openCount} game={game} summaryState={summaryState} withToggle />
+          ))}
+        {tab === 'stats' && <TeamStatsCompare lg="nfl" game={game} />}
+        {tab === 'lines' && (
+          <LinesTab
             game={game}
-            bookOdds={bookOdds}
-            extra={{
-              key: 'td',
-              label: 'ANYTIME TD',
-              fits: () => true,
-              price: (p) => playerMarketsFor(bookOdds, p.name)?.anytimeTd?.yes?.price ?? null,
-              all: (teamSide) => (
-                <TdScorers
-                  game={game}
-                  deep={deep}
-                  playerPicks={playerPicks}
-                  isFinal={isFinal}
-                  teamSide={teamSide}
-                  oddsProblem={lines.data?.problem}
-                  onRetryOdds={() => setOddsAttempt((n) => n + 1)}
-                />
-              ),
-              player: (player) => (
-                <SearchResult
-                  key={player.id}
-                  player={player}
-                  game={game}
-                  deep={deep}
-                  odds={odds}
-                  rankings={rankings}
-                  loadingRow={<div className="bet-message breathing">Loading {player.name}…</div>}
-                />
-              ),
-            }}
+            lines={lines}
+            live={live}
+            linePicks={linePicks}
+            grades={grades}
+            found={found}
+            picksLoading={modelPicks.loading && !found}
           />
-        </TdScorersContext.Provider>
-      )}
+        )}
+        {tab === 'players' && (
+          <TdScorersContext.Provider value={tdScorers}>
+            <PlayerStatsPanel
+              lg="nfl"
+              game={game}
+              bookOdds={bookOdds}
+              extra={{
+                key: 'td',
+                label: 'ANYTIME TD',
+                fits: () => true,
+                price: (p) => playerMarketsFor(bookOdds, p.name)?.anytimeTd?.yes?.price ?? null,
+                all: (teamSide) => (
+                  <TdScorers
+                    game={game}
+                    deep={deep}
+                    playerPicks={playerPicks}
+                    isFinal={isFinal}
+                    teamSide={teamSide}
+                    oddsProblem={lines.data?.problem}
+                    onRetryOdds={() => setOddsAttempt((n) => n + 1)}
+                  />
+                ),
+                player: (player) => (
+                  <SearchResult
+                    key={player.id}
+                    player={player}
+                    game={game}
+                    deep={deep}
+                    odds={odds}
+                    rankings={rankings}
+                    loadingRow={<div className="bet-message breathing">Loading {player.name}…</div>}
+                  />
+                ),
+              }}
+            />
+          </TdScorersContext.Provider>
+        )}
+      </div>
     </div>
   );
 };

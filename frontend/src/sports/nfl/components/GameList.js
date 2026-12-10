@@ -18,6 +18,7 @@ import SlideOpen from '../../shared/components/SlideOpen';
 import LastUpdated from '../../shared/components/LastUpdated';
 import useGameFocus, { teamLineColor } from '../../shared/hooks/useGameFocus';
 import useBackgroundPrefetch, { byPriority } from '../../shared/hooks/useBackgroundPrefetch';
+import useEntering from '../../shared/motion/useEntering';
 import { getGameSummary, getStartingQb } from '../api/nflDataService';
 import { prefetchPlayerStats } from '../../shared/components/PlayerStatsPanel';
 import {
@@ -83,6 +84,9 @@ const SECTIONS = [
 
 // Which sections are collapsed only lasts while you stay on a week: every
 // week (and every visit) starts from the default view.
+// motion "STARTING SOON": an upcoming game that starts within the hour
+const startsSoon = (game) =>
+  game.status?.state === 'pre' && game.date && new Date(game.date).getTime() - Date.now() < 60 * 60 * 1000;
 const collapsedCookie = (season, seasonType, week) => `${season}-${seasonType}-${week}`;
 
 const GameList = ({
@@ -181,6 +185,8 @@ const GameList = ({
     ]);
   }, [teams, games]);
   const hasLive = liveGames.length > 0;
+  // Motion.scss's entrances play while a new week's (or FILTER's) games arrive
+  const entering = useEntering(`${season}-${seasonType}-${week}|${shownGames.map((g) => g.id).join(',')}`);
   useBackgroundPrefetch(
     [
       ...(liveGames.length === 1 ? nflLoneLiveTasks(liveGames[0]) : []),
@@ -349,13 +355,12 @@ const GameList = ({
           isShown={isShown}
           onShowGames={showGames}
           onHideGames={hideGames}
-          onFilterOpen={() => broadcast('close-all')}
         />
 
         {/* everything under the pinned header scrolls inside this faint box, so
             what scrolls up is cut off cleanly at its top edge; while a game is
             open it stops scrolling (see game focus below) */}
-        <div className="nfl-scroll-panel" ref={panelRef} data-swap={swap}>
+        <div className={`nfl-scroll-panel ${entering ? 'm-entering' : ''}`} ref={panelRef} data-swap={swap}>
           <div className={`matchup-container ${hasOpenGame ? 'has-open' : ''}`}>
             {loading ? (
               <LoadingField className="inline-loading" />
@@ -405,7 +410,7 @@ const GameList = ({
                           <React.Fragment key={slot.label || 'all'}>
                             {slot.games.map((game) => (
                               // game-cell: a game and its start time (one cell of the grid on a wide screen)
-                              <div key={game.id} className="game-cell">
+                              <div key={game.id} className={`game-cell ${startsSoon(game) ? 'soon' : ''}`}>
                                 {/* every game has its own gold start time at its top left */}
                                 <div className="game-group-subtime">{startLabel(game, slot.label)}</div>
                                 <GameCard

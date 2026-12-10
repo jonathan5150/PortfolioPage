@@ -11,6 +11,7 @@ import { BoxScorePanel, LinesPanel, useLinesData } from './TeamPanels';
 import PlayerStatsPanel from '../components/PlayerStatsPanel';
 import NoBoxScoreYet from '../components/NoBoxScoreYet';
 import GAME_TABS from '../components/gameTabs';
+import GameTabsBar from '../components/GameTabsBar';
 import TeamStatsCompare from '../components/TeamStatsCompare';
 import { DRAWER_TRANSITION, PANEL_TRANSITION } from '../utils/detailsTiming';
 
@@ -95,7 +96,7 @@ const linescoreLabel = (lg, game, i) => {
 // chances: the play-by-play win chances, drawn behind the two team rows across
 // the regulation periods' columns (WinChanceTrace; none for the NHL: ESPN has
 // no win chances for hockey, and an estimate of our own didn't look right)
-const Linescore = ({ lg, game, chances = null }) => {
+const Linescore = ({ lg, game, chances = null, shown = true }) => {
   const regulation = LEAGUES[lg]?.regulationPeriods || 4;
   const periods = Math.max(regulation, game.away?.linescores?.length || 0, game.home?.linescores?.length || 0);
   const label = (i) => linescoreLabel(lg, game, i);
@@ -157,7 +158,7 @@ const Linescore = ({ lg, game, chances = null }) => {
               className="linescore-trace-span"
               style={{ gridColumn: TRACE_FULL_WIDTH ? '1 / -1' : `2 / span ${regulation}` }}
             >
-              <WinChanceTrace game={game} chances={chances} />
+              <WinChanceTrace game={game} chances={chances} shown={shown} />
             </div>
           </div>
         ) : null}
@@ -361,7 +362,7 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
       {cells}
       {liveRow}
       <InfoDrawer open={board} pinned={pinned}>
-        {pre ? <Starters lg={lg} game={game} /> : <Linescore lg={lg} game={game} chances={chances} />}
+        {pre ? <Starters lg={lg} game={game} /> : <Linescore lg={lg} game={game} chances={chances} shown={board} />}
         <InfoBar game={game} />
       </InfoDrawer>
     </div>
@@ -369,7 +370,6 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
 };
 
 // ---------- the card ----------
-
 
 const TeamGameCard = memo(({ lg, game, isOpen, onUserToggle, hideMode, hidden, onToggleHidden }) => {
   const [hasOpened, setHasOpened] = useState(false);
@@ -414,7 +414,7 @@ const TeamGameCard = memo(({ lg, game, isOpen, onUserToggle, hideMode, hidden, o
 
   return (
     <div
-      className={`game-slot league-${lg} ${isOpen ? 'open' : ''} ${hideMode ? 'hide-mode' : ''} ${hidden ? 'hidden-game' : ''}`}
+      className={`game-slot league-${lg} state-${game.status.state} ${isOpen ? 'open' : ''} ${hideMode ? 'hide-mode' : ''} ${hidden ? 'hidden-game' : ''}`}
       style={{ '--ring-away': awaySolid, '--ring-home': homeSolid }}
     >
       {hideMode && (
@@ -459,29 +459,19 @@ const TeamGameCard = memo(({ lg, game, isOpen, onUserToggle, hideMode, hidden, o
               <div className="stat-section">
                 {hasOpened && (
                   <div className="betting-panel">
-                    <div className="bet-tabs" role="tablist">
-                      {GAME_TABS.map((t) => (
-                        <button
-                          key={t.key}
-                          type="button"
-                          role="tab"
-                          aria-selected={tab === t.key}
-                          className={tab === t.key ? 'active' : ''}
-                          onClick={() => setTab(t.key)}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
+                    <GameTabsBar tabs={GAME_TABS} tab={tab} onChange={setTab} />
+                    {/* keyed by tab: motion "TAB GLIDE" fades each tab in */}
+                    <div key={tab} className="m-tab-pane">
+                      {tab === 'boxscore' &&
+                        (game.status.state === 'pre' ? (
+                          <NoBoxScoreYet lg={lg} game={game} />
+                        ) : (
+                          <BoxScorePanel lg={lg} game={game} />
+                        ))}
+                      {tab === 'stats' && <TeamStatsCompare lg={lg} game={game} />}
+                      {tab === 'lines' && <LinesPanel lg={lg} game={game} data={linesData} />}
+                      {tab === 'players' && <PlayerStatsPanel lg={lg} game={game} />}
                     </div>
-                    {tab === 'boxscore' &&
-                      (game.status.state === 'pre' ? (
-                        <NoBoxScoreYet lg={lg} game={game} />
-                      ) : (
-                        <BoxScorePanel lg={lg} game={game} />
-                      ))}
-                    {tab === 'stats' && <TeamStatsCompare lg={lg} game={game} />}
-                    {tab === 'lines' && <LinesPanel lg={lg} game={game} data={linesData} />}
-                    {tab === 'players' && <PlayerStatsPanel lg={lg} game={game} />}
                   </div>
                 )}
               </div>

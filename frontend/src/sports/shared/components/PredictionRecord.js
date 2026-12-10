@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import CountUp from '../motion/CountUp';
 import useAsyncData from '../hooks/useAsyncData';
 import { ModelSection } from './ModelSection';
 import { allowed, inScope } from './modelFilters';
@@ -26,7 +27,9 @@ try {
     window.localStorage.removeItem(`nflStatsWizard:gradedPicks:${v}`),
   );
   ['nba', 'mlb'].forEach((lg) => window.localStorage.removeItem(`nflStatsWizard:${lg}GradedPicks:v1`));
-  ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'].forEach((v) => window.localStorage.removeItem(`nflStatsWizard:nbaGradedPicks:${v}`));
+  ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'].forEach((v) =>
+    window.localStorage.removeItem(`nflStatsWizard:nbaGradedPicks:${v}`),
+  );
   ['mlbGradedPicks:v2', 'mlbGradedPicks:v3', 'nhlGradedPicks:v1', 'nhlGradedPicks:v2'].forEach((k) =>
     window.localStorage.removeItem(`nflStatsWizard:${k}`),
   );
@@ -90,7 +93,12 @@ export const prefetchSeasonGrades = async (loadSeason, gradeGame) => {
     3,
   );
   const grades = results.map((r) => (r.ok ? r.value : null)).filter(Boolean);
-  seasonMemo.set(loadSeason, { at: Date.now(), grades, total: finished.length, lastSeason: Boolean(finished.lastSeason) });
+  seasonMemo.set(loadSeason, {
+    at: Date.now(),
+    grades,
+    total: finished.length,
+    lastSeason: Boolean(finished.lastSeason),
+  });
 };
 
 const useSeasonGrades = (loadSeason, gradeGame) => {
@@ -180,7 +188,9 @@ const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, 
           <span className="prediction-record-wl">
             {r.W}-{r.L}
           </span>
-          <span className="prediction-record-pct">{pct(r)}</span>
+          <span className="prediction-record-pct">
+            <CountUp value={pct(r)} />
+          </span>
           <span className={`bet-return ${tone(r.profit)}`}>{signedMoney(r.profit)}</span>
         </div>
       ))}
@@ -245,9 +255,7 @@ export const PeriodProfit = ({ days, period, stake, minOdds, skipped }) => {
                   <div className="bet-game-label">{matchup(game)}</div>
                   {bets.map((b) => (
                     <div key={b.key} className="bet-row">
-                      <span className="bet-label">
-                        {b.label}
-                      </span>
+                      <span className="bet-label">{b.label}</span>
                       <span>{money(stake)}</span>
                       <span>{fmtOdds(b.price)}</span>
                       <span className={`bet-return ${tone(b.profit)}`}>{money(b.back)}</span>
@@ -337,7 +345,9 @@ export const ModelResults = ({
                   <span className="prediction-record-wl">
                     {r.W}-{r.L}
                   </span>
-                  <span className="prediction-record-pct">{pct(r)}</span>
+                  <span className="prediction-record-pct">
+                    <CountUp value={pct(r)} />
+                  </span>
                 </div>
               ))}
             </div>
@@ -345,8 +355,8 @@ export const ModelResults = ({
             {finished.length > graded.data.length && (
               <div className="model-filter-note">
                 {finished.length - graded.data.length} finished{' '}
-                {finished.length - graded.data.length === 1 ? 'game is' : 'games are'} waiting to be graded: the
-                server grades them within the hour.
+                {finished.length - graded.data.length === 1 ? 'game is' : 'games are'} waiting to be graded: the server
+                grades them within the hour.
               </div>
             )}
           </>

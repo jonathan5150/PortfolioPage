@@ -368,7 +368,7 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
       <LiveField game={game} />
 
       <InfoDrawer open={board} pinned={showBoards}>
-        <Linescore game={game} chances={summary.data?.winChances} />
+        <Linescore game={game} chances={summary.data?.winChances} shown={board} />
         <KickoffBar game={game} label={startTime(game)} />
       </InfoDrawer>
     </div>
@@ -400,7 +400,7 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
         />
       ))}
       <InfoDrawer open={board} pinned={showBoards}>
-        <Linescore game={game} chances={summary.data?.winChances} />
+        <Linescore game={game} chances={summary.data?.winChances} shown={board} />
         <KickoffBar
           game={game}
           label={game.status.shortDetail || 'Final'}

@@ -147,16 +147,34 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
   // tap on the background. The parlay slip and DONE bar never close it.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  // FILTER and the day picker leave it open too: a tap inside their drop-down,
+  // or one that only dismisses it, closes the drop-down and nothing else.
   useEffect(() => {
     if (!isOpen) return undefined;
+    // noted on window, ahead of the drop-downs' own pointerdown that closes them
+    let menuAtDown = false;
+    const noteMenu = () => {
+      menuAtDown = !!document.querySelector('.nfl-dropdown-menu');
+    };
     const closeOnTapBelow = (e) => {
-      if (e.target.closest?.('.game-slot.open, .parlay-bar, .hide-done-bar, .side-rail') || onOverlay(e.target)) return;
+      const dismissedMenu = menuAtDown;
+      menuAtDown = false;
+      if (dismissedMenu) return;
+      if (
+        e.target.closest?.('.game-slot.open, .parlay-bar, .hide-done-bar, .side-rail, .filter-wrapper, .nfl-dropdown-menu') ||
+        onOverlay(e.target)
+      )
+        return;
       const slot = document.querySelector('.game-slot.open');
       if (!slot || e.clientY <= slot.getBoundingClientRect().bottom) return;
       closeRef.current();
     };
+    window.addEventListener('pointerdown', noteMenu, true);
     document.addEventListener('click', closeOnTapBelow, true);
-    return () => document.removeEventListener('click', closeOnTapBelow, true);
+    return () => {
+      window.removeEventListener('pointerdown', noteMenu, true);
+      document.removeEventListener('click', closeOnTapBelow, true);
+    };
   }, [isOpen]);
 
   // ---- scrollbars only while scrolling (wide screens) ----

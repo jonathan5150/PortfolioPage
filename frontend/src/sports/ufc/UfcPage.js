@@ -724,7 +724,6 @@ const UfcPage = () => {
                     </span>
                   )}
                   washOf={() => `linear-gradient(135deg, ${RED}99 0%, ${BLUE}99 100%)`}
-                  onOpen={() => setOpenId(null)}
                   sport="ufc"
                 />
               </div>

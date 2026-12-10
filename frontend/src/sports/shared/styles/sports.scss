@@ -1821,7 +1821,8 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     0 2px 6px rgba(0, 0, 0, 0.25);
   font-variant-numeric: tabular-nums;
-  animation: nflFadeIn 0.4s ease-in-out;
+  /* no fade-in of its own: its drawer fades it in, and games hidden while
+     another is open would replay one each time it closes (SHOW SCOREBOARDS) */
 }
 
 .nfl-data-container .linescore-row {

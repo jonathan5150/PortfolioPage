@@ -179,7 +179,7 @@ const GameCard = memo(function GameCard({
 
   return (
     <div
-      className={`game-slot ${isExpanded ? 'open' : ''} ${hideMode ? 'hide-mode' : ''} ${hidden ? 'hidden-game' : ''}`}
+      className={`game-slot state-${state} ${isExpanded ? 'open' : ''} ${hideMode ? 'hide-mode' : ''} ${hidden ? 'hidden-game' : ''}`}
       data-game-id={game.id}
       style={ringStyle}
     >

@@ -54,7 +54,6 @@ const NflNavbar = ({
   isShown,
   onShowGames,
   onHideGames,
-  onFilterOpen,
 }) => {
   const teamsRef = useRef(null);
   const weekRef = useRef(null);
@@ -189,7 +188,6 @@ const NflNavbar = ({
               setIsTeamsMenuOpen(open);
               if (open) setIsWeekMenuOpen(false);
             }}
-            onOpen={onFilterOpen}
             sport="nfl"
             teams={teams}
             selectedTeams={selectedTeams}

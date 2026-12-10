@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { getTeamBackgroundStyle, getTeamBorderColor, getTeamColor } from '../../shared/utils/teamColors';
 
 // WIN CHANCE TRACE: behind a game's two team rows of the period-by-period
@@ -41,7 +41,27 @@ const edge = (team, clip) => ({
   clipPath: clip,
 });
 
-const WinChanceTrace = ({ game, chances }) => {
+// shown: its score rows are on screen. motion "WIN CHANCE DRAWS" plays
+// (m-draw) only the first time a game's rows are: not when a game kept open
+// by SHOW SCOREBOARDS is opened, not when the list comes back after a game
+// closes (the other games are drawn again), and not on a second opening of
+// a game whose fill loaded with the page, hidden in its folded drawer.
+// The class comes off once it has played: a game hidden while another is
+// open and shown again after would otherwise restart it.
+const drawnGames = new Set();
+const DRAW_MS = 1800;
+
+const WinChanceTrace = ({ game, chances, shown = true }) => {
+  const id = game?.id;
+  const [fresh] = useState(() => !drawnGames.has(id));
+  const [draw, setDraw] = useState('waiting');
+  if (fresh && shown && draw === 'waiting') setDraw('drawing');
+  useEffect(() => {
+    if (draw !== 'drawing') return undefined;
+    drawnGames.add(id);
+    const t = setTimeout(() => setDraw('done'), DRAW_MS);
+    return () => clearTimeout(t);
+  }, [draw, id]);
   if (!chances?.length) return null;
   // the line sits at the away team's chance, down from the top
   const pts = chances.map((c) => [c.t * W, (1 - c.home) * H]);
@@ -54,13 +74,14 @@ const WinChanceTrace = ({ game, chances }) => {
   const awayClip = `polygon(0% 0%, ${border}, 100% 0%)`;
   const homeClip = `polygon(0% 100%, ${border}, 100% 100%)`;
   return (
-    <div className="win-chance-trace" aria-hidden="true">
+    <div className={`win-chance-trace ${draw === 'drawing' ? 'm-draw' : ''}`} aria-hidden="true">
       <div className="win-chance-wash" style={side(game.away?.team, awayClip)} />
       <div className="win-chance-wash" style={side(game.home?.team, homeClip)} />
       <div className="win-chance-edge" style={edge(game.away?.team, awayClip)} />
       <div className="win-chance-edge" style={edge(game.home?.team, homeClip)} />
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-        <polyline points={line} className="win-chance-line" />
+        {/* pathLength 1: motion "WIN CHANCE DRAWS" draws it with one dash */}
+        <polyline points={line} className="win-chance-line" pathLength="1" />
         {/* now: a dot at the end of the line */}
         <line x1={lastX} x2={lastX} y1={lastY} y2={lastY} className="win-chance-now" />
       </svg>

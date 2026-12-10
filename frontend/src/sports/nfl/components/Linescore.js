@@ -11,7 +11,7 @@ const accent = (team) => washOut(getTeamColor(team) || 'rgba(120,120,120,0.6)', 
 
 // chances (live games): the play-by-play win chances, drawn over the two team
 // rows across the four quarters' columns (WinChanceTrace)
-const Linescore = ({ game, chances = null }) => {
+const Linescore = ({ game, chances = null, shown = true }) => {
   const away = game.away;
   const home = game.home;
   const periods = Math.max(4, away?.linescores?.length || 0, home?.linescores?.length || 0);
@@ -72,7 +72,7 @@ const Linescore = ({ game, chances = null }) => {
         {chances?.length ? (
           <div className="linescore-trace" style={{ gridTemplateColumns: columns }}>
             <div className="linescore-trace-span" style={{ gridColumn: TRACE_FULL_WIDTH ? '1 / -1' : '2 / span 4' }}>
-              <WinChanceTrace game={game} chances={chances} />
+              <WinChanceTrace game={game} chances={chances} shown={shown} />
             </div>
           </div>
         ) : null}

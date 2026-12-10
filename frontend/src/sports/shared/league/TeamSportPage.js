@@ -23,6 +23,7 @@ import SettingsPanel from '../components/SettingsPanel';
 import { graderFor, picksForGame, seasonLoaderFor } from '../api/modelGrading';
 import { prefetchSeasonGrades } from '../components/PredictionRecord';
 import preloadImages from '../utils/preloadImages';
+import useEntering from '../motion/useEntering';
 import { prefetchPlayerStats } from '../components/PlayerStatsPanel';
 import {
   LEAGUES,
@@ -94,6 +95,9 @@ const leagueBackgroundTasks = (lg, games) => {
   ];
 };
 
+// motion "STARTING SOON": an upcoming game that starts within the hour
+const startsSoon = (game) =>
+  game.status?.state === 'pre' && game.date && new Date(game.date).getTime() - Date.now() < 60 * 60 * 1000;
 const SECTIONS = [
   { key: 'post', label: 'FINISHED' },
   { key: 'in', label: 'LIVE' },
@@ -268,6 +272,8 @@ const TeamSportPage = ({ lg }) => {
   // (see useBackgroundPrefetch). With live games on, it waits while one is open;
   // with none, it keeps going even then.
   const hasLive = shownGames.some((g) => g.status?.state === 'in');
+  // Motion.scss's entrances play while a new day's (or FILTER's) games arrive
+  const entering = useEntering(`${day}|${shownGames.map((g) => g.id).join(',')}`);
   useBackgroundPrefetch(leagueBackgroundTasks(lg, shownGames), { paused: hasLive && hasOpenGame });
   // FILTER > GAMES: the day's games' logos
   useEffect(() => {
@@ -435,14 +441,13 @@ const TeamSportPage = ({ lg }) => {
                     onShowAllGames={() => showGames(games)}
                     onHideAllGames={() => hideGames(games)}
                     counts={counts}
-                    onOpen={() => setOpenGameId(null)}
                     sport={lg}
                   />
                 </div>
               </div>
             </div>
 
-            <div className="nfl-scroll-panel" ref={panelRef} data-swap={swap}>
+            <div className={`nfl-scroll-panel ${entering ? 'm-entering' : ''}`} ref={panelRef} data-swap={swap}>
               {showLoader && <LoadingField className="inline-loading" />}
               {!showLoader && (
                 <div className={`matchup-container ${hasOpenGame ? 'has-open' : ''}`}>
@@ -488,7 +493,7 @@ const TeamSportPage = ({ lg }) => {
                                   <React.Fragment key={slot.label || 'all'}>
                                     {slot.games.map((game) => (
                                       // game-cell: a game and its start time (one cell of the grid on a wide screen)
-                                      <div key={game.id} className="game-cell">
+                                      <div key={game.id} className={`game-cell ${startsSoon(game) ? 'soon' : ''}`}>
                                         {/* every game has its own gold start time at its top left */}
                                         <div className="game-group-subtime">{startLabel(game, slot.label)}</div>
                                         <TeamGameCard

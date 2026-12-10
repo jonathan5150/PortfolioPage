@@ -18,6 +18,7 @@ import {
 import { playerMarketsFor } from '../api/sportsbookOdds';
 import { getGamePlayers } from '../api/gamePlayers';
 import preloadImages from '../utils/preloadImages';
+import CountUp from '../motion/CountUp';
 
 // PLAYER STATS (every sport but UFC): pick a team (or both), a stat, then a
 // player (or ALL PLAYERS) from those DraftKings has that stat for. ALL PLAYERS lists everyone DraftKings has a line for in
@@ -100,7 +101,11 @@ export const PropChart = ({ games, stat, line, atLeast = null, currentId, lineLa
           const v = values[i];
           const over = line === null || line === undefined ? true : v > line;
           return (
-            <div key={g.id} className={`prop-chart-col ${g.id === currentId ? 'current' : ''}`}>
+            <div
+              key={g.id}
+              className={`prop-chart-col ${g.id === currentId ? 'current' : ''}`}
+              style={{ '--i': i }} // motion "BARS GROW": one after another
+            >
               <span className="prop-chart-value">{hideZero && !v ? '' : fmtLine(v)}</span>
               <div className={`prop-chart-bar ${over ? 'hit' : ''}`} style={{ height: pct(v) }} />
             </div>
@@ -145,7 +150,9 @@ export const SeasonRow = ({ stats }) =>
     <div className="td-stats prop-season" title={`${stats.season} season`}>
       {stats.items.map((item) => (
         <div key={item.label} className="td-stat">
-          <span className="td-stat-value">{item.value}</span>
+          <span className="td-stat-value">
+            <CountUp value={item.value} />
+          </span>
           <span className="td-stat-label">{item.label}</span>
         </div>
       ))}
@@ -213,15 +220,21 @@ const PlayerCard = ({ lg, game, player, stat, prop, boxStats }) => {
               {priceText(prop) && <span className="td-stat-label">{priceText(prop)}</span>}
             </div>
             <div className="td-stat">
-              <span className="td-stat-value">{average === null ? '—' : average.toFixed(1)}</span>
+              <span className="td-stat-value">
+                <CountUp value={average === null ? '—' : average.toFixed(1)} />
+              </span>
               <span className="td-stat-label">L{games.length} AVG</span>
             </div>
             <div className="td-stat">
-              <span className="td-stat-value">{count ? `${count.over}/${count.of}` : '—'}</span>
+              <span className="td-stat-value">
+                <CountUp value={count ? `${count.over}/${count.of}` : '—'} />
+              </span>
               <span className="td-stat-label">OVER</span>
             </div>
             <div className="td-stat">
-              <span className="td-stat-value">{fmtLine(Math.max(...values))}</span>
+              <span className="td-stat-value">
+                <CountUp value={fmtLine(Math.max(...values))} />
+              </span>
               <span className="td-stat-label">HIGH</span>
             </div>
           </div>
