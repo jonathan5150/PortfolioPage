@@ -194,7 +194,7 @@ const LEAGUE_LOGOS = {
 };
 
 // how long the shiny bar's sweep takes (teamCellShine in sports.scss), plus a margin
-const SHINE_MS = 2000;
+const SHINE_MS = 2800;
 
 // Before a game: just the moneyline, on one row, centred in the cell.
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { restartLiveSweep } from '../../shared/utils/syncPulse';
 import { resetWinChanceReveals } from '../../shared/components/WinChanceTrace';
 import { LiveInfoRow } from './ScoreBugs';
 import StartsIn from '../../shared/components/StartsIn';
@@ -257,6 +258,8 @@ const GameList = ({
   // leaving the NFL page (another sport): the scoreboards reveal their win
   // chances again next time
   useEffect(() => () => resetWinChanceReveals(), []);
+  // a new week: its live games' sweep starts when they appear
+  useEffect(() => restartLiveSweep(), [season, seasonType, week]);
 
   const { focusSpace } = useGameFocus({
     openKey: openGame?.id,
@@ -313,8 +316,11 @@ const GameList = ({
   const toggleSection = useCallback(
     (key, sectionGames) => {
       const next = new Set(collapsed);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      if (next.has(key)) {
+        next.delete(key);
+        // LIVE opening: its games sweep now, and every few seconds from now
+        if (key === 'in') restartLiveSweep();
+      } else next.add(key);
       setSavedCollapsed(next);
       // remembered for this week, "none" when everything is open
       // collapsing the section that holds the open game closes that game

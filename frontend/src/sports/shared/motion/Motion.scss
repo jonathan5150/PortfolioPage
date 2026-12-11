@@ -192,13 +192,11 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
 /* ---------- LIVE SHINE ----------
-   a live game's two team cells catch one light sweep every few seconds, as
-   if one band crossed both: it leaves the left cell and enters the right one
-   on the same diagonal. Each cell's band runs the same path across the whole
-   pair (--sweep-from / --sweep-to: the right cell's is shifted back by one
-   cell, 285.71% of the band (35% of a cell) plus the 2px gap and two 2px
-   borders), with the same timing, so at every moment they line up.
-   syncPulse.js keeps every live game's on one beat. */
+   a live game's two team cells catch one light sweep every few seconds, the
+   once-on-appear sweep's band and path (sports.scss: --sweep-from /
+   --sweep-to, one band crossing both cells). It starts the moment its games
+   appear (the page opening, or LIVE being opened) and repeats from then;
+   syncPulse.js keeps every live game's on that one beat. */
 @keyframes m-live-shine {
   0% {
     transform: translateX(var(--sweep-from)) skewX(-20deg);
@@ -211,8 +209,6 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 
 @include motion('liveShine') {
   .nfl-data-container .game-slot.state-in .team-info-container::after {
-    --sweep-from: -130%;
-    --sweep-to: calc(601.43% + 6px);
     content: '';
     position: absolute;
     top: -10px;
@@ -229,10 +225,6 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
     );
     transform: translateX(var(--sweep-from)) skewX(-20deg);
     animation: m-live-shine 6.5s cubic-bezier(0.4, 0.15, 0.6, 0.85) infinite;
-  }
-  .nfl-data-container .game-slot.state-in .score-grid > :nth-child(2) .team-info-container::after {
-    --sweep-from: calc(-415.71% - 6px);
-    --sweep-to: 315.71%;
   }
 }
 

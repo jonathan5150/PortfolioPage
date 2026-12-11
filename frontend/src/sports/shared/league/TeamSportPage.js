@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { restartLiveSweep } from '../utils/syncPulse';
 import { SHOW_SCOREBOARDS_DEFAULT } from '../utils/scoreboards';
 import { resetWinChanceReveals } from '../components/WinChanceTrace';
 import StartsIn from '../components/StartsIn';
@@ -311,6 +312,8 @@ const TeamSportPage = ({ lg }) => {
   // leaving this sport (another sport, or this page closing): the scoreboards
   // reveal their win chances again next time
   useEffect(() => () => resetWinChanceReveals(), [lg]);
+  // a new sport or day: its live games' sweep starts when they appear
+  useEffect(() => restartLiveSweep(), [lg, day]);
 
   const { focusSpace } = useGameFocus({
     openKey: openGame?.id,
@@ -348,8 +351,11 @@ const TeamSportPage = ({ lg }) => {
   const collapsed = savedCollapsed || defaultCollapsed;
   const toggleSection = (key, list) => {
     const next = new Set(collapsed);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
+    if (next.has(key)) {
+      next.delete(key);
+      // LIVE opening: its games sweep now, and every few seconds from now
+      if (key === 'in') restartLiveSweep();
+    } else next.add(key);
     setSavedCollapsed(next);
     if (list.some((g) => g.id === openGameId)) setOpenGameId(null);
   };

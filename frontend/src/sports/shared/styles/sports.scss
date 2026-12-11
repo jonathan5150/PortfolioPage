@@ -1579,14 +1579,31 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   z-index: 1;
 }
 
-/* A shiny bar sweeps once across the team cells when they appear: when the
-   page opens, and when a section (FINISHED, LIVE, UPCOMING) is opened, since
-   SlideOpen mounts its games then. TeamCell sets .shine only for the sweep,
-   so closing a game (the other games come back from display: none) doesn't
-   replay it. A soft, slanted white band that only moves (transform), so
-   the phone's GPU slides it without redrawing the cell; it starts at once,
-   right at the cell's left edge and quickly (fast at first, easing out), takes 1.8s, and sits over the logo and under the
-   text, clipped by the cell's edges. */
+/* The path a sweep takes across a game's two team cells, as if one band
+   crossed both: each cell's band runs the same path in the pair's terms, the
+   right cell's shifted back by one cell (285.71% of the band, which is 35% of
+   a cell, plus the 2px gap and two 2px borders), so with the same timing the
+   band leaves the left cell and enters the right one on the same diagonal.
+   Used by the sweep below and by live games' repeating one (Motion.scss). */
+.nfl-data-container .team-info-container::after {
+  --sweep-from: -130%;
+  --sweep-to: calc(601.43% + 6px);
+}
+
+.nfl-data-container .score-grid > :nth-child(2) .team-info-container::after {
+  --sweep-from: calc(-415.71% - 6px);
+  --sweep-to: 315.71%;
+}
+
+/* A shiny bar sweeps once across a game's team cells when they appear: when
+   the page opens, and when a section (FINISHED, LIVE, UPCOMING) is opened,
+   since SlideOpen mounts its games then; the same band and pace as a live
+   game's repeating sweep, crossing both cells as one. TeamCell sets .shine
+   only for the sweep, so closing a game (the other games come back from
+   display: none) doesn't replay it. A soft, slanted white band that only
+   moves (transform), so the phone's GPU slides it without redrawing the
+   cell; it sits over the logo and under the text, clipped by the cell's
+   edges. (Live games' own sweep takes over theirs, Motion.scss.) */
 .nfl-data-container .team-info-container.shine::after {
   content: '';
   position: absolute;
@@ -1599,19 +1616,19 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   background: linear-gradient(
     90deg,
     rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.2) 50%,
     rgba(255, 255, 255, 0) 100%
   );
-  transform: translateX(-150%) skewX(-20deg);
-  animation: teamCellShine 1.8s cubic-bezier(0.25, 0.6, 0.4, 1);
+  transform: translateX(var(--sweep-from)) skewX(-20deg);
+  animation: teamCellShine 2.6s cubic-bezier(0.4, 0.15, 0.6, 0.85) both;
 }
 
 @keyframes teamCellShine {
   0% {
-    transform: translateX(-100%) skewX(-20deg);
+    transform: translateX(var(--sweep-from)) skewX(-20deg);
   }
   100% {
-    transform: translateX(350%) skewX(-20deg);
+    transform: translateX(var(--sweep-to)) skewX(-20deg);
   }
 }
 
@@ -3540,14 +3557,26 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   top: 50%;
   right: 10px;
   transform: translateY(-50%);
-  min-width: 18px;
-  padding: 0 6px;
-  border-radius: 8px;
+  /* a circle, the same size for 1 or 2 digits */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
   background: rgba(var(--accent-rgb), 0.18);
+  border: 1.5px solid rgb(var(--accent-rgb)); /* a steady gold ring (LIVE's is red and breathes) */
   font-size: 10px;
   letter-spacing: 0;
-  line-height: 16px;
+  line-height: 1;
   text-align: center;
+  /* centre the digits themselves (their cap height), not the font's line box,
+     which sits them high in every font; the top padding nudges them the last
+     bit down (they still read high otherwise) */
+  text-box: trim-both cap alphabetic;
+  padding-top: 1.5px;
 }
 
 /* MODEL RESULTS and Games Displayed: slightly narrower than the game sections */
@@ -5528,6 +5557,25 @@ html[data-theme] .nfl-data-container .filter-dropdown {
 .nfl-data-container .game-section-counts .game-section-count {
   position: static;
   transform: none;
+}
+
+/* LIVE's count: the number solid red on a steady red tint; a red ring
+   around it breathes in step with the live dots (syncPulse.js) */
+.nfl-data-container .game-section-label.in .game-section-count {
+  color: #d94848;
+  background: rgba(217, 72, 72, 0.2);
+  border: 1.5px solid rgba(217, 72, 72, 1);
+  animation: liveCountPulse 2s infinite;
+}
+
+@keyframes liveCountPulse {
+  0%,
+  100% {
+    border-color: rgba(217, 72, 72, 1);
+  }
+  50% {
+    border-color: rgba(217, 72, 72, 0.25);
+  }
 }
 
 .nfl-data-container .game-section-hidden {

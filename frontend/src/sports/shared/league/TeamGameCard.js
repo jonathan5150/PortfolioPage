@@ -316,8 +316,8 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
           gridColumn: '1 / span 2',
           // square underneath while the scoreboard sits right under it
           borderRadius: board ? 0 : '0 0 6px 6px',
-          padding: '5px 10px',
-          minHeight: halftime || oneRow ? 0 : '44px',
+          padding: '3px 10px',
+          minHeight: halftime || oneRow ? 0 : '38px',
         }}
       >
         <div className="live-play-top">
