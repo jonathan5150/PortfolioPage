@@ -1686,7 +1686,10 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
      only while the game is closed. Both are in the transform, so opening and
      closing animate nothing but transform, opacity and filter: animating
      `top` laid the team cells out again on every frame. */
-  transform: translate(-50%, calc(-50% + var(--wm-y, 0px))) scale(calc(0.48 * var(--wm-closed-size, var(--wm-size, 1))));
+  /* --wm-breathe: live games' logos swelling and settling (Motion.scss), in
+     the scale here so they grow about their own centre */
+  transform: translate(-50%, calc(-50% + var(--wm-y, 0px)))
+    scale(calc(0.48 * var(--wm-closed-size, var(--wm-size, 1)) * var(--wm-breathe, 1)));
   opacity: var(--wm-opacity);
   z-index: 0;
   pointer-events: none;
@@ -1698,7 +1701,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 }
 
 .nfl-data-container .team-cell.expanded .team-logo-watermark {
-  transform: translate(-50%, -50%) scale(calc(0.54 * var(--wm-size, 1)));
+  transform: translate(-50%, -50%) scale(calc(0.54 * var(--wm-size, 1) * var(--wm-breathe, 1)));
   opacity: calc(var(--wm-opacity) + 0.1);
   filter: saturate(1.3);
 }
@@ -1750,6 +1753,32 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 .nfl-data-container .live-indicator {
   color: #d94848;
   animation: nflPulse 2s infinite;
+}
+
+/* before the first play: soft blanks where the down and the play will be
+   (ScoreBugs' noPlayYet), breathing like the page's other loading lines */
+.nfl-data-container .live-skeleton {
+  display: inline-block;
+  height: 0.8em;
+  vertical-align: middle;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  animation: liveSkeleton 1.6s ease-in-out infinite;
+}
+.nfl-data-container .live-skeleton-down {
+  width: 120px;
+}
+.nfl-data-container .live-skeleton-play {
+  width: 68%;
+}
+@keyframes liveSkeleton {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 .nfl-data-container .last-play {
@@ -4094,6 +4123,13 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   letter-spacing: 0.08em;
   text-align: left;
   color: rgba(var(--accent-rgb), 0.72);
+}
+
+/* "STARTS IN 12 MINUTES" (StartsIn.js), after an upcoming game's start time:
+   plain text in the time's own colour, so it pulses with it (STARTING SOON) */
+.nfl-data-container .game-group-subtime .starts-in {
+  margin-left: 8px;
+  white-space: nowrap;
 }
 
 .nfl-data-container .game-slot + .game-group-subtime {

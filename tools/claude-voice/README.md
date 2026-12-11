@@ -16,6 +16,7 @@ the site's production builds.
 | Settings | `frontend/.env.development.local` (git-ignored) | `REACT_APP_CLAUDE_VOICE=on` and the per-install token. Never read by production builds. |
 | Local config | `tools/claude-voice/config.json`, `mcp.json` | Token, allowed Tailscale login, voice conversation id; the MCP config passed with `--mcp-config`. |
 | History | `tools/claude-voice/history.jsonl` | The phone's chat, so it survives restarts. |
+| Session hooks | `tools/claude-voice/hook.js` | UserPromptSubmit and Stop hooks (in `voice-settings.json`, written by `start-voice.ps1`): a message typed into the session from the Claude app or its terminal shows in the phone's chat, with Claude's answer, and the chat knows when a turn ends. They post to `server.js` on `127.0.0.1` with a secret it writes to `hook.json` (git-ignored) at each start. |
 
 `config.json`, `mcp.json` and `history.jsonl` are git-ignored (`tools/claude-voice/.gitignore`),
 as is `frontend/.env.development.local`: the token and chat never go in the repository.
@@ -42,6 +43,10 @@ Claude -> reply tool / permission requests -> server.js -> event stream -> phone
   permission relay also shows each request on the phone. The first answer wins.
   Only the channel's own `reply` tool (which only sends text to your phone) is
   pre-allowed (`--allowedTools mcp__claude-voice__reply`).
+- The hooks' route (`/api/local/hook`) is refused if Serve's login header is
+  present (so never from the phone) and needs the per-start secret from
+  `hook.json`, which never reaches the web page. It only adds messages to the
+  phone's chat and marks Claude busy or done; nothing is sent to Claude.
 - New token: delete `"token"` from `config.json`, run
   `start-voice.ps1 -SetupOnly`, restart `npm start`.
 
@@ -72,6 +77,12 @@ to Remote Control as "Voice").
 - Button colours: gold = ready, red pulsing = listening, spinning = Claude is
   working, blue = needs your approval, green tick = done, red ! = error,
   grey = the voice session isn't running.
+- **Thinking lines**: every progress note stays in the chat, a small line under
+  the message it answers; the newest spins while Claude works. The server knows
+  whether Claude is working (a message in, until the final reply or the turn's
+  end), so a reloaded page shows it at once, with the notes it missed.
+- **Messages from the Claude app** (or the PC's terminal) show in the chat,
+  marked IN THE CLAUDE APP, with Claude's answer (not read aloud).
 - **Usage** (under the chat's title): your plan's 5-hour and weekly usage with reset
   times. The voice session's status line (`statusline.js`, passed by `start-voice.ps1`
   with `--settings voice-settings.json`) saves them in `status.json`; `server.js`

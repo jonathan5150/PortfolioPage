@@ -9,7 +9,7 @@ import './claudeVoice.css';
 // own microphone, spoken replies and Allow / Deny cards for tool approvals.
 
 const STORE = 'claudeVoice:v1';
-const MAX_MESSAGES = 120;
+const MAX_MESSAGES = 300; // progress notes are kept as messages too
 // the chat is kept only while it's in use: after this long without a message
 // either way, the old messages are dropped
 const CHAT_KEEP_MS = 24 * 60 * 60 * 1000;
@@ -81,6 +81,23 @@ const clampPos = ({ x, y }) => ({
   y: Math.min(Math.max(6, y), window.innerHeight - PILL_H - 6),
 });
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// a progress note: a reply that isn't the final one (kept in the chat as a
+// thinking line, every one of them, not just the latest)
+const isNote = (m) => m?.type === 'reply' && !m.final;
+// Claude still on it when the page opens (before the PC says so): the chat
+// ends in his message or a progress note, recently. The voice server's own
+// word (hello's busy) replaces this as soon as it's connected.
+const workingFrom = (messages) => {
+  const last = [...(messages || [])].reverse().find((m) => m.type !== 'note');
+  if (!last || !(last.type === 'user' || isNote(last))) return false;
+  return Date.now() - (Date.parse(last.at || '') || 0) < WORK_TIMEOUT_MS;
+};
+// Claude's answer typed in the Claude app or terminal: plain text here
+const plainText = (text) =>
+  String(text || '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#+\s*/gm, '');
 // when the chat was last used: saved, or else its newest message
 const lastUsedOf = (stored) =>
   stored.lastUsed || Date.parse(stored.messages?.[stored.messages.length - 1]?.at || '') || 0;
@@ -124,7 +141,11 @@ const ClaudeVoice = () => {
   // the chat stays open, and a half-written message stays, across page
   // reloads (the dev server reloads the page while Claude edits it)
   const [open, setOpen] = useState(Boolean(stored.open));
-  const [phase, setPhase] = useState('idle');
+  const [phase, setPhase] = useState(() =>
+    workingFrom(Date.now() - lastUsed.current > CHAT_KEEP_MS ? [] : stored.messages) ? 'working' : 'idle',
+  );
+  // the voice server says when Claude is working (hello's busy, turn events);
+  // older ones don't, and a timeout stands in
   const [online, setOnline] = useState(null); // null: checking; true / false
   const [interim, setInterim] = useState('');
   const [toast, setToast] = useState('');
@@ -139,7 +160,6 @@ const ClaudeVoice = () => {
   );
   const [closing, setClosing] = useState(false); // the chat is morphing back into the pill
   const [opening, setOpening] = useState(false); // growing: taps (and the tap that opened it) are ignored
-  const [progress, setProgress] = useState(''); // Claude's latest progress note while it works
   const [askClear, setAskClear] = useState(false); // "Clear the chat?" showing
   // COLLAPSE: the messages folded away (kept, not cleared), so the page shows
   // behind the chat; remembered on this device
@@ -188,6 +208,7 @@ const ClaudeVoice = () => {
   const speakRef = useRef(speakReplies);
   const pendingApproval = useRef(false);
   const workTimer = useRef(0);
+  const serverTracksBusy = useRef(false);
   const doneTimer = useRef(0);
   const listRef = useRef(null);
   handsFreeRef.current = handsFree;
@@ -239,7 +260,7 @@ const ClaudeVoice = () => {
   useEffect(() => saveStore({ open }), [open]);
   useEffect(() => {
     if (open && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [messages, open, interim, progress]);
+  }, [messages, open, interim, phase]);
 
   // ---------- speaking ----------
   const say = useCallback((text, after) => {
@@ -261,13 +282,14 @@ const ClaudeVoice = () => {
       const clean = text.trim();
       if (!clean) return false;
       if (usedRef.current()) setMessages([]);
-      setProgress('');
       setPhase('sending');
       try {
         await post('/message', { text: clean, via });
         setPhase('working');
         window.clearTimeout(workTimer.current);
-        workTimer.current = window.setTimeout(() => setPhase('idle'), WORK_TIMEOUT_MS);
+        if (!serverTracksBusy.current) {
+          workTimer.current = window.setTimeout(() => setPhase('idle'), WORK_TIMEOUT_MS);
+        }
         return true;
       } catch (err) {
         // nothing on the PC answering (Serve gives 502 when the voice server is off)
@@ -473,6 +495,19 @@ const ClaudeVoice = () => {
         if (e.state !== 'connected') setPhase('offline');
         return;
       }
+      // the PC: Claude started or finished a turn (from any message: this
+      // chat's, or one typed in the Claude app or its terminal)
+      if (e.type === 'turn') {
+        serverTracksBusy.current = true;
+        window.clearTimeout(workTimer.current);
+        if (e.busy) setPhase((p) => (['listening', 'confirm', 'approval'].includes(p) ? p : 'working'));
+        else {
+          setPhase((p) => (p === 'working' || p === 'sending' ? 'done' : p));
+          window.clearTimeout(doneTimer.current);
+          doneTimer.current = window.setTimeout(() => setPhase((p) => (p === 'done' ? 'idle' : p)), 2500);
+        }
+        return;
+      }
       const stale =
         (e.type === 'user' || e.type === 'reply' || e.type === 'permission') && e.fresh && usedRef.current();
       setMessages((prev) => {
@@ -482,24 +517,20 @@ const ClaudeVoice = () => {
           return list.map((m) => (m.request_id === e.request_id ? { ...m, answered: e.behavior } : m));
         }
         if (!['user', 'reply', 'permission'].includes(e.type)) return list;
-        // progress notes (not final) show in the one live line under the
-        // chat (progress), not as messages
-        if (e.type === 'reply' && !e.final) return list;
+        // progress notes stay in the chat too, each a thinking line
         return [...list, e].slice(-MAX_MESSAGES);
       });
       if (e.type === 'reply') {
         window.clearTimeout(workTimer.current);
-        // a progress note replaces the live line; the final reply (the
-        // summary) ends it and is the one read aloud
+        // the final reply (the summary) is the one read aloud; not an answer
+        // given in the Claude app (he's reading it there)
         if (e.fresh) {
-          if (!e.final) setProgress(e.text);
-          else {
-            setProgress('');
+          if (e.final && e.via !== 'app') {
             say(e.text, () => {
               if (handsFreeRef.current && !pendingApproval.current) startListening();
             });
           }
-          if (!openRef.current) flash(e.text);
+          if (!openRef.current) flash(e.via === 'app' ? plainText(e.text).slice(0, 160) : e.text);
         }
         if (e.final) {
           setPhase('done');
@@ -533,7 +564,23 @@ const ClaudeVoice = () => {
         setOnline(h.connected);
         if (h.effort) setEffort({ effort: h.effort, sessionEffort: h.sessionEffort });
         if (h.usage) setUsage(h.usage);
-        setPhase((p) => (h.connected ? (p === 'offline' ? 'idle' : p) : 'offline'));
+        // whether Claude is working right now (a reload mid-turn shows it at
+        // once; the notes it missed come in right after this)
+        if (typeof h.busy === 'boolean') {
+          serverTracksBusy.current = true;
+          window.clearTimeout(workTimer.current);
+        } else {
+          // an older voice server: "working" from the chat itself times out
+          window.clearTimeout(workTimer.current);
+          workTimer.current = window.setTimeout(() => setPhase((p) => (p === 'working' ? 'idle' : p)), WORK_TIMEOUT_MS);
+        }
+        setPhase((p) => {
+          if (!h.connected) return 'offline';
+          if (typeof h.busy !== 'boolean') return p === 'offline' ? 'idle' : p;
+          if (['listening', 'confirm', 'approval', 'sending'].includes(p)) return p;
+          if (h.busy) return 'working';
+          return p === 'offline' || p === 'working' ? 'idle' : p;
+        });
       },
       // events replayed from before this page opened aren't spoken again
       onEvent: (e) => onEventRef.current({ ...e, fresh: Date.parse(e.at) >= started - 1000 }),
@@ -781,7 +828,12 @@ const ClaudeVoice = () => {
   // An empty chat is just its title bar and the type box (no message area);
   // the first message slides the message area open, and it stays that size.
   // (or COLLAPSE folded it)
-  const compact = collapsed || (messages.length === 0 && !interim && !progress);
+  const working = status === 'working' || status === 'sending' || status === 'approval';
+  const compact = collapsed || (messages.length === 0 && !interim && !working);
+  // the newest thinking line spins while Claude works; with none yet since
+  // the last message, a "Working" line stands in
+  const lastShown = [...messages].reverse().find((m) => m.type !== 'note');
+  const liveNoteId = working && isNote(lastShown) ? lastShown.id : null;
   const panelHeight = useRef(0);
   const wasCompact = useRef(compact);
   useLayoutEffect(() => {
@@ -1009,19 +1061,33 @@ const ClaudeVoice = () => {
                   <div key={m.id} className="cv-note">
                     {m.text}
                   </div>
+                ) : isNote(m) ? (
+                  // a progress note: kept, one thinking line each
+                  <div
+                    key={m.id}
+                    className={`cv-think ${m.id === liveNoteId ? 'live' : ''}`}
+                    aria-live={m.id === liveNoteId ? 'polite' : undefined}
+                  >
+                    <span className="cv-think-mark" aria-hidden="true" />
+                    <span className="cv-think-text">{m.text}</span>
+                  </div>
                 ) : (
-                  <div key={m.id} className={`cv-msg ${m.type === 'user' ? 'me' : 'claude'}`}>
-                    {m.text}
+                  <div
+                    key={m.id}
+                    className={`cv-msg ${m.type === 'user' ? 'me' : 'claude'} ${m.via === 'app' ? 'app' : ''}`}
+                  >
+                    {m.via === 'app' && (
+                      <span className="cv-via">{m.type === 'user' ? 'IN THE CLAUDE APP' : 'ANSWERED IN THE APP'}</span>
+                    )}
+                    {m.via === 'app' && m.type !== 'user' ? plainText(m.text) : m.text}
                   </div>
                 ),
               )}
               {interim && <div className="cv-msg me interim">{interim}</div>}
-              {progress && (status === 'working' || status === 'sending' || status === 'approval') && (
-                <div className="cv-progress" aria-live="polite">
-                  <span className="cv-progress-spin" aria-hidden="true" />
-                  <span key={progress} className="cv-progress-text">
-                    {progress}
-                  </span>
+              {working && !liveNoteId && !interim && (
+                <div className="cv-think live" aria-live="polite">
+                  <span className="cv-think-mark" aria-hidden="true" />
+                  <span className="cv-think-text">Working…</span>
                 </div>
               )}
             </div>

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import StartsIn from '../../shared/components/StartsIn';
 import { groupByDay, startLabel } from '../../shared/utils/dayGroups';
 import NflNavbar from './NflNavbar';
 import GameCard from './GameCard';
@@ -412,7 +413,10 @@ const GameList = ({
                               // game-cell: a game and its start time (one cell of the grid on a wide screen)
                               <div key={game.id} className={`game-cell ${startsSoon(game) ? 'soon' : ''}`}>
                                 {/* every game has its own gold start time at its top left */}
-                                <div className="game-group-subtime">{startLabel(game, slot.label)}</div>
+                                <div className="game-group-subtime">
+                                  {startLabel(game, slot.label)}
+                                  <StartsIn game={game} />
+                                </div>
                                 <GameCard
                                   key={game.id}
                                   game={game}

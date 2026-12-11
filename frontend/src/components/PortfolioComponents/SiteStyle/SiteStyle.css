@@ -222,7 +222,7 @@ html[data-theme='poster'] .nfl-data-container .game-slot .team-logo-watermark,
 html[data-theme='poster'] .nfl-data-container .game-container .team-logo-watermark {
   /* --wm-y: the per-team nudge for a logo that sits off-centre in its image
      (closed only), part of the transform so that only the transform animates */
-  transform: translate(-50%, calc(-50% + var(--wm-y, 0px))) scale(calc(1.5 * var(--wm-poster-closed, 1)));
+  transform: translate(-50%, calc(-50% + var(--wm-y, 0px))) scale(calc(1.5 * var(--wm-poster-closed, 1) * var(--wm-breathe, 1)));
   /* a few logos ask to be more solid (TeamCell's WATERMARK_STYLE) */
   opacity: var(--wm-closed-opacity, 0.6);
   filter: contrast(1.05);
@@ -232,7 +232,7 @@ html[data-theme='poster'] .nfl-data-container .game-container .team-logo-waterma
 
 html[data-theme='poster'] .nfl-data-container .game-slot .team-cell.expanded .team-logo-watermark,
 html[data-theme='poster'] .nfl-data-container .game-container .team-cell.expanded .team-logo-watermark {
-  transform: translate(-50%, -50%) scale(calc(0.54 * var(--wm-size, 1)));
+  transform: translate(-50%, -50%) scale(calc(0.54 * var(--wm-size, 1) * var(--wm-breathe, 1)));
   opacity: var(--wm-open-opacity, 0.8);
   filter: none;
   /* opening a game: the logo shrinks to fit in 1s */
@@ -245,12 +245,12 @@ html[data-theme='poster'] .nfl-data-container .game-container .team-cell.expande
    colour still follow closed / open as above. */
 html[data-theme='poster'][data-logo-sizes='reversed'] .nfl-data-container .game-slot .team-logo-watermark,
 html[data-theme='poster'][data-logo-sizes='reversed'] .nfl-data-container .game-container .team-logo-watermark {
-  transform: translate(-50%, -50%) scale(calc(0.54 * var(--wm-size, 1)));
+  transform: translate(-50%, -50%) scale(calc(0.54 * var(--wm-size, 1) * var(--wm-breathe, 1)));
 }
 
 html[data-theme='poster'][data-logo-sizes='reversed'] .nfl-data-container .game-slot .team-cell.expanded .team-logo-watermark,
 html[data-theme='poster'][data-logo-sizes='reversed'] .nfl-data-container .game-container .team-cell.expanded .team-logo-watermark {
-  transform: translate(-50%, calc(-50% + var(--wm-y, 0px))) scale(calc(1.5 * var(--wm-poster-closed, 1)));
+  transform: translate(-50%, calc(-50% + var(--wm-y, 0px))) scale(calc(1.5 * var(--wm-poster-closed, 1) * var(--wm-breathe, 1)));
 }
 
 /* UFC headshots normally sit over the names; under Poster they sit behind

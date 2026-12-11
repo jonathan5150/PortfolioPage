@@ -12,6 +12,7 @@ import RememberSport from './sports/shared/components/RememberSport';
 // sports pages, so loading them up front changes nothing else.
 import './sports/shared/styles/sports.scss';
 import './sports/shared/motion/Motion.scss';
+import './sports/shared/utils/syncPulse';
 import './sports/shared/styles/LoadingField.scss';
 import './sports/shared/styles/SportSwitcher.scss';
 import './sports/shared/styles/DayCalendar.scss';

@@ -44,7 +44,8 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 
 /* ---------- GAMES CASCADE IN ---------- */
 @include motion('cascade') {
-  .m-entering .game-cell {
+  /* not the open game: a FILTER change while it's open would replay it */
+  .m-entering .game-cell:not(:has(.game-slot.open)) {
     animation: m-rise 0.55s $ease-out backwards;
   }
   /* within each day: one after another (its first child is the day's label) */
@@ -190,19 +191,28 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
   }
 }
 
-/* ---------- LIVE SHINE ---------- */
+/* ---------- LIVE SHINE ----------
+   a live game's two team cells catch one light sweep every few seconds, as
+   if one band crossed both: it leaves the left cell and enters the right one
+   on the same diagonal. Each cell's band runs the same path across the whole
+   pair (--sweep-from / --sweep-to: the right cell's is shifted back by one
+   cell, 285.71% of the band (35% of a cell) plus the 4px gap and two 2px
+   borders), with the same timing, so at every moment they line up.
+   syncPulse.js keeps every live game's on one beat. */
 @keyframes m-live-shine {
   0% {
-    transform: translateX(-100%) skewX(-20deg);
+    transform: translateX(var(--sweep-from)) skewX(-20deg);
   }
-  28%,
+  40%,
   100% {
-    transform: translateX(350%) skewX(-20deg);
+    transform: translateX(var(--sweep-to)) skewX(-20deg);
   }
 }
 
 @include motion('liveShine') {
   .nfl-data-container .game-slot.state-in .team-info-container::after {
+    --sweep-from: -130%;
+    --sweep-to: calc(601.43% + 8px);
     content: '';
     position: absolute;
     top: -10px;
@@ -217,28 +227,36 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
       rgba(255, 255, 255, 0.2) 50%,
       rgba(255, 255, 255, 0) 100%
     );
-    transform: translateX(-150%) skewX(-20deg);
-    animation: m-live-shine 6.5s cubic-bezier(0.25, 0.6, 0.4, 1) infinite;
+    transform: translateX(var(--sweep-from)) skewX(-20deg);
+    animation: m-live-shine 6.5s cubic-bezier(0.4, 0.15, 0.6, 0.85) infinite;
   }
-  /* the home cell a beat after the away one */
   .nfl-data-container .game-slot.state-in .score-grid > :nth-child(2) .team-info-container::after {
-    animation-delay: 0.35s;
+    --sweep-from: calc(-415.71% - 8px);
+    --sweep-to: 315.71%;
   }
 }
 
-/* ---------- LIVE LOGOS BREATHE ---------- */
+/* ---------- LIVE LOGOS BREATHE ----------
+   every live game's team logos swell and settle slowly, all together
+   (syncPulse.js keeps them on one beat) */
+/* through --wm-breathe in the logo's own transform (sports.scss), so it grows
+   about its centre wherever it's placed: the separate scale property grew it
+   about its box's corner, drifting it up and left */
+@property --wm-breathe {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
 @keyframes m-breathe {
   50% {
-    scale: 1.06;
+    --wm-breathe: 1.06;
   }
 }
 
 @include motion('liveLogo') {
   .nfl-data-container .game-slot.state-in .team-logo-watermark {
     animation: m-breathe 5s ease-in-out infinite;
-  }
-  .nfl-data-container .game-slot.state-in .score-grid > :nth-child(2) .team-logo-watermark {
-    animation-delay: -2.5s;
   }
 }
 
@@ -386,15 +404,12 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
 /* ---------- STARTING SOON ---------- */
+/* glow only, never opacity: an animated opacity outranks the fade that hides
+   the times while a game is open (they stayed on screen) */
 @keyframes m-soon {
-  0%,
-  100% {
-    text-shadow: none;
-    opacity: 0.75;
-  }
   50% {
+    color: rgb(var(--accent-rgb));
     text-shadow: 0 0 10px rgba(var(--accent-rgb), 0.85);
-    opacity: 1;
   }
 }
 

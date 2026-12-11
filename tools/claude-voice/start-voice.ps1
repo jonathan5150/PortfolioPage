@@ -70,11 +70,22 @@ if (-not $node) { Write-Host 'Node.js is not on PATH.'; exit 1 }
 $mcp = [ordered]@{ mcpServers = [ordered]@{ 'claude-voice' = [ordered]@{ command = $node; args = @((Join-Path $Here 'server.js')) } } }
 Write-Utf8NoBom $McpPath ($mcp | ConvertTo-Json -Depth 5)
 
-# ---------- the voice session's status line (statusline.js): saves the plan's
-# 5-hour and weekly usage for the phone's chat, passed with --settings ----------
+# ---------- the voice session's settings, passed with --settings ----------
+# status line (statusline.js): saves the plan's 5-hour and weekly usage for the
+# phone's chat; hooks (hook.js): what's typed into the session from the Claude
+# app or this terminal shows in the phone's chat too, and the chat knows when
+# a turn ends
 $SettingsPath = Join-Path $Here 'voice-settings.json'
-$voiceSettings = [ordered]@{ statusLine = [ordered]@{ type = 'command'; command = "`"$node`" `"$(Join-Path $Here 'statusline.js')`"" } }
-Write-Utf8NoBom $SettingsPath ($voiceSettings | ConvertTo-Json -Depth 5)
+$hookJs = Join-Path $Here 'hook.js'
+$hookFor = { param($kind) [ordered]@{ hooks = @([ordered]@{ type = 'command'; command = "`"$node`" `"$hookJs`" $kind"; timeout = 5 }) } }
+$voiceSettings = [ordered]@{
+  statusLine = [ordered]@{ type = 'command'; command = "`"$node`" `"$(Join-Path $Here 'statusline.js')`"" }
+  hooks      = [ordered]@{
+    UserPromptSubmit = @(& $hookFor 'prompt')
+    Stop             = @(& $hookFor 'stop')
+  }
+}
+Write-Utf8NoBom $SettingsPath ($voiceSettings | ConvertTo-Json -Depth 8)
 
 # ---------- the dev site: turn the panel on, with the token ----------
 # (.env.development.local is git-ignored and never read by production builds)

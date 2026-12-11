@@ -309,6 +309,11 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
   // live win chances (after the latest play), shown in place of the play at halftime
   const winChance = s?.winProbability || null;
   const clockText = status.isHalftime ? 'Halftime' : `${formatPeriod(status.period)} ${status.displayClock}`;
+  // the very start, before the first play (ESPN's "last play" is just
+  // "Game"): no words, just breathing blanks where the down and the play
+  // will go
+  const noPlayYet =
+    !status.isHalftime && !hasDown && !stoppage && (!s?.lastPlay || /^\s*(start of )?game\s*$/i.test(s.lastPlay));
 
   return (
     <div className="score-grid" onClick={onToggle} style={gridStyle}>
@@ -352,6 +357,7 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
               )
             ) : (
               <>
+                {noPlayYet && <span className="live-skeleton live-skeleton-down" aria-hidden="true" />}
                 {downText || (!status.isHalftime && betweenPlaysText(s, possessorAbbr))}
                 {hasDown && ballText ? ` · ${ballText}` : ''}
                 {hasDown && s?.isRedZone && <span className="red-zone-tag">RZ</span>}
@@ -362,7 +368,13 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
             <span className="live-indicator">●</span> {clockText}
           </span>
         </div>
-        {!status.isHalftime && <Marquee className="last-play" text={playText || ' '} />}
+        {noPlayYet ? (
+          <div className="last-play">
+            <span className="live-skeleton live-skeleton-play" aria-hidden="true" />
+          </div>
+        ) : (
+          !status.isHalftime && <Marquee className="last-play" text={playText || ' '} />
+        )}
       </div>
 
       <LiveField game={game} />

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import StartsIn from '../components/StartsIn';
 import { onOverlay } from '../utils/overlay';
 import FitText from '../components/FitText';
 import SportSwitcher from '../components/SportSwitcher';
@@ -81,7 +82,12 @@ const leagueBackgroundTasks = (lg, games) => {
     ...(lg === 'nba' ? [{ key: 'nba:teamModel', run: () => loadTeamModel('nba') }] : []),
     // every game's picks (LINES), asked for together: one request
     ...(games.length
-      ? [{ key: `${lg}:picks:${games.map((g) => g.id).join(',')}`, run: () => Promise.all(games.map((g) => picksForGame(lg, g))) }]
+      ? [
+          {
+            key: `${lg}:picks:${games.map((g) => g.id).join(',')}`,
+            run: () => Promise.all(games.map((g) => picksForGame(lg, g))),
+          },
+        ]
       : []),
     // MODEL > SEASON TO DATE
     { key: `${lg}:seasonGrades`, run: () => prefetchSeasonGrades(seasonLoaderFor(lg), graderFor(lg)) },
@@ -103,7 +109,11 @@ const SECTIONS = [
   { key: 'in', label: 'LIVE' },
   { key: 'pre', label: 'UPCOMING' },
 ];
-const LIVE_POLL_MS = 20000;
+// a live day's scoreboard: every 10 s for the NBA (points come every few
+// seconds; ESPN's own pages refresh about that often, one small request per
+// open page), 20 s for the rest
+const LIVE_POLL_MS = { nba: 10000 };
+const LIVE_POLL_DEFAULT_MS = 20000;
 const IDLE_POLL_MS = 5 * 60 * 1000;
 
 const dayLabel = (key) =>
@@ -113,7 +123,6 @@ const dayLabel = (key) =>
 
 // what each league calls its spread
 const SPREAD_LABEL = { mlb: 'Run line', nhl: 'Puck line' };
-
 
 // ---------- the page ----------
 
@@ -197,10 +206,10 @@ const TeamSportPage = ({ lg }) => {
       () => {
         if (document.visibilityState !== 'hidden') setRefresh((r) => r + 1);
       },
-      anyLive ? LIVE_POLL_MS : IDLE_POLL_MS,
+      anyLive ? LIVE_POLL_MS[lg] || LIVE_POLL_DEFAULT_MS : IDLE_POLL_MS,
     );
     return () => clearInterval(id);
-  }, [anyLive]);
+  }, [anyLive, lg]);
 
   // ---- teams filter ----
   const teams = useAsyncData(() => getLeagueTeams(lg), [lg]);
@@ -290,13 +299,14 @@ const TeamSportPage = ({ lg }) => {
   // ---- sections ----
   // each with its shown games and how many of its games the FILTER hides (a
   // section whose games are all hidden still shows its heading and count)
-  const inSection = (key) => (g) =>
-    key === 'pre' ? !['post', 'in'].includes(g.status.state) : g.status.state === key;
+  const inSection = (key) => (g) => (key === 'pre' ? !['post', 'in'].includes(g.status.state) : g.status.state === key);
   const sections = useMemo(
     () =>
       SECTIONS.map((s) => {
         const days = groupByDay(shownGames.filter(inSection(s.key)));
-        const hidden = games.filter(inSection(s.key)).length - days.reduce((n, d) => n + d.slots.reduce((m, sl) => m + sl.games.length, 0), 0);
+        const hidden =
+          games.filter(inSection(s.key)).length -
+          days.reduce((n, d) => n + d.slots.reduce((m, sl) => m + sl.games.length, 0), 0);
         return { ...s, days, slots: days.flatMap((d) => d.slots), hidden };
       }).filter((s) => s.slots.length || s.hidden),
     [shownGames, games],
@@ -495,7 +505,10 @@ const TeamSportPage = ({ lg }) => {
                                       // game-cell: a game and its start time (one cell of the grid on a wide screen)
                                       <div key={game.id} className={`game-cell ${startsSoon(game) ? 'soon' : ''}`}>
                                         {/* every game has its own gold start time at its top left */}
-                                        <div className="game-group-subtime">{startLabel(game, slot.label)}</div>
+                                        <div className="game-group-subtime">
+                                          {startLabel(game, slot.label)}
+                                          <StartsIn game={game} />
+                                        </div>
                                         <TeamGameCard
                                           key={game.id}
                                           lg={lg}

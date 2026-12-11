@@ -12,7 +12,12 @@
 // stdout is the MCP connection: nothing else may ever be written to it, so all
 // logging goes to stderr.
 //
-// Every HTTP request must come through Tailscale Serve from an allowed
+// The voice session's hooks (hook.js, added by start-voice.ps1) also tell it
+// what's typed into the session from the Claude app or its terminal, and when
+// a turn ends, over /api/local/hook: from this PC only, with a secret this
+// server writes to hook.json each start (never in the web page).
+//
+// Every other HTTP request must come through Tailscale Serve from an allowed
 // Tailscale login (Serve sets Tailscale-User-Login and drops any copy a client
 // sends), carry the per-install token, and (for changes) come from the dev
 // site's own origin. The server listens on 127.0.0.1 only.
@@ -56,6 +61,15 @@ const readUsage = () => {
 
 const log = (...parts) => process.stderr.write(`[claude-voice] ${parts.join(' ')}\n`);
 
+// the hooks' secret (hook.js reads it): new each start, this PC only
+const HOOK_PATH = path.join(DIR, 'hook.json');
+const HOOK_SECRET = crypto.randomBytes(32).toString('hex');
+try {
+  fs.writeFileSync(HOOK_PATH, `${JSON.stringify({ port: CONFIG.port, secret: HOOK_SECRET })}\n`);
+} catch (err) {
+  log('could not write hook.json:', err.message);
+}
+
 // ---------- events for the phone (kept across restarts in history.jsonl) ----------
 let events = [];
 let nextId = 1;
@@ -80,14 +94,37 @@ const pushEvent = (event) => {
   return e;
 };
 
+// ---------- whether Claude is working (so a reloaded panel knows) ----------
+// On from a message (the panel's, or one typed in the Claude app / terminal,
+// told by the prompt hook) or a progress note; off at a final reply or when
+// the turn ends (the stop hook). turnFrom: who started the latest turn
+// ('phone', 'app' or 'system'); the stop hook passes Claude's last words on
+// only for 'app'.
+let busy = false;
+let busySince = null;
+let turnFrom = null;
+const setBusy = (on, from = turnFrom) => {
+  const changed = busy !== on;
+  busy = on;
+  // kept after the turn: the stop hook comes after any final reply
+  if (on) turnFrom = from;
+  if (on && !busySince) busySince = new Date().toISOString();
+  if (!on) busySince = null;
+  if (!changed) return;
+  // not part of the chat (like effort): every open panel's state
+  const data = JSON.stringify({ type: 'turn', busy, busySince });
+  streams.forEach((res) => res.write(`event: turn\ndata: ${data}\n\n`));
+};
+const busyInfo = () => ({ busy, busySince });
+
 // ---------- MCP over stdio (newline-delimited JSON-RPC 2.0) ----------
 const INSTRUCTIONS = [
   'Messages from the claude-voice channel come from Jonathan, talking to you from Chrome on his Android phone',
   `while he looks at the development site (${CONFIG.origin}, served by npm start with hot reload, so saved changes`,
   'show on his phone within seconds). Most are speech-to-text: expect transcription mistakes and read for intent.',
   'Answer through the reply tool, never only in the terminal: first a short acknowledgement of what you will do,',
-  'then, while you work, a short progress note (final false) at each notable step: the phone shows only the latest',
-  'one, in a single line that replaces itself, and does not read it aloud; when the request is finished, a brief',
+  'then, while you work, a short progress note (final false) at each notable step: the phone keeps every one as a',
+  'small thinking line under his message and does not read them aloud; when the request is finished, a brief',
   'summary of what you did with final set to true (that one is read aloud). Replies may be read aloud, so keep',
   'them short and speakable: plain sentences, no markdown, no code, no file paths unless he asks. If you need a',
   'decision from him, ask one short question with final true. Follow CLAUDE.md: never commit, push or deploy',
@@ -157,6 +194,7 @@ const handleMcp = (msg) => {
     const text = String(params.arguments?.text || '').slice(0, 4000);
     const final = params.arguments?.final === true;
     pushEvent({ type: 'reply', text, final });
+    setBusy(!final, turnFrom || 'phone');
     writeMcp({
       id,
       result: { content: [{ type: 'text', text: streams.size ? 'Shown on his phone.' : 'Saved; his phone will show it when the panel reconnects.' }] },
@@ -197,6 +235,7 @@ process.stdin.on('data', (chunk) => {
 });
 process.stdin.on('end', () => {
   log('Claude Code closed the connection; exiting');
+  setBusy(false);
   pushEvent({ type: 'session', state: 'disconnected' });
   setTimeout(() => process.exit(0), 100);
 });
@@ -235,10 +274,54 @@ const readBody = (req) =>
     req.on('error', reject);
   });
 
+// What the hooks tell: a prompt typed into the session (the Claude app or its
+// terminal) shows in the chat as his message; channel messages (already in
+// the chat) and the session's own notices only mark it busy. When the turn
+// ends, Claude's last words go to the chat only for a turn he typed there.
+const SYSTEM_PROMPT = /^\s*<(task-notification|system-reminder|command-|local-command|bash-|user-prompt-submit-hook)/i;
+const handleHook = (body) => {
+  const text = String(body.text || '').trim().slice(0, 4000);
+  if (body.event === 'prompt') {
+    if (/^\s*<channel\b/i.test(text)) setBusy(true, 'phone');
+    else if (!text || SYSTEM_PROMPT.test(text)) setBusy(true, turnFrom || 'system');
+    else {
+      pushEvent({ type: 'user', text, via: 'app' });
+      setBusy(true, 'app');
+    }
+    return;
+  }
+  if (body.event === 'stop') {
+    if (turnFrom === 'app' && text) pushEvent({ type: 'reply', text, final: true, via: 'app' });
+    setBusy(false);
+  }
+};
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://local');
   const route = url.pathname.replace(/^\/__claude-voice/, '') || '/';
   const login = req.headers['tailscale-user-login'];
+
+  // the voice session's hooks (hook.js), on this PC: never through Serve
+  // (Serve always says who's asking), with the secret from hook.json
+  if (route === '/api/local/hook') {
+    const secret = Buffer.from(String(req.headers['x-claude-voice-hook'] || ''), 'utf8');
+    const want = Buffer.from(HOOK_SECRET, 'utf8');
+    if (login || req.method !== 'POST' || secret.length !== want.length || !crypto.timingSafeEqual(secret, want)) {
+      sendJson(res, 403, { error: 'forbidden' });
+      return;
+    }
+    let body;
+    try {
+      body = await readBody(req);
+    } catch (err) {
+      sendJson(res, 400, { error: err.message });
+      return;
+    }
+    handleHook(body);
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
   // who: an allowed Tailscale login (set by Serve), with the install's token
   if (!login || !CONFIG.allowedLogins.includes(String(login).toLowerCase())) {
     log(`refused ${req.method} ${route}: no allowed Tailscale identity`);
@@ -259,7 +342,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && route === '/api/status') {
-    sendJson(res, 200, { ok: true, connected, connectedAt, lastEventId: nextId - 1, ...effortInfo() });
+    sendJson(res, 200, { ok: true, connected, connectedAt, lastEventId: nextId - 1, ...effortInfo(), ...busyInfo() });
     return;
   }
 
@@ -272,7 +355,9 @@ const server = http.createServer(async (req, res) => {
       connection: 'keep-alive',
     });
     res.write(`retry: 2000\n\n`);
-    res.write(`event: hello\ndata: ${JSON.stringify({ connected, lastEventId: nextId - 1, ...effortInfo(), usage })}\n\n`);
+    res.write(
+      `event: hello\ndata: ${JSON.stringify({ connected, lastEventId: nextId - 1, ...effortInfo(), ...busyInfo(), usage })}\n\n`,
+    );
     events.filter((e) => e.id > since).forEach((e) => res.write(`id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`));
     streams.add(res);
     const beat = setInterval(() => res.write(': keep-alive\n\n'), 15000);
@@ -309,6 +394,7 @@ const server = http.createServer(async (req, res) => {
     recentMessages.push(now);
     const via = body.via === 'voice' ? 'voice' : 'text';
     const e = pushEvent({ type: 'user', text, via });
+    setBusy(true, 'phone');
     notifyClaude('notifications/claude/channel', {
       content: text,
       meta: { chat_id: 'phone', message_id: String(e.id), via },
