@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 
 // "SITE UPDATED 2h 14m 05s AGO": the time since the last build, from the stamp
-// written by scripts/build-info.js. Hidden if there isn't one.
+// written by scripts/build-info.js. Hidden if there isn't one. On the dev
+// server it's the live site's (setupProxy.js), so both show the last push.
 const pad = (n) => String(n).padStart(2, '0');
 const since = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));

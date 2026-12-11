@@ -6056,6 +6056,144 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   margin-top: 2px;
 }
 
+/* a pattern's evidence: what backs it up (green), what's against it (red),
+   then the verdict */
+.nfl-data-container .suggest-reasons li.evidence .evidence-tag {
+  margin-right: 2px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.nfl-data-container .suggest-reasons li.evidence.for .evidence-tag,
+.nfl-data-container .suggest-reasons li.evidence.with .evidence-tag {
+  color: #5fd38a;
+}
+
+.nfl-data-container .suggest-reasons li.evidence.against .evidence-tag,
+.nfl-data-container .suggest-reasons li.evidence.clash .evidence-tag {
+  color: #ff6b6b;
+}
+
+/* other patterns in the game: mentioned, not counted */
+.nfl-data-container .suggest-reasons li.evidence.with .evidence-tag,
+.nfl-data-container .suggest-reasons li.evidence.clash .evidence-tag {
+  opacity: 0.75;
+}
+
+.nfl-data-container .suggest-reasons li.evidence.note .evidence-tag {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.nfl-data-container .suggest-reasons li.evidence-verdict {
+  margin-top: 4px;
+  font-weight: 800;
+}
+
+.nfl-data-container .suggest-reasons li.evidence-verdict.break {
+  color: #ff6b6b;
+}
+
+.nfl-data-container .suggest-reasons li.evidence-verdict.backed {
+  color: #5fd38a;
+}
+
+/* MODEL > PATTERNS: the game a pattern is in, over its card */
+.nfl-data-container .pattern-game {
+  margin-bottom: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: rgb(var(--accent-rgb));
+}
+
+/* a team's logo where a player's picture goes */
+.nfl-data-container .pattern-team-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.nfl-data-container .player-headshot.pattern-team-logo img {
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+}
+
+/* a team's run as bars from a middle line: up and gold for a win / cover /
+   over, down and grey for the other, as tall as the margin */
+.nfl-data-container .margin-bars {
+  align-items: stretch;
+  border-bottom: 0;
+}
+
+.nfl-data-container .margin-mid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+
+.nfl-data-container .margin-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  min-height: 2px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.nfl-data-container .margin-bar.up {
+  bottom: 50%;
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+
+.nfl-data-container .margin-bar.down {
+  top: 50%;
+  border-top: 0;
+  border-radius: 0 0 3px 3px;
+}
+
+.nfl-data-container .margin-bar.hit {
+  background: linear-gradient(180deg, rgb(var(--accent-rgb)), rgb(var(--accent-deep-rgb)));
+  border-color: rgb(var(--accent-rgb));
+}
+
+/* the spread's yes / no: a tick on a cover, a cross on a miss */
+.nfl-data-container .margin-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.nfl-data-container .margin-mark {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.nfl-data-container .margin-bar.hit .margin-mark {
+  color: #15130f;
+}
+
+.nfl-data-container .margin-chart.dense .margin-mark {
+  font-size: 9px;
+}
+
+.nfl-data-container .margin-value {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+}
+
 /* a repeating over / under run: called out in gold */
 .nfl-data-container .suggest-reasons li.pattern {
   color: rgb(var(--accent-rgb));
@@ -6121,6 +6259,7 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 }
 
 /* this game (a finished one): ringed */
+.nfl-data-container .prop-chart-col.current .margin-bar,
 .nfl-data-container .prop-chart-col.current .prop-chart-bar {
   box-shadow: 0 0 0 1.5px #ffffff;
 }

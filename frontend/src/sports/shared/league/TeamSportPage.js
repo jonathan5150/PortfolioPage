@@ -22,6 +22,8 @@ import { ParlayProvider } from '../components/ParlayContext';
 import ParlayBar from '../components/ParlayBar';
 import { ModelResults } from '../components/PredictionRecord';
 import ModelPanel from '../components/ModelPanel';
+import PatternsPanel from '../components/PatternsPanel';
+import { dayPatternsKey, loadDayPatterns } from '../api/dayPatterns';
 import { MODEL_NOTES } from '../components/modelNotes';
 import SettingsPanel from '../components/SettingsPanel';
 import { graderFor, picksForGame, seasonLoaderFor } from '../api/modelGrading';
@@ -103,6 +105,11 @@ const leagueBackgroundTasks = (lg, games) => {
     ...byPriority(games)
       .slice(0, PLAYER_STATS_AHEAD)
       .map((game) => ({ key: `${lg}:playerStats:${game.id}`, run: () => prefetchPlayerStats(lg, game) })),
+    // MODEL > PATTERNS, last: the longest runs in the games shown, one game at
+    // a time, so it's usually ready when it's opened
+    ...(games.length
+      ? [{ key: `patterns:${dayPatternsKey(lg, games)}`, run: () => loadDayPatterns({ lg, games, background: true }) }]
+      : []),
   ];
 };
 
@@ -178,7 +185,9 @@ const TeamSportPage = ({ lg }) => {
                   })),
               );
               // (the NHL has no win chances: its summaries are only for BOX SCORE)
-              return readPreference('showScoreboards', SHOW_SCOREBOARDS_DEFAULT) && lg !== 'nhl' ? Promise.all([odds, summaries]) : odds;
+              return readPreference('showScoreboards', SHOW_SCOREBOARDS_DEFAULT) && lg !== 'nhl'
+                ? Promise.all([odds, summaries])
+                : odds;
             })()
         ).then(() => data),
       )
@@ -590,6 +599,8 @@ const TeamSportPage = ({ lg }) => {
                     )}
                   </ModelPanel>
                 )}
+                {/* PATTERNS: the longest repeating runs in the games shown */}
+                {day && !showLoader && <PatternsPanel lg={lg} games={shownGames} />}
                 {!showLoader && <SettingsPanel />}
                 {!showLoader && <LastUpdated />}
               </div>

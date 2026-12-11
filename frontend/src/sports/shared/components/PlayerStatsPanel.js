@@ -6,6 +6,8 @@ import { getTeamBorderColor, getTeamBackgroundStyle, getTeamColor, getTeamTextCo
 import {
   PLAYER_STATS,
   gamesForChart,
+  oppLabelOf,
+  withFinalGame,
   getPlayerGames,
   getPlayerHistory,
   getPlayerProps,
@@ -27,6 +29,7 @@ import {
   suggestBets,
 } from '../api/suggestions';
 import { getGamePlayers } from '../api/gamePlayers';
+import { addEvidence } from '../api/patternEvidence';
 import preloadImages from '../utils/preloadImages';
 import CountUp from '../motion/CountUp';
 
@@ -191,7 +194,18 @@ const MadeIt = ({ stats, stat, prop }) =>
 const PlayerCard = ({ lg, game, player, stat, prop, boxStats }) => {
   const team = game[player.teamSide]?.team;
   const log = useAsyncData(() => getPlayerGames(lg, player.id, game.season), [lg, player.id, game.season]);
-  const games = useMemo(() => gamesForChart(log.data, game, LAST), [log.data, game]);
+  // a finished game is the last bar: from his game log, or the box score until it has it
+  const games = useMemo(
+    () =>
+      withFinalGame(
+        gamesForChart(log.data, game, LAST),
+        game,
+        LAST,
+        stat.noBox ? null : boxStats,
+        oppLabelOf(game, player.teamSide),
+      ),
+    [log.data, game, stat.noBox, boxStats, player.teamSide],
+  );
   const values = games.map((g) => stat.value(g.stats || {}));
   const count = overCount(games, stat, prop?.line);
   const average = avg(values);
@@ -271,8 +285,21 @@ const PropRow = ({ lg, game, player, stat, prop, onOpen, boxStats }) => {
   const team = game[player.teamSide]?.team;
   const log = useAsyncData(() => getPlayerGames(lg, player.id, game.season), [lg, player.id, game.season]);
   const count = useMemo(
-    () => (log.data ? overCount(gamesForChart(log.data, game, LAST), stat, prop.line) : null),
-    [log.data, game, stat, prop.line],
+    () =>
+      log.data
+        ? overCount(
+            withFinalGame(
+              gamesForChart(log.data, game, LAST),
+              game,
+              LAST,
+              stat.noBox ? null : boxStats,
+              oppLabelOf(game, player.teamSide),
+            ),
+            stat,
+            prop.line,
+          )
+        : null,
+    [log.data, game, stat, prop.line, boxStats, player.teamSide],
   );
   return (
     <button type="button" className="td-row prop-row" onClick={onOpen}>
@@ -324,7 +351,11 @@ const outcome = (pick, stats, final) => {
 const SuggestedCard = ({ lg, game, pick, boxStats, onOpen }) => {
   const { player } = pick;
   const team = game[player.teamSide]?.team;
-  const games = useMemo(() => gamesForChart(pick.games, game, LAST), [pick.games, game]);
+  // a finished game is the last bar (from the box score)
+  const games = useMemo(
+    () => withFinalGame(gamesForChart(pick.games, game, LAST), game, LAST, boxStats, oppLabelOf(game, player.teamSide)),
+    [pick.games, game, boxStats, player.teamSide],
+  );
   const won = outcome(pick, boxStats, game.status?.state === 'post');
   return (
     <div className="td-card prop-card suggest-card">
@@ -355,6 +386,7 @@ const SuggestedCard = ({ lg, game, pick, boxStats, onOpen }) => {
           lineLabel={lineNumber(pick.prop)}
           hideZero={pick.stat.key === 'td'}
           under={pick.side === 'under'}
+          currentId={String(game.id)}
         />
       )}
       <ul className="suggest-reasons">
@@ -436,17 +468,47 @@ const SuggestedPicks = ({ lg, game, players, lineFor, tdPrice, linesReady, boxDa
 
 // ---------- PATTERNS: repeating overs and unders, longest first ----------
 
-const PatternCard = ({ lg, game, found, boxStats, onOpen }) => {
+// What else backs a pattern up or says it'll break (api/patternEvidence.js):
+// a note each, then the verdict when they lean one way.
+const EVIDENCE_TAG = { for: 'BACKS IT', against: 'AGAINST IT', note: 'NOTE', with: 'GOES WITH', clash: 'CLASHES WITH' };
+export const EvidenceNotes = ({ evidence }) =>
+  evidence ? (
+    <>
+      {evidence.notes.map((n) => (
+        <li key={n.text} className={`evidence ${n.kind}`}>
+          <span className="evidence-tag">{EVIDENCE_TAG[n.kind]}</span> {n.text}
+        </li>
+      ))}
+      {evidence.verdict && <li className={`evidence-verdict ${evidence.verdict.kind}`}>{evidence.verdict.text}</li>}
+    </>
+  ) : null;
+
+// gameLabel: the game it's in, over the card (MODEL > PATTERNS lists every
+// game's); onOpen: tapping the head opens his chart (none: the head is plain)
+export const PatternCard = ({ lg, game, found, boxStats = null, onOpen = null, gameLabel = null }) => {
   const { player } = found;
   const team = game[player.teamSide]?.team;
   // the chart reaches back over the whole run when it's longer than 10 games (up to 20)
   const span = Math.min(20, Math.max(LAST, found.pattern.length));
-  const games = useMemo(() => gamesForChart(found.games, game, span), [found.games, game, span]);
-  const won = has(found.price) ? outcome(found, boxStats, game.status?.state === 'post') : null;
+  // a finished game is the last bar (from the box score); it's added after a
+  // run that fills the chart, and takes the oldest bar's place otherwise
+  const full = found.pattern.length >= LAST ? span + 1 : span;
+  const games = useMemo(
+    () =>
+      withFinalGame(gamesForChart(found.games, game, span), game, full, boxStats, oppLabelOf(game, player.teamSide)),
+    [found.games, game, span, full, boxStats, player.teamSide],
+  );
+  // whether the due side came in (a finished game's lines may have no price left)
+  const won = outcome(found, boxStats, game.status?.state === 'post');
+  const HeadTag = onOpen ? 'button' : 'div';
   return (
     <div className="td-card prop-card suggest-card pattern-card">
       {won !== null && <span className={`pick-result ${won ? 'right' : 'wrong'}`} />}
-      <button type="button" className="suggest-head" onClick={onOpen} title="Open his chart in this stat">
+      {gameLabel && <div className="pattern-game">{gameLabel}</div>}
+      <HeadTag
+        {...(onOpen ? { type: 'button', onClick: onOpen, title: 'Open his chart in this stat' } : {})}
+        className="suggest-head"
+      >
         <Headshot lg={lg} player={player} team={team} size="small" />
         <span className="suggest-who">
           <span className="player-name">{player.name}</span>
@@ -460,9 +522,12 @@ const PatternCard = ({ lg, game, found, boxStats, onOpen }) => {
         <span className="suggest-bet">
           <span className="suggest-side">{betText(found)}</span>
           <span className="suggest-stat">{found.stat.label}</span>
-          <span className="suggest-price">{has(found.price) ? fmtOdds(found.price) : 'no price'}</span>
+          <span className="suggest-price">
+            {/* no price on either side: a finished game's line, whose prices are gone */}
+            {has(found.price) ? fmtOdds(found.price) : has(found.prop.over) || has(found.prop.under) ? 'no price' : ''}
+          </span>
         </span>
-      </button>
+      </HeadTag>
       {games.length > 0 && (
         <PropChart
           games={games}
@@ -471,6 +536,7 @@ const PatternCard = ({ lg, game, found, boxStats, onOpen }) => {
           atLeast={found.prop.atLeast}
           lineLabel={lineNumber(found.prop)}
           hideZero={found.stat.key === 'td'}
+          currentId={String(game.id)}
         />
       )}
       <ul className="suggest-reasons">
@@ -479,6 +545,7 @@ const PatternCard = ({ lg, game, found, boxStats, onOpen }) => {
             {r}
           </li>
         ))}
+        <EvidenceNotes evidence={found.evidence} />
       </ul>
     </div>
   );
@@ -488,7 +555,19 @@ const PatternList = ({ lg, game, players, lineFor, tdPrice, linesReady, boxData,
   const [progress, setProgress] = useState(null);
   const ids = players.map((p) => p.id).join(',');
   const result = useAsyncData(
-    () => findPatterns({ lg, game, players, lineFor, tdPrice, onProgress: (done, of) => setProgress({ done, of }) }),
+    async () => {
+      const result = await findPatterns({
+        lg,
+        game,
+        players,
+        lineFor,
+        tdPrice,
+        onProgress: (done, of) => setProgress({ done, of }),
+      });
+      // what else backs each one up, or says it'll break
+      await addEvidence({ lg, entries: result.found.map((f) => Object.assign(f, { game })) }).catch(() => null);
+      return result;
+    },
     [lg, game.id, ids, lineFor, tdPrice],
     { enabled: linesReady && players.length > 0 },
   );

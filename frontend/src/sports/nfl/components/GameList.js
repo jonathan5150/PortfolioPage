@@ -15,6 +15,8 @@ import { graderFor, picksForGame, seasonLoaderFor } from '../../shared/api/model
 import preloadImages from '../../shared/utils/preloadImages';
 import { headshotUrl } from '../../shared/api/endpoints';
 import ModelPanel from '../../shared/components/ModelPanel';
+import PatternsPanel from '../../shared/components/PatternsPanel';
+import { dayPatternsKey, loadDayPatterns } from '../../shared/api/dayPatterns';
 import { MODEL_NOTES } from '../../shared/components/modelNotes';
 import SettingsPanel from '../../shared/components/SettingsPanel';
 import SectionCount from '../../shared/components/SectionCount';
@@ -171,6 +173,8 @@ const GameList = ({
   // Games that start together share one container, headed by the start time.
   // Hidden games drop out of the list entirely.
   const shownGames = useMemo(() => games.filter((g) => !hiddenSet.has(g.id)), [games, hiddenSet]);
+  // the week's games shown (MODEL > PATTERNS)
+  const patternGames = useMemo(() => (weekGames || games).filter(isShown), [weekGames, games, isShown]);
 
   // Only counts while that game is actually in the list (switching weeks with a
   // game open shouldn't leave the new week faded).
@@ -246,6 +250,16 @@ const GameList = ({
           },
         })),
       ),
+      // MODEL > PATTERNS, last: the longest runs in the week's games shown,
+      // one game at a time, so it's usually ready when it's opened
+      ...(patternGames.length
+        ? [
+            {
+              key: `patterns:${dayPatternsKey('nfl', patternGames)}`,
+              run: () => loadDayPatterns({ lg: 'nfl', games: patternGames, background: true }),
+            },
+          ]
+        : []),
     ],
     { paused: hasLive && hasOpenGame },
   );
@@ -484,6 +498,8 @@ const GameList = ({
                 )}
               </ModelPanel>
             )}
+            {/* PATTERNS: the longest repeating runs in the week's games shown */}
+            {!loading && <PatternsPanel lg="nfl" games={patternGames} />}
             {!loading && <SettingsPanel />}
             {!loading && <LastUpdated />}
           </div>

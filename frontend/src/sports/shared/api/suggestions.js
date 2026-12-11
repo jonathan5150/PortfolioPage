@@ -117,14 +117,17 @@ export const findPattern = (seq) => {
 const sideWord = (c) => (c === 'O' ? 'over' : 'under');
 
 // every line worth a look, for the players on the toggle: { player, stat, prop }
-const candidatesOf = ({ lg, players, lineFor, tdPrice }) => {
+// needPrice: only lines DraftKings has a price on (a bet); PATTERNS takes any
+// line (ESPN keeps a finished game's lines but drops their prices)
+const candidatesOf = ({ lg, players, lineFor, tdPrice, needPrice = true }) => {
   const stats = PLAYER_STATS[lg] || [];
   const list = [];
   players.forEach((p) => {
     stats.forEach((s) => {
       if (!statFits(s, p.position)) return;
       const prop = lineFor(p, s);
-      if (prop && (has(prop.over) || has(prop.under))) list.push({ player: p, stat: s, prop });
+      if (prop && (needPrice ? has(prop.over) || has(prop.under) : has(prop.line)))
+        list.push({ player: p, stat: s, prop });
     });
     if (lg === 'nfl' && tdPrice && statFits(NFL_TD, p.position)) {
       const price = tdPrice(p);
@@ -320,10 +323,10 @@ export const reasonsFor = (pick) => {
 // lineFor(player, stat): his line with prices; tdPrice(player): his anytime
 // TD price (NFL). onProgress(done, of) while his games load.
 // the best-known players' games before this one (newest first), by player id
-const historiesOf = async ({ lg, game, pop, onProgress }) => {
+const historiesOf = async ({ lg, game, pop, onProgress, maxPlayers = MAX_PLAYERS }) => {
   const ranked = [...pop.entries()]
     .sort((a, b) => b[1] - a[1])
-    .slice(0, MAX_PLAYERS)
+    .slice(0, maxPlayers)
     .map(([id]) => id);
   const start = game.date ? new Date(game.date).getTime() : Infinity;
   let done = 0;
@@ -345,13 +348,23 @@ const historiesOf = async ({ lg, game, pop, onProgress }) => {
 
 // PATTERNS: the game's lines where a player's overs and unders have been
 // repeating (findPattern, over his last 20 games), longest-running first, up
-// to 10: [{ player, stat, prop, side (what the pattern says is due), price,
-// pattern, seq, games, popularity }]
-export const findPatterns = async ({ lg, game, players, lineFor, tdPrice = null, onProgress = null }) => {
-  const cands = candidatesOf({ lg, players, lineFor, tdPrice });
+// to 10 (limit): [{ player, stat, prop, side (what the pattern says is due),
+// price, pattern, seq, games, popularity }]. maxPlayers: how many of the
+// best-known players are looked at (MODEL > PATTERNS looks at fewer a game).
+export const findPatterns = async ({
+  lg,
+  game,
+  players,
+  lineFor,
+  tdPrice = null,
+  onProgress = null,
+  maxPlayers = MAX_PLAYERS,
+  limit = MAX_PICKS,
+}) => {
+  const cands = candidatesOf({ lg, players, lineFor, tdPrice, needPrice: false });
   if (!cands.length) return { found: [], looked: 0, lines: 0 };
   const pop = popularityOf(cands);
-  const histories = await historiesOf({ lg, game, pop, onProgress });
+  const histories = await historiesOf({ lg, game, pop, onProgress, maxPlayers });
   const found = cands
     .filter((c) => histories.has(c.player.id))
     .map((c) => {
@@ -376,7 +389,7 @@ export const findPatterns = async ({ lg, game, players, lineFor, tdPrice = null,
     })
     .filter(Boolean)
     .sort((a, b) => b.pattern.length - a.pattern.length || b.popularity - a.popularity)
-    .slice(0, MAX_PICKS * 4);
+    .slice(0, limit * 4);
   // two per player at most (his related stats often share one run)
   const perPlayer = new Map();
   const kept = found
@@ -384,7 +397,7 @@ export const findPatterns = async ({ lg, game, players, lineFor, tdPrice = null,
       perPlayer.set(f.player.id, (perPlayer.get(f.player.id) || 0) + 1);
       return perPlayer.get(f.player.id) <= PER_PLAYER;
     })
-    .slice(0, MAX_PICKS);
+    .slice(0, limit);
   return { found: kept, looked: histories.size, lines: cands.length };
 };
 
@@ -397,7 +410,10 @@ export const patternWords = (found) => {
   const unit = stat.key === 'td' ? 'touchdowns' : stat.label.toLowerCase();
   return [
     `${said}, repeating for his last ${pattern.length} games (${rounds} times round) against ${lineText} ${unit}.`,
-    `If it keeps going, ${side.toUpperCase()} is due next${has(price) ? '' : `, though DraftKings has no ${side} price for it`}.`,
+    // (no price on either side: a finished game, whose prices ESPN drops)
+    `If it keeps going, ${side.toUpperCase()} is due next${
+      has(price) || (!has(prop.over) && !has(prop.under)) ? '' : `, though DraftKings has no ${side} price for it`
+    }.`,
   ];
 };
 

@@ -362,6 +362,20 @@ export const getPlayerHistory = async (lg, playerId, season) => {
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 };
 
+// A finished game as a chart's last bar when its list doesn't have it (his
+// game log hasn't caught up yet, or the list is only the games before it), from
+// the box score: stats, or nothing when there are none (he didn't play).
+// count: the bars in all (the oldest drops out to make room).
+export const withFinalGame = (list, game, count, stats, opp) => {
+  if (game.status?.state !== 'post' || !stats || list.some((g) => g.id === String(game.id))) return list;
+  const prior = list.length >= count ? list.slice(list.length - count + 1) : list;
+  return [...prior, { id: String(game.id), date: game.date, opp, stats }];
+};
+
+// "vs BOS" / "@ BOS": a game from one side's point of view
+export const oppLabelOf = (game, side) =>
+  `${side === 'home' ? 'vs' : '@'} ${game[side === 'home' ? 'away' : 'home']?.team?.abbreviation || ''}`;
+
 // The games a chart shows for `game`: the last `count` before it, and for a
 // finished game the game itself as the last one. Oldest first.
 export const gamesForChart = (games, game, count = 10) => {

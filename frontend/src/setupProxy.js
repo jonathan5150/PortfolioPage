@@ -3,6 +3,8 @@
 // Create React App loads this file automatically; it is not part of the app bundle.
 const http = require('http');
 const https = require('https');
+const fs = require('fs');
+const path = require('path');
 
 const RULES = {
   '/espn/site': 'https://site.api.espn.com',
@@ -138,7 +140,41 @@ const modelApi = (prefix) => (req, res) => {
   upstream.end();
 };
 
+// SITE UPDATED (LastUpdated): the dev server shows the live site's last build
+// (the last push to main), so both say the same; the dev server's own start
+// time (public/build-info.json, written by npm start) if the live site can't
+// be reached.
+const LIVE_SITE = 'https://jonathanrainey.dev';
+const liveBuildInfo = (req, res) => {
+  const local = () => {
+    try {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(fs.readFileSync(path.join(__dirname, '..', 'public', 'build-info.json')));
+    } catch {
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end('{}');
+    }
+  };
+  https
+    .get(`${LIVE_SITE}/build-info.json`, { headers: { accept: 'application/json' }, timeout: 5000 }, (upstream) => {
+      if (upstream.statusCode !== 200) {
+        upstream.resume();
+        local();
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      upstream.pipe(res);
+    })
+    .on('timeout', function onTimeout() {
+      this.destroy(new Error('timed out'));
+    })
+    .on('error', () => {
+      if (!res.headersSent) local();
+    });
+};
+
 module.exports = function setupProxy(app) {
+  app.get('/build-info.json', liveBuildInfo);
   app.use('/api/model-picks', modelApi('model-picks'));
   app.use('/api/model-results', modelApi('model-results'));
   app.use('/api/trips', tripsApi);

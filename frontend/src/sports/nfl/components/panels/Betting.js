@@ -329,13 +329,23 @@ const Headshot = ({ player, team, size = '' }) => (
 // the anytime line drawn at one touchdown (gold bars made it; the price is in
 // the card's corner).
 const TD_STAT = { key: 'td', value: (st) => st.td || 0 };
-const TdChart = ({ history }) => {
+// current: a finished game's own bar, last ({ id, opp, tds }), ringed and labelled THIS
+const TdChart = ({ history, current = null }) => {
   if (!history?.length) return null;
   const games = history.map((g) => ({ id: g.id, dateLabel: g.date, opp: g.opp, stats: { td: g.tds } }));
+  if (current) games.push({ id: current.id, opp: current.opp, stats: { td: current.tds } });
   const scored = history.filter((g) => g.scored).length;
   return (
     <div aria-label={`Scored in ${scored} of ${history.length} games this season`}>
-      <PropChart games={games} stat={TD_STAT} line={0.5} atLeast={1} hideZero lineLabel="1+ TD" />
+      <PropChart
+        games={games}
+        stat={TD_STAT}
+        line={0.5}
+        atLeast={1}
+        hideZero
+        lineLabel="1+ TD"
+        currentId={current?.id}
+      />
     </div>
   );
 };
@@ -384,7 +394,18 @@ const TouchdownCard = ({ pick, game, large = false, onCollapse }) => {
         </div>
       </div>
       <SeasonRow stats={stats} />
-      <TdChart history={tdHistory} />
+      <TdChart
+        history={tdHistory}
+        current={
+          game.status?.state === 'post'
+            ? {
+                id: String(game.id),
+                opp: `${side === 'home' ? 'vs' : '@'} ${game[side === 'home' ? 'away' : 'home']?.team?.abbreviation || ''}`,
+                tds: scored || 0,
+              }
+            : null
+        }
+      />
       {td.factors.length > 0 && (
         <dl className="td-factors">
           {td.factors.map((f) => (
