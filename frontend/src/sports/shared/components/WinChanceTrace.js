@@ -95,7 +95,16 @@ const WinChanceTrace = ({ game, chances, shown = true }) => {
       <div className="win-chance-wash" style={side(game.home?.team, homeClip)} />
       <div className="win-chance-edge" style={edge(game.away?.team, awayClip)} />
       <div className="win-chance-edge" style={edge(game.home?.team, homeClip)} />
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        // live: the probability line stops where the grey now line starts
+        style={
+          game.status?.state === 'in'
+            ? { clipPath: `inset(0 calc(${(100 - (lastX / W) * 100).toFixed(2)}% + 2px) 0 0)` }
+            : undefined
+        }
+      >
         {/* the first time it shows, the whole trace is revealed left to right (Motion.scss) */}
         <polyline points={line} className="win-chance-line" pathLength="1" />
       </svg>
