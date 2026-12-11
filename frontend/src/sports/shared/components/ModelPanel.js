@@ -15,7 +15,7 @@ export { UNITS };
 
 const ModelPanel = ({ children, spreadLabel = 'Spread', marketOptions = null }) => {
   const [open, setOpen] = useState(false);
-  const [unit, setUnit] = useState(UNITS[0]);
+  const [unit, setUnit] = useState(100); // $100 a bet to start (the largest unit)
   const [scope, setScope] = useState('all');
   const [filter, setFilter] = useState('all');
   // ML LIMIT starts at -200: on every sport's graded season it made as much or
