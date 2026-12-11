@@ -318,21 +318,47 @@ export const getPlayerGames = async (lg, playerId, season) => {
       date: g.date,
       opp: `${g.atVs === '@' ? '@' : 'vs'} ${g.opponentAbbr || ''}`.trim(),
       result: g.result,
+      preseason: Boolean(g.isPreseason),
       stats: g.stats,
     }));
   } else {
     const log = await getLeagueGameLog(lg, playerId);
     games = (log.games || []).map((g) => ({
       id: g.id,
+      season,
       date: g.date,
       opp: g.opp,
       result: g.result,
+      preseason: Boolean(g.preseason),
       stats: statMap(log.names, g.stats),
     }));
   }
   const seen = new Set();
   return games
     .filter((g) => (seen.has(g.id) ? false : seen.add(g.id)))
+    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+};
+
+// More history for SUGGESTED: the NFL's two seasons (getPlayerGames), the
+// other leagues' this season and last; no preseason games. Newest first.
+export const getPlayerHistory = async (lg, playerId, season) => {
+  const now = await getPlayerGames(lg, playerId, season);
+  let before = [];
+  if (lg !== 'nfl' && season) {
+    const log = await getLeagueGameLog(lg, playerId, season - 1).catch(() => null);
+    before = (log?.games || []).map((g) => ({
+      id: g.id,
+      season: season - 1,
+      date: g.date,
+      opp: g.opp,
+      result: g.result,
+      preseason: Boolean(g.preseason),
+      stats: statMap(log.names, g.stats),
+    }));
+  }
+  const seen = new Set();
+  return [...now, ...before]
+    .filter((g) => !g.preseason && (seen.has(g.id) ? false : seen.add(g.id)))
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 };
 

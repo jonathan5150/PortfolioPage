@@ -484,8 +484,12 @@ export const getLeagueTeamLeaders = async (lg, teamId, date) => {
 };
 
 // A player's recent games, stats kept as ESPN shows them ("1-4" stays "1-4").
-export const getLeagueGameLog = async (lg, athleteId) => {
-  const json = await fetchJson(`${WEB(lg)}/athletes/${athleteId}/gamelog`, { ttlMs: 30 * MIN });
+// season: an earlier season's log (ESPN's year: 2026 is 2025-26); this
+// season's without it. preseason: the game was an exhibition.
+export const getLeagueGameLog = async (lg, athleteId, season = null) => {
+  const json = await fetchJson(`${WEB(lg)}/athletes/${athleteId}/gamelog${season ? `?season=${season}` : ''}`, {
+    ttlMs: season ? 12 * 60 * MIN : 30 * MIN,
+  });
   const meta = json?.events || {};
   const games = [];
   const seen = new Set();
@@ -502,6 +506,7 @@ export const getLeagueGameLog = async (lg, athleteId) => {
           opp: `${m.atVs === '@' ? '@' : 'vs'} ${m.opponent?.abbreviation || ''}`.trim(),
           result: m.gameResult || '',
           score: m.score || '',
+          preseason: /preseason/i.test(st?.displayName || ''),
           stats: ev.stats || [],
         });
       }),

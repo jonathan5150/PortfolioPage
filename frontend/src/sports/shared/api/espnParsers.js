@@ -501,6 +501,7 @@ export const parseGameLog = (json) => {
           date: meta.gameDate || null,
           week: meta.week ?? null,
           isPostseason: isPost,
+          isPreseason: /preseason/i.test(typeName),
           opponentAbbr: meta.opponent?.abbreviation || '',
           opponentId: meta.opponent?.id ? String(meta.opponent.id) : null,
           atVs: meta.atVs || '',

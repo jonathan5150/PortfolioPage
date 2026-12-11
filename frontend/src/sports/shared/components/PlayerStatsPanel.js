@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useAsyncData from '../hooks/useAsyncData';
 import TeamToggle from './TeamToggle';
 import { fmtOdds } from '../api/betting';
@@ -7,6 +7,7 @@ import {
   PLAYER_STATS,
   gamesForChart,
   getPlayerGames,
+  getPlayerHistory,
   getPlayerProps,
   getGameStats,
   madeLine,
@@ -16,6 +17,7 @@ import {
   statsInGame,
 } from '../api/playerProps';
 import { playerMarketsFor } from '../api/sportsbookOdds';
+import { SUGGESTED, MAX_PICKS, reasonsFor, suggestBets } from '../api/suggestions';
 import { getGamePlayers } from '../api/gamePlayers';
 import preloadImages from '../utils/preloadImages';
 import CountUp from '../motion/CountUp';
@@ -84,7 +86,17 @@ const Headshot = ({ lg, player, team, size = '' }) => (
 // atLeast (a "1+" market: anytime TD, to score a goal, a home run): the line
 // is drawn at that number, level with the top of a bar that just makes it,
 // rather than at the half point under it.
-export const PropChart = ({ games, stat, line, atLeast = null, currentId, lineLabel, hideZero = false }) => {
+// under: an UNDER bet's chart (SUGGESTED): gold where he stayed under it
+export const PropChart = ({
+  games,
+  stat,
+  line,
+  atLeast = null,
+  currentId,
+  lineLabel,
+  hideZero = false,
+  under = false,
+}) => {
   const values = games.map((g) => stat.value(g.stats || {}));
   const drawAt = has(atLeast) ? atLeast : line;
   const top = Math.max(1, drawAt ?? 0, ...values) * 1.18;
@@ -99,7 +111,7 @@ export const PropChart = ({ games, stat, line, atLeast = null, currentId, lineLa
         )}
         {games.map((g, i) => {
           const v = values[i];
-          const over = line === null || line === undefined ? true : v > line;
+          const over = line === null || line === undefined ? true : under ? v < line : v > line;
           return (
             <div
               key={g.id}
@@ -282,27 +294,159 @@ const PropRow = ({ lg, game, player, stat, prop, onOpen, boxStats }) => {
   );
 };
 
+// ---------- SUGGESTED: the best bets on the game's player lines ----------
+
+// the bet in words: "OVER 24.5", "UNDER 4.5", "1+" (an anytime / to-score market)
+const betText = (pick) =>
+  has(pick.prop.atLeast) && pick.side === 'over'
+    ? `${pick.prop.atLeast}+`
+    : `${pick.side.toUpperCase()} ${fmtLine(pick.prop.line)}`;
+
+// did it win, once the game is on: true / false, or null while it's open
+const outcome = (pick, stats, final) => {
+  if (!stats) return null;
+  const v = pick.stat.value(stats);
+  if (!Number.isFinite(v)) return null;
+  const over = madeLine(v, pick.prop);
+  if (pick.side === 'over') return over ? true : final ? false : null;
+  return over ? false : final ? true : null;
+};
+
+const SuggestedCard = ({ lg, game, pick, boxStats, onOpen }) => {
+  const { player } = pick;
+  const team = game[player.teamSide]?.team;
+  const games = useMemo(() => gamesForChart(pick.games, game, LAST), [pick.games, game]);
+  const won = outcome(pick, boxStats, game.status?.state === 'post');
+  return (
+    <div className="td-card prop-card suggest-card">
+      {won !== null && <span className={`pick-result ${won ? 'right' : 'wrong'}`} />}
+      <button type="button" className="suggest-head" onClick={onOpen} title="Open his chart in this stat">
+        <Headshot lg={lg} player={player} team={team} size="small" />
+        <span className="suggest-who">
+          <span className="player-name">{player.name}</span>
+          <span className="player-pos">
+            {player.position} ·{' '}
+            <span className="td-team-abbr" style={teamTextStyle(team)}>
+              {team?.abbreviation}
+            </span>
+          </span>
+        </span>
+        <span className="suggest-bet">
+          <span className="suggest-side">{betText(pick)}</span>
+          <span className="suggest-stat">{pick.stat.label}</span>
+          <span className="suggest-price">{fmtOdds(pick.price)}</span>
+        </span>
+      </button>
+      {games.length > 0 && (
+        <PropChart
+          games={games}
+          stat={pick.stat}
+          line={pick.prop.line}
+          atLeast={pick.prop.atLeast}
+          lineLabel={lineNumber(pick.prop)}
+          hideZero={pick.stat.key === 'td'}
+          under={pick.side === 'under'}
+        />
+      )}
+      <ul className="suggest-reasons">
+        {reasonsFor(pick).map((r) => (
+          <li key={r} className={/^PATTERN/.test(r) ? 'pattern' : ''}>
+            {r}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+// how picks like these did when tested on this season's finished games
+// (suggestions.js, TUNE)
+const TESTED = {
+  nba: "Tested on 352 of this season's finished NBA games, picks like these won 52%: about even after the bookmaker's cut, unders a little ahead of overs.",
+  nhl: "Tested on 457 of this season's finished NHL games, picks like these lost about 6% a bet: hockey props are hard to beat.",
+  nfl: 'Not tested on the NFL yet: there are no past prices to test against.',
+  mlb: "Not tested on MLB yet: the season's over.",
+};
+
+const SuggestedPicks = ({ lg, game, players, lineFor, tdPrice, linesReady, boxData, onOpen, teamSide }) => {
+  const [progress, setProgress] = useState(null);
+  const ids = players.map((p) => p.id).join(',');
+  const result = useAsyncData(
+    () => suggestBets({ lg, game, players, lineFor, tdPrice, onProgress: (done, of) => setProgress({ done, of }) }),
+    [lg, game.id, ids, lineFor, tdPrice],
+    { enabled: linesReady && players.length > 0 },
+  );
+  if (!linesReady || (result.loading && !result.data)) {
+    return (
+      <div className="bet-message breathing">
+        {progress && progress.of
+          ? `Looking through ${progress.of} players' games… ${progress.done} of ${progress.of}`
+          : 'Looking through the player lines…'}
+      </div>
+    );
+  }
+  if (result.error && !result.data)
+    return <div className="bet-message small">Couldn't build the suggestions right now.</div>;
+  const { picks = [], lines = 0, looked = 0 } = result.data || {};
+  if (!lines) {
+    return (
+      <div className="bet-message small">
+        DraftKings has no player lines for {teamSide === 'all' ? 'this game' : 'this team'}
+        {game.status?.state === 'post' ? '' : ' yet'}, so there's nothing to suggest.
+      </div>
+    );
+  }
+  if (!picks.length) {
+    return (
+      <div className="bet-message small">
+        Nothing stands out: none of the {lines} lines looked worth more than its price after weighing {looked} players'
+        games.
+      </div>
+    );
+  }
+  return (
+    <div className="suggest-list">
+      <div className="suggest-intro">
+        {picks.length === MAX_PICKS ? 'The 10 best' : `${picks.length} of the best`} bets from {lines} DraftKings lines,
+        weighed against {looked} players' games: their last 10, the season, this matchup, their form and any repeating
+        pattern. {TESTED[lg] || ''} Not betting advice.
+      </div>
+      {picks.map((pick) => (
+        <SuggestedCard
+          key={`${pick.player.id}-${pick.stat.key}`}
+          lg={lg}
+          game={game}
+          pick={pick}
+          boxStats={boxData?.[pick.player.id]}
+          onOpen={() => onOpen(pick)}
+        />
+      ))}
+    </div>
+  );
+};
+
 // ---------- loaded ahead (useBackgroundPrefetch) ----------
 
-// What PLAYER STATS opens on: both rosters, the game's lines, and (for the
-// first stat's ALL PLAYERS list) each listed player's games and headshot.
+// What PLAYER STATS opens on (SUGGESTED): both rosters, the game's lines,
+// and the games (this season and last) and headshots of the players with the
+// most lines, the ones SUGGESTED looks at first.
 export const prefetchPlayerStats = async (lg, game, { logs = 12 } = {}) => {
   const final = game.status?.state === 'post';
   const [players, props] = await Promise.all([
     getGamePlayers(lg, game),
     getPlayerProps(lg, game.id, { final }).catch(() => null),
   ]);
-  const stat = (PLAYER_STATS[lg] || [])[0];
-  if (!stat || !props) return;
+  if (!props || !logs) return;
+  const lines = (p) => Object.keys(props[p.id] || {}).length;
   const listed = players
-    .filter((p) => statFits(stat, p.position) && propFor(props, p.id, stat))
-    .sort((a, b) => propFor(props, b.id, stat).line - propFor(props, a.id, stat).line)
+    .filter((p) => lines(p) > 0)
+    .sort((a, b) => lines(b) - lines(a))
     .slice(0, logs);
   preloadImages(listed.map((p) => headshotOf(lg, p)));
   // one at a time: it's background work
   for (const p of listed) {
     // eslint-disable-next-line no-await-in-loop
-    await getPlayerGames(lg, p.id, game.season).catch(() => null);
+    await getPlayerHistory(lg, p.id, game.season).catch(() => null);
   }
 };
 
@@ -313,7 +457,8 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   const final = game.status?.state === 'post';
   const [teamSide, setTeamSide] = useState('all');
   const [playerId, setPlayerId] = useState(null); // null: ALL PLAYERS
-  const [statKey, setStatKey] = useState(extra ? extra.key : stats[0]?.key);
+  // SUGGESTED first: the best bets on the game's lines
+  const [statKey, setStatKey] = useState(SUGGESTED.key);
 
   const roster = useAsyncData(() => getGamePlayers(lg, game), [lg, game.id, game.away?.teamId, game.home?.teamId]);
   // this game's box score (once it starts), for the green corners; every 30
@@ -356,7 +501,11 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   // STAT comes first: every stat any of the team's (or both teams') players has
   const options = useMemo(() => {
     const list = stats.filter((s) => players.some((p) => statFits(s, p.position)));
-    return extra ? [{ key: extra.key, label: extra.label, extra: true }, ...list] : list;
+    return [
+      { ...SUGGESTED, suggested: true },
+      ...(extra ? [{ key: extra.key, label: extra.label, extra: true }] : []),
+      ...list,
+    ];
   }, [stats, extra, players]);
   const stat = options.find((s) => s.key === statKey) || options[0] || null;
 
@@ -364,7 +513,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   // for ANYTIME TD a price), biggest line (or best price) first. A stat no one
   // has a line in lists everyone it applies to, so their games still show.
   const ordered = useMemo(() => {
-    if (!stat) return [];
+    if (!stat || stat.suggested) return [];
     const fitting = players.filter((p) => (stat.extra ? extra.fits(p.position) : statFits(stat, p.position)));
     const rank = stat.extra ? (p) => extra.price?.(p) ?? null : (p) => lineFor(p, stat)?.line ?? null;
     const offered = fitting.filter((p) => rank(p) !== null);
@@ -408,9 +557,34 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
     </optgroup>
   );
 
+  // the NFL's anytime TD prices, for SUGGESTED (extra is a new object every
+  // render: read through a ref, so the suggestions aren't worked out again)
+  const extraRef = useRef(extra);
+  extraRef.current = extra;
+  const hasTd = Boolean(extra?.price);
+  const tdPriceOf = useCallback((p) => extraRef.current?.price?.(p) ?? null, []);
+  const tdPrice = hasTd ? tdPriceOf : null;
+
   let body;
   if (!stat) body = null;
-  else if (stat.extra) body = player ? extra.player(player) : extra.all(teamSide);
+  else if (stat.suggested) {
+    body = (
+      <SuggestedPicks
+        lg={lg}
+        game={game}
+        players={players}
+        lineFor={lineFor}
+        tdPrice={tdPrice}
+        linesReady={Boolean(props.data) && Boolean(roster.data)}
+        boxData={box.data}
+        teamSide={teamSide}
+        onOpen={(pick) => {
+          setStatKey(pick.stat.key);
+          setPlayerId(pick.player.id);
+        }}
+      />
+    );
+  } else if (stat.extra) body = player ? extra.player(player) : extra.all(teamSide);
   else if (roster.loading && !roster.data) body = <div className="bet-message breathing">Loading players…</div>;
   else if (player) {
     body = (
@@ -480,6 +654,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
             value={player?.id || ''}
             onChange={(e) => setPlayerId(e.target.value || null)}
             aria-label="Player"
+            disabled={Boolean(stat?.suggested)}
           >
             <option value="">ALL PLAYERS</option>
             {teamSide === 'all' ? ['away', 'home'].map(teamGroup) : teamGroup(teamSide)}
