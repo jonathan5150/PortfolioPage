@@ -17,7 +17,15 @@ import {
   statsInGame,
 } from '../api/playerProps';
 import { playerMarketsFor } from '../api/sportsbookOdds';
-import { SUGGESTED, MAX_PICKS, reasonsFor, suggestBets } from '../api/suggestions';
+import {
+  SUGGESTED,
+  PATTERNS,
+  MAX_PICKS,
+  findPatterns,
+  patternWords,
+  reasonsFor,
+  suggestBets,
+} from '../api/suggestions';
 import { getGamePlayers } from '../api/gamePlayers';
 import preloadImages from '../utils/preloadImages';
 import CountUp from '../motion/CountUp';
@@ -102,7 +110,8 @@ export const PropChart = ({
   const top = Math.max(1, drawAt ?? 0, ...values) * 1.18;
   const pct = (v) => `${Math.max(0, Math.min(100, (v / top) * 100))}%`;
   return (
-    <div className="prop-chart">
+    // more than 10 games (a long PATTERNS run): smaller numbers and labels
+    <div className={`prop-chart ${games.length > LAST ? 'dense' : ''}`}>
       <div className="prop-chart-bars">
         {line !== null && line !== undefined && (
           <div className="prop-chart-line" style={{ bottom: pct(drawAt) }}>
@@ -425,6 +434,113 @@ const SuggestedPicks = ({ lg, game, players, lineFor, tdPrice, linesReady, boxDa
   );
 };
 
+// ---------- PATTERNS: repeating overs and unders, longest first ----------
+
+const PatternCard = ({ lg, game, found, boxStats, onOpen }) => {
+  const { player } = found;
+  const team = game[player.teamSide]?.team;
+  // the chart reaches back over the whole run when it's longer than 10 games (up to 20)
+  const span = Math.min(20, Math.max(LAST, found.pattern.length));
+  const games = useMemo(() => gamesForChart(found.games, game, span), [found.games, game, span]);
+  const won = has(found.price) ? outcome(found, boxStats, game.status?.state === 'post') : null;
+  return (
+    <div className="td-card prop-card suggest-card pattern-card">
+      {won !== null && <span className={`pick-result ${won ? 'right' : 'wrong'}`} />}
+      <button type="button" className="suggest-head" onClick={onOpen} title="Open his chart in this stat">
+        <Headshot lg={lg} player={player} team={team} size="small" />
+        <span className="suggest-who">
+          <span className="player-name">{player.name}</span>
+          <span className="player-pos">
+            {player.position} ·{' '}
+            <span className="td-team-abbr" style={teamTextStyle(team)}>
+              {team?.abbreviation}
+            </span>
+          </span>
+        </span>
+        <span className="suggest-bet">
+          <span className="suggest-side">{betText(found)}</span>
+          <span className="suggest-stat">{found.stat.label}</span>
+          <span className="suggest-price">{has(found.price) ? fmtOdds(found.price) : 'no price'}</span>
+        </span>
+      </button>
+      {games.length > 0 && (
+        <PropChart
+          games={games}
+          stat={found.stat}
+          line={found.prop.line}
+          atLeast={found.prop.atLeast}
+          lineLabel={lineNumber(found.prop)}
+          hideZero={found.stat.key === 'td'}
+        />
+      )}
+      <ul className="suggest-reasons">
+        {patternWords(found).map((r, i) => (
+          <li key={r} className={i === 0 ? 'pattern' : ''}>
+            {r}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+const PatternList = ({ lg, game, players, lineFor, tdPrice, linesReady, boxData, onOpen, teamSide }) => {
+  const [progress, setProgress] = useState(null);
+  const ids = players.map((p) => p.id).join(',');
+  const result = useAsyncData(
+    () => findPatterns({ lg, game, players, lineFor, tdPrice, onProgress: (done, of) => setProgress({ done, of }) }),
+    [lg, game.id, ids, lineFor, tdPrice],
+    { enabled: linesReady && players.length > 0 },
+  );
+  if (!linesReady || (result.loading && !result.data)) {
+    return (
+      <div className="bet-message breathing">
+        {progress && progress.of
+          ? `Looking for patterns in ${progress.of} players' games… ${progress.done} of ${progress.of}`
+          : 'Looking through the player lines…'}
+      </div>
+    );
+  }
+  if (result.error && !result.data)
+    return <div className="bet-message small">Couldn't look for patterns right now.</div>;
+  const { found = [], lines = 0, looked = 0 } = result.data || {};
+  if (!lines) {
+    return (
+      <div className="bet-message small">
+        DraftKings has no player lines for {teamSide === 'all' ? 'this game' : 'this team'}
+        {game.status?.state === 'post' ? '' : ' yet'}, so there are no patterns to look for.
+      </div>
+    );
+  }
+  if (!found.length) {
+    return (
+      <div className="bet-message small">
+        No repeating patterns in {looked} players' last {20} games against their {lines} lines.
+      </div>
+    );
+  }
+  return (
+    <div className="suggest-list">
+      <div className="suggest-intro">
+        {found.length === MAX_PICKS ? 'The 10 longest' : `${found.length}`} repeating over / under{' '}
+        {found.length === 1 ? 'run' : 'runs'} against this game's DraftKings lines, longest first: the same order of
+        overs and unders coming round at least twice. Each shows what's due if it keeps going. A pattern isn't a
+        prediction: in testing, picks that followed one did no better than the rest.
+      </div>
+      {found.map((f) => (
+        <PatternCard
+          key={`${f.player.id}-${f.stat.key}`}
+          lg={lg}
+          game={game}
+          found={f}
+          boxStats={boxData?.[f.player.id]}
+          onOpen={() => onOpen(f)}
+        />
+      ))}
+    </div>
+  );
+};
+
 // ---------- loaded ahead (useBackgroundPrefetch) ----------
 
 // What PLAYER STATS opens on (SUGGESTED): both rosters, the game's lines,
@@ -503,6 +619,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
     const list = stats.filter((s) => players.some((p) => statFits(s, p.position)));
     return [
       { ...SUGGESTED, suggested: true },
+      { ...PATTERNS, patterns: true },
       ...(extra ? [{ key: extra.key, label: extra.label, extra: true }] : []),
       ...list,
     ];
@@ -513,7 +630,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   // for ANYTIME TD a price), biggest line (or best price) first. A stat no one
   // has a line in lists everyone it applies to, so their games still show.
   const ordered = useMemo(() => {
-    if (!stat || stat.suggested) return [];
+    if (!stat || stat.suggested || stat.patterns) return [];
     const fitting = players.filter((p) => (stat.extra ? extra.fits(p.position) : statFits(stat, p.position)));
     const rank = stat.extra ? (p) => extra.price?.(p) ?? null : (p) => lineFor(p, stat)?.line ?? null;
     const offered = fitting.filter((p) => rank(p) !== null);
@@ -581,6 +698,23 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
         onOpen={(pick) => {
           setStatKey(pick.stat.key);
           setPlayerId(pick.player.id);
+        }}
+      />
+    );
+  } else if (stat.patterns) {
+    body = (
+      <PatternList
+        lg={lg}
+        game={game}
+        players={players}
+        lineFor={lineFor}
+        tdPrice={tdPrice}
+        linesReady={Boolean(props.data) && Boolean(roster.data)}
+        boxData={box.data}
+        teamSide={teamSide}
+        onOpen={(f) => {
+          setStatKey(f.stat.key);
+          setPlayerId(f.player.id);
         }}
       />
     );
@@ -654,7 +788,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
             value={player?.id || ''}
             onChange={(e) => setPlayerId(e.target.value || null)}
             aria-label="Player"
-            disabled={Boolean(stat?.suggested)}
+            disabled={Boolean(stat?.suggested || stat?.patterns)}
           >
             <option value="">ALL PLAYERS</option>
             {teamSide === 'all' ? ['away', 'home'].map(teamGroup) : teamGroup(teamSide)}

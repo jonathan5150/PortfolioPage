@@ -6160,6 +6160,23 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   text-align: center;
 }
 
+/* a chart of more than 10 games (a long PATTERNS run, up to 20) */
+.nfl-data-container .prop-chart.dense .prop-chart-bars,
+.nfl-data-container .prop-chart.dense .prop-chart-labels {
+  gap: 2px;
+}
+
+.nfl-data-container .prop-chart.dense .prop-chart-value {
+  font-size: 8px;
+}
+
+.nfl-data-container .prop-chart.dense .prop-chart-label span {
+  overflow: hidden;
+  font-size: 6.5px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
 .nfl-data-container .prop-chart-label.current .td-history-date {
   color: #ffffff;
   font-weight: 800;

@@ -17,6 +17,8 @@ import { PLAYER_STATS, statFits, getPlayerHistory, madeLine } from './playerProp
 import { runWithConcurrency } from './http';
 
 export const SUGGESTED = { key: 'suggested', label: 'SUGGESTED' };
+export const PATTERNS = { key: 'patterns', label: 'PATTERNS' };
+const PATTERN_GAMES = 20; // how far back a run is followed
 export const MAX_PICKS = 10;
 const MAX_PLAYERS = 18; // the best-known players looked at
 const PER_PLAYER = 2;
@@ -317,11 +319,8 @@ export const reasonsFor = (pick) => {
 // The game's suggestions: [{ player, stat, prop, side, price, p, fair, ev, facts }]
 // lineFor(player, stat): his line with prices; tdPrice(player): his anytime
 // TD price (NFL). onProgress(done, of) while his games load.
-export const suggestBets = async ({ lg, game, players, lineFor, tdPrice = null, onProgress = null, tune = null }) => {
-  const T = tune ? { ...TUNE, ...tune } : TUNE;
-  const cands = candidatesOf({ lg, players, lineFor, tdPrice });
-  if (!cands.length) return { picks: [], looked: 0, lines: 0 };
-  const pop = popularityOf(cands);
+// the best-known players' games before this one (newest first), by player id
+const historiesOf = async ({ lg, game, pop, onProgress }) => {
   const ranked = [...pop.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, MAX_PLAYERS)
@@ -341,6 +340,73 @@ export const suggestBets = async ({ lg, game, players, lineFor, tdPrice = null, 
   results.forEach((r) => {
     if (r.ok) histories.set(r.value[0], r.value[1]);
   });
+  return histories;
+};
+
+// PATTERNS: the game's lines where a player's overs and unders have been
+// repeating (findPattern, over his last 20 games), longest-running first, up
+// to 10: [{ player, stat, prop, side (what the pattern says is due), price,
+// pattern, seq, games, popularity }]
+export const findPatterns = async ({ lg, game, players, lineFor, tdPrice = null, onProgress = null }) => {
+  const cands = candidatesOf({ lg, players, lineFor, tdPrice });
+  if (!cands.length) return { found: [], looked: 0, lines: 0 };
+  const pop = popularityOf(cands);
+  const histories = await historiesOf({ lg, game, pop, onProgress });
+  const found = cands
+    .filter((c) => histories.has(c.player.id))
+    .map((c) => {
+      const games = histories.get(c.player.id);
+      const seq = games
+        .slice(0, PATTERN_GAMES)
+        .reverse()
+        .map((g) => (madeLine(c.stat.value(g.stats || {}), c.prop) ? 'O' : 'U'))
+        .join('');
+      const pattern = findPattern(seq);
+      if (!pattern) return null;
+      const side = pattern.next === 'O' ? 'over' : 'under';
+      return {
+        ...c,
+        side,
+        price: side === 'over' ? c.prop.over : c.prop.under,
+        pattern,
+        seq,
+        games,
+        popularity: pop.get(c.player.id) || 0,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.pattern.length - a.pattern.length || b.popularity - a.popularity)
+    .slice(0, MAX_PICKS * 4);
+  // two per player at most (his related stats often share one run)
+  const perPlayer = new Map();
+  const kept = found
+    .filter((f) => {
+      perPlayer.set(f.player.id, (perPlayer.get(f.player.id) || 0) + 1);
+      return perPlayer.get(f.player.id) <= PER_PLAYER;
+    })
+    .slice(0, MAX_PICKS);
+  return { found: kept, looked: histories.size, lines: cands.length };
+};
+
+// the pattern in plain words
+export const patternWords = (found) => {
+  const { pattern, side, prop, stat, price } = found;
+  const said = pattern.cycle.split('').map(sideWord).join(', ');
+  const rounds = Math.floor(pattern.length / pattern.cycle.length);
+  const lineText = has(prop.atLeast) ? `${prop.atLeast}+` : fmt(prop.line);
+  const unit = stat.key === 'td' ? 'touchdowns' : stat.label.toLowerCase();
+  return [
+    `${said}, repeating for his last ${pattern.length} games (${rounds} times round) against ${lineText} ${unit}.`,
+    `If it keeps going, ${side.toUpperCase()} is due next${has(price) ? '' : `, though DraftKings has no ${side} price for it`}.`,
+  ];
+};
+
+export const suggestBets = async ({ lg, game, players, lineFor, tdPrice = null, onProgress = null, tune = null }) => {
+  const T = tune ? { ...TUNE, ...tune } : TUNE;
+  const cands = candidatesOf({ lg, players, lineFor, tdPrice });
+  if (!cands.length) return { picks: [], looked: 0, lines: 0 };
+  const pop = popularityOf(cands);
+  const histories = await historiesOf({ lg, game, pop, onProgress });
   const opponentOf = (p) => game[p.teamSide === 'away' ? 'home' : 'away']?.team?.abbreviation || null;
   const weighed = cands
     .filter((c) => histories.has(c.player.id))
