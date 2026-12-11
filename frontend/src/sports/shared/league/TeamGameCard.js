@@ -16,8 +16,6 @@ import TeamStatsCompare from '../components/TeamStatsCompare';
 import { DRAWER_TRANSITION, PANEL_TRANSITION } from '../utils/detailsTiming';
 
 const accent = (team) => washOut(getTeamColor(team) || 'rgba(120,120,120,0.6)', 0.15).replace(/[\d.]+\)$/, '1)');
-const startTime = (game) =>
-  game.date ? new Date(game.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'TBD';
 
 const gridStyle = {
   display: 'grid',
@@ -181,16 +179,6 @@ const useWinChances = (lg, game, enabled) => {
   };
 };
 
-const InfoBar = ({ game }) => (
-  <div className="kickoff-bar league-info-bar">
-    <span className="kickoff-when">{startTime(game)}</span>
-    <span className="kickoff-where" title={game.venue}>
-      {game.venue || '—'}
-    </span>
-    <span className="kickoff-sky">{game.broadcast || ''}</span>
-  </div>
-);
-
 // MLB probable starters and NHL probable goalies (pregame); NBA shows nothing
 // here before a game
 const Starters = ({ lg, game }) => {
@@ -343,8 +331,6 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
       {liveRow}
       <InfoDrawer open={board} pinned={pinned}>
         {pre ? <Starters lg={lg} game={game} /> : <Linescore lg={lg} game={game} chances={chances} shown={board} />}
-        {/* the day, time and arena: not under a live game's scoreboard */}
-        {state !== 'in' && <InfoBar game={game} />}
       </InfoDrawer>
     </div>
   );

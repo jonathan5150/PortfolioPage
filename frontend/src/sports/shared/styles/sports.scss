@@ -5311,6 +5311,7 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
   inset: 0;
   border-radius: inherit;
   filter: saturate(1.45) brightness(1.08);
+  opacity: 0.95; /* the team colours very slightly faded (the edges stay as they are) */
 }
 
 .nfl-data-container .win-chance-edge {

@@ -444,6 +444,10 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
       ))}
       <InfoDrawer open={board} pinned={showBoards}>
         <Linescore game={game} chances={summary.data?.winChances} shown={board} />
+      </InfoDrawer>
+      {/* when, where and the weather: only on the game that's open (a
+          scoreboard kept open by SHOW SCOREBOARDS shows without it) */}
+      <InfoDrawer open={showLinescore}>
         <KickoffBar
           game={game}
           label={game.status.shortDetail || 'Final'}

@@ -27,6 +27,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
+const { execFile } = require('child_process');
 
 const DIR = __dirname;
 const CONFIG_PATH = path.join(DIR, 'config.json');
@@ -36,15 +37,33 @@ const MAX_EVENTS = 300;
 const MAX_BODY = 16 * 1024;
 const MESSAGES_PER_MINUTE = 20;
 
-// Effort: the panel's drop-down saves a level in config.json, and
-// start-voice.ps1 starts the next voice session with --effort at that level.
-// A running session's effort can't be changed from here (only /effort typed
-// in its terminal does that). SESSION_EFFORT: what this session started with.
+// Effort: the panel's drop-down saves a level in config.json (start-voice.ps1
+// starts the next voice session with --effort at that level) and, since a
+// running session only changes its effort through /effort typed in its
+// terminal, types "/effort <level>" there (type-into-session.ps1, into the
+// console of this server's parent, the claude.exe session). Jonathan asked
+// for that on Dec 11; it's the only thing ever typed there.
+// sessionEffort: what this session runs at (started with, or typed since).
 const EFFORTS = ['default', 'low', 'medium', 'high', 'xhigh', 'max'];
 const validEffort = (v) => (EFFORTS.includes(v) ? v : 'default');
 let savedEffort = validEffort(CONFIG.effort);
-const SESSION_EFFORT = validEffort(process.env.CLAUDE_VOICE_EFFORT);
-const effortInfo = () => ({ effort: savedEffort, sessionEffort: SESSION_EFFORT });
+let sessionEffort = validEffort(process.env.CLAUDE_VOICE_EFFORT);
+const effortInfo = () => ({ effort: savedEffort, sessionEffort });
+
+const TYPER = path.join(DIR, 'type-into-session.ps1');
+// level: one of EFFORTS (checked by the caller), so nothing else can be typed
+const typeEffort = (level) =>
+  new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', TYPER, '-TargetPid', String(process.ppid), '-Text', `/effort ${level}`],
+      { timeout: 20000, windowsHide: true },
+      (err, stdout) => {
+        const out = String(stdout || '').trim();
+        resolve(!err && /^ok\b/.test(out) ? null : err?.message || out || 'no answer');
+      },
+    );
+  });
 
 // Usage: the session's status line (statusline.js) saves the plan's 5-hour and
 // weekly usage in status.json; the panel shows it under the chat's title.
@@ -426,11 +445,20 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     savedEffort = body.level;
+    // and now, in the running session: /effort typed into its terminal
+    let typed = false;
+    let typeError = null;
+    if (connected && body.level !== 'default') {
+      typeError = await typeEffort(body.level);
+      typed = !typeError;
+      if (typed) sessionEffort = body.level;
+      log(typed ? `typed /effort ${body.level} into the session` : `could not type /effort: ${typeError}`);
+    }
     // not part of the chat: keeps every open panel's drop-down in step
     const data = JSON.stringify({ type: 'effort', ...effortInfo() });
     streams.forEach((s) => s.write(`event: effort\ndata: ${data}\n\n`));
     log(`effort for the next start: ${savedEffort}`);
-    sendJson(res, 200, { ok: true, ...effortInfo() });
+    sendJson(res, 200, { ok: true, typed, typeError, ...effortInfo() });
     return;
   }
 

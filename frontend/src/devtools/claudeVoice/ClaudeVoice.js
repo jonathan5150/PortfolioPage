@@ -32,8 +32,8 @@ const SAY_RETRY = /^(retry|redo|try again|again|no|nope|start over)\b/i;
 const SAY_CANCEL = /^(cancel|never ?mind|forget it|stop)\b/i;
 const STOP_WORDS = /^(stop|stop listening|pause|that's all|that is all|hands free off|hands-free off)[.!]?$/i;
 const SpeechRecognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
-// effort for the voice session: saved on the PC; start-voice.ps1 starts the
-// next session at it (a running session's effort can't be changed from here)
+// effort for the voice session: saved on the PC (start-voice.ps1 starts the
+// next session at it) and typed into the running session as /effort (server.js)
 // (no "default" choice: a session started without --effort uses Claude Code's
 // own level, medium unless changed there, and the drop-down shows that level)
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -754,6 +754,13 @@ const ClaudeVoice = () => {
     try {
       const r = await post('/effort', { level });
       setEffort({ effort: r.effort, sessionEffort: r.sessionEffort });
+      if (r.typed) {
+        note(
+          `Effort set to ${EFFORT_LABEL[r.effort]}: typed /effort ${r.effort} into the voice terminal, so Claude uses it from your next message (and on the next start).`,
+          'effort',
+        );
+        return;
+      }
       note(
         r.effort === nowEffort
           ? `Effort is already ${EFFORT_LABEL[r.effort]}: that's what Claude is using now.`
@@ -972,7 +979,7 @@ const ClaudeVoice = () => {
                     className="cv-effort-select"
                     value={shownEffort}
                     onChange={(e) => pickEffort(e.target.value)}
-                    title={`Effort for the next start of the voice session (this one: ${EFFORT_LABEL[nowEffort]})`}
+                    title={`Effort: typed into the running voice session as /effort, and used for its next start (now: ${EFFORT_LABEL[nowEffort]})`}
                     aria-label="Effort for the next voice session"
                   >
                     {EFFORTS.map((level) => (
