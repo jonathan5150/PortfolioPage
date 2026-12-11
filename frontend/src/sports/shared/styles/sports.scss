@@ -442,6 +442,16 @@
   color: rgba(255, 255, 255, 0.7);
 }
 
+.nfl-data-container .prediction-record-row.with-profit {
+  /* the day's / week's results: label, W-L, %, then that line's profit */
+  grid-template-columns: 1fr auto 44px 72px;
+}
+
+.nfl-data-container .prediction-record-profit {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 /* betting results: every pick as a flat $10 bet */
 
 .nfl-data-container .bet-results {

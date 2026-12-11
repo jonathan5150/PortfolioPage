@@ -219,16 +219,18 @@ export const SkippedNote = ({ minOdds, skipped }) =>
 export const countSkipped = (bets, minOdds) => (minOdds ? bets.filter((b) => !allowed(b, minOdds)).length : 0);
 
 // The period's profit, with each bet behind SHOW EACH BET.
-export const PeriodProfit = ({ days, period, stake, minOdds, skipped }) => {
+export const PeriodProfit = ({ days, period, stake, minOdds, skipped, showTotal = true }) => {
   const [showBets, setShowBets] = useState(false);
   const periodProfit = days.reduce((sum, d) => sum + d.profit, 0);
   if (!days.length) return <div className="prediction-record-loading">No graded bets yet.</div>;
   return (
     <div className="bet-results">
-      <div className="bet-row bet-total bet-week">
-        <span>{period} PROFIT</span>
-        <span className={`bet-return ${tone(periodProfit)}`}>{signedMoney(periodProfit)}</span>
-      </div>
+      {showTotal && (
+        <div className="bet-row bet-total bet-week">
+          <span>{period} PROFIT</span>
+          <span className={`bet-return ${tone(periodProfit)}`}>{signedMoney(periodProfit)}</span>
+        </div>
+      )}
       <SkippedNote minOdds={minOdds} skipped={skipped} />
       <button
         type="button"
@@ -312,15 +314,23 @@ export const ModelResults = ({
   );
 
   const rows = markets.map(({ key, label }) => {
-    const rec = { W: 0, L: 0 };
+    const rec = { W: 0, L: 0, profit: 0 };
     (graded.data || []).forEach((g) => {
       const result = scope === 'all' ? g[key] : inScope(g.bets, scope).find((b) => b.key === key)?.result;
       if (result === 'W' || result === 'L') rec[result] += 1;
+      // each market's profit, at the unit size (the ML limit leaves out the
+      // moneylines priced shorter than it)
+      const bet = inScope(g.bets, scope).find((b) => b.key === key);
+      if (bet && allowed(bet, minOdds)) rec.profit += betReturn(stake, bet.price, bet.result) - stake;
     });
     return { key, label, ...rec };
   });
   const gradedById = Object.fromEntries((graded.data || []).map((g) => [g.id, g]));
-  const total = rows.reduce((acc, r) => ({ W: acc.W + r.W, L: acc.L + r.L }), { W: 0, L: 0 });
+  const total = rows.reduce((acc, r) => ({ W: acc.W + r.W, L: acc.L + r.L, profit: acc.profit + r.profit }), {
+    W: 0,
+    L: 0,
+    profit: 0,
+  });
   const word = period.toLowerCase();
   const days = betDays(finished, gradedById, filter, stake, minOdds, scope);
   const skipped = countSkipped(
@@ -339,8 +349,12 @@ export const ModelResults = ({
         ) : (
           <>
             <div className="prediction-record-rows">
-              {[...rows, { key: 'all', label: 'Total', ...total }].map((r) => (
-                <div key={r.key} className={`prediction-record-row ${r.key === 'all' ? 'total' : ''}`}>
+              {/* the MARKET filter picks which lines show, as in SEASON TO DATE */}
+              {(filter === 'all'
+                ? [...rows, { key: 'all', label: 'Total', ...total }]
+                : rows.filter((r) => r.key === filter)
+              ).map((r) => (
+                <div key={r.key} className={`prediction-record-row with-profit ${r.key === 'all' ? 'total' : ''}`}>
                   <span className="prediction-record-label">{r.label}</span>
                   <span className="prediction-record-wl">
                     {r.W}-{r.L}
@@ -348,10 +362,21 @@ export const ModelResults = ({
                   <span className="prediction-record-pct">
                     <CountUp value={pct(r)} />
                   </span>
+                  <span className={`prediction-record-profit bet-return ${tone(r.profit)}`}>
+                    {signedMoney(r.profit)}
+                  </span>
                 </div>
               ))}
             </div>
-            <PeriodProfit days={days} period={period} stake={stake} minOdds={minOdds} skipped={skipped} />
+            {/* each line's profit is on it: no separate period profit here */}
+            <PeriodProfit
+              days={days}
+              period={period}
+              stake={stake}
+              minOdds={minOdds}
+              skipped={skipped}
+              showTotal={false}
+            />
             {finished.length > graded.data.length && (
               <div className="model-filter-note">
                 {finished.length - graded.data.length} finished{' '}
