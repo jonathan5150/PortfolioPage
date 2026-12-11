@@ -117,8 +117,31 @@ const KickoffBar = ({ game, label, altLabel }) => {
   );
 };
 
-const startTime = (game) =>
-  game.date ? new Date(game.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'TBD';
+// A live game's line above its team cells (GameList), in place of the kickoff
+// bar it no longer has: its start time, then the TV network, the temperature
+// and the wind, in the kickoff bar's four columns.
+export const LiveInfoRow = ({ game, label }) => {
+  const conditions = useAsyncData(() => getGameConditions(game), [game.id]);
+  const c = conditions.data;
+  const w = c?.weather;
+  const indoor = c?.indoor ?? game.indoor;
+  let temp = '';
+  let wind = '';
+  if (indoor) wind = '🏟️ Indoors';
+  else if (w) {
+    temp = w.temperature !== null ? `${w.icon || ''} ${Math.round(w.temperature)}°F`.trim() : '';
+    wind = w.wind !== null ? `💨 ${Math.round(w.wind)} mph ${w.windFrom || ''}`.trim() : '';
+  }
+  return (
+    <>
+      <span className="live-info-when">{label}</span>
+      <span className={game.broadcast ? '' : 'empty'}>{game.broadcast ? `📺 ${game.broadcast}` : ''}</span>
+      <span className={temp ? '' : 'empty'}>{temp}</span>
+      <span className={wind ? '' : 'empty'}>{wind}</span>
+    </>
+  );
+};
+
 
 const ordinal = (n) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
 export const formatPeriod = (period) => (period > 4 ? (period === 5 ? 'OT' : `${period - 4}OT`) : `Q${period}`);
@@ -327,15 +350,19 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
         />
       ))}
 
+      {/* under the team cells: the play, then the field, then (opened, or
+          kept open by SHOW SCOREBOARDS) the scoreboard */}
       <div
         className={`live-play-box ${status.isHalftime ? 'halftime' : ''}`}
+        // just as tall as its lines; square corners: rounded at the bottom
+        // only when it ends the card (halftime: no field, and no scoreboard)
         style={{
           ...infoBoxStyle('left'),
           gridColumn: '1 / span 2',
-          borderRadius: '0 0 6px 6px',
+          minHeight: 0,
+          margin: '1px 2px',
+          borderRadius: board || !status.isHalftime ? 0 : '0 0 6px 6px',
           padding: '5px 10px',
-          // halftime is a single line: no play to show
-          ...(status.isHalftime ? { minHeight: 0 } : null),
         }}
       >
         <div className="live-play-top">
@@ -377,11 +404,14 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
         )}
       </div>
 
-      <LiveField game={game} />
+      {/* rounded underneath when it ends the card (no scoreboard under it) */}
+      <LiveField game={game} last={!board} />
+
 
       <InfoDrawer open={board} pinned={showBoards}>
+        {/* no kickoff bar: its TV network, temperature and wind are on the
+            line above the team cells (LiveInfoRow) */}
         <Linescore game={game} chances={summary.data?.winChances} shown={board} />
-        <KickoffBar game={game} label={startTime(game)} />
       </InfoDrawer>
     </div>
   );
@@ -404,7 +434,8 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
         <TeamCell
           key={side}
           side={side}
-          corner="all"
+          // square underneath while the scoreboard sits right under them
+          corner={board ? 'top' : 'all'}
           competitor={game[side]}
           score={game[side]?.score ?? '-'}
           isWinner={side === 'away' ? awayWon : homeWon}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import SwipeTeamPanel from '../table/SwipeTeamPanel';
 import StatTable from '../table/StatTable';
 import { viewportStyle, sectionTitleStyle, messageStyle } from '../table/tableStyles';
@@ -52,9 +52,16 @@ const ScoringPlays = ({ summary, teamsById }) => {
 // SCORING PLAYS attached underneath pick what's shown, one at a time.
 const BoxScore = ({ game, summaryState, withToggle = false }) => {
   const [showing, setShowing] = useState('away');
-  // SCORING PLAYS every time the game is opened (the panel remounts this on open)
-  const [view, setView] = useState('scoring');
   const { data: summary, loading, error } = summaryState;
+  // Each time the game is opened (the panel remounts this on open): SCORING
+  // PLAYS, or the away team's box score while there are none yet. Settled once
+  // the summary is in, so a first score doesn't switch it under him.
+  const [picked, setView] = useState(null);
+  const firstView = summary?.scoringPlays?.length ? 'scoring' : 'away';
+  const view = picked ?? firstView;
+  useEffect(() => {
+    if (picked === null && summary) setView(firstView);
+  }, [picked, summary, firstView]);
 
   const teamsById = useMemo(
     () => ({

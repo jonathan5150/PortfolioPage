@@ -414,13 +414,13 @@
 }
 
 /* MLB: the team cells reach the same outer edges as the linescore under them
-   (only the 4px gap between the two cells stays) */
+   (only the 2px gap between the two cells stays) */
 .nfl-data-container .game-slot.league-mlb .score-grid > .team-cell:nth-child(1) {
-  margin: 1px 2px 1px 0 !important;
+  margin: 1px 1px 1px 0 !important;
 }
 
 .nfl-data-container .game-slot.league-mlb .score-grid > .team-cell:nth-child(2) {
-  margin: 1px 0 1px 2px !important;
+  margin: 1px 0 1px 1px !important;
 }
 
 /* ...and so does the linescore (the other sports give it 2px either side to

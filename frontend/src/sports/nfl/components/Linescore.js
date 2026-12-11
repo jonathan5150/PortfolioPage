@@ -15,6 +15,8 @@ const Linescore = ({ game, chances = null, shown = true }) => {
   const away = game.away;
   const home = game.home;
   const periods = Math.max(4, away?.linescores?.length || 0, home?.linescores?.length || 0);
+  // no heading row (1 2 3 4 T): the box is just the two teams' rows, as tall
+  // as a team cell (sports.scss); the labels still key the columns
   const labels = Array.from({ length: periods }, (_, i) => periodLabel(i));
   const state = game.status.state;
   const started = state !== 'pre';
@@ -57,15 +59,6 @@ const Linescore = ({ game, chances = null, shown = true }) => {
 
   return (
     <div className="linescore">
-      <div className="linescore-row linescore-head" style={{ gridTemplateColumns: columns }}>
-        <div className="linescore-team" />
-        {labels.map((label, i) => (
-          <div key={label} className={`linescore-cell ${i === currentIndex ? 'current' : ''}`}>
-            {label}
-          </div>
-        ))}
-        <div className="linescore-total">T</div>
-      </div>
       <div className="linescore-body">
         {row(away, home)}
         {row(home, away)}

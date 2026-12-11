@@ -1,10 +1,16 @@
 // LIVE FIELD (LiveField.js): the small field under a live NFL game's score bug.
 
 .live-field {
+  // under the play box, as tall as a team cell (50px, sports.scss
+  // .team-info-container) and lined up with its edges; square corners,
+  // rounded underneath only when it ends the card (.live-field-last: no
+  // scoreboard under it)
   grid-column: 1 / span 2;
-  margin: 1px 2px 2px;
+  box-sizing: border-box;
+  height: 50px;
+  margin: 1px 2px;
   border: 2px solid #555;
-  border-radius: 6px;
+  border-radius: 0;
   overflow: hidden;
   background: #173f20;
   cursor: pointer;
@@ -13,20 +19,23 @@
   svg {
     display: block;
     width: 100%;
-    height: auto;
+    height: 100%;
   }
 }
 
+.live-field.live-field-last {
+  border-radius: 0 0 6px 6px;
+}
+
 .live-field-zone {
-  // the same lettering as a team cell's abbreviation (.abbreviation and
-  // .team-abbr-block in sports.scss): the page's font, bold, white, with the
-  // same dark shadow (drawn as a filter: SVG text doesn't take text-shadow)
-  fill: #fff;
+  // the team's name over its end zone logo: light, faint capitals in the
+  // page's font
+  fill: rgba(255, 255, 255, 0.55);
   font-family: inherit;
-  font-weight: bold;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-anchor: middle;
   dominant-baseline: central;
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 8px rgba(0, 0, 0, 0.6));
 }
 
 .live-field-number {
@@ -44,7 +53,7 @@
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
 }
 
-// the faded logo behind each end zone's name (like a team cell's watermark)
+// much fainter than a team cell's (0.65); the end zone's colour stays as it is
 .live-field-zone-logo {
-  opacity: 0.4;
+  opacity: 0.2;
 }

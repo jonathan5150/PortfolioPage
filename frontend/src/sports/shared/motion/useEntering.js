@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 // True for a moment after `key` changes (a new day or week, the games
-// arriving, a FILTER change): the list wears .m-entering meanwhile, and
+// arriving, a FILTER change): the list wears data-entering meanwhile, and
 // Motion.scss's entrances (GAMES CASCADE IN, ODDS ROLL IN, WIN CHANCE DRAWS)
 // only play then. Games hide (display: none) while another is open and
 // would otherwise replay them each time it closes.

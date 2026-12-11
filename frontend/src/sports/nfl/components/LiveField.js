@@ -15,13 +15,20 @@ import './LiveField.scss';
 // the play's text ("... for 12 yards").
 //
 // Field coordinates: x is yards from the away team's goal line (left, 0) to
-// the home team's (right, 100); the end zones run to -10 and 110.
+// the home team's (right, 100); the end zones run to -ZONE and 100 + ZONE.
+//
+// The field is as tall as a team cell (sports.scss) and as wide as the card,
+// so its drawing is always 60 units tall and as many wide as the box's shape
+// asks (measured): nothing is stretched, the yards just get wider.
 
-const W = 320; // viewBox width
 const H = 60; // the field fills the whole box, edge to edge
-const ZONE = 10; // end zone depth (yards)
-const PX = W / (100 + 2 * ZONE); // px per yard
-const xOf = (yards) => (yards + ZONE) * PX;
+const DEFAULT_W = 460; // until the box is measured: a phone's card
+// end zone depth as drawn: 5 yards, half a real one, so the field gets the room
+const ZONE = 5;
+const geometry = (W) => {
+  const PX = W / (100 + 2 * ZONE); // units per yard
+  return { W, PX, xOf: (yards) => (yards + ZONE) * PX };
+};
 const FIELD_TOP = 0;
 const FIELD_BOTTOM = H;
 const MID_Y = H * 0.66; // the ball's row (the possession arrow sits above it)
@@ -29,8 +36,8 @@ const ARROW_Y = H * 0.3;
 const ARROW_LEN = 36; // px
 const ARROW_H = 14;
 const ARROW_LOGO = 34; // drawn bigger than the arrow and cropped to its shape
-const ZONE_TEXT_MAX = 52; // the end zone names' longest run (the end zone is 60px tall)
-const ZONE_LOGO = 100; // the faded logo behind each name, far bigger than the end zone and cropped
+const ZONE_LOGO = 80; // each end zone's faded logo: on its side, bigger than the end zone and cropped
+const ZONE_TEXT_MAX = 54; // the team name's longest run along the end zone (60 units)
 // per-team nudges for that logo, in field px (x: + is right, on the page),
 // for logos that sit off-centre in their image
 const ZONE_LOGO_NUDGE = {};
@@ -90,7 +97,7 @@ const yardsInText = (text) => {
 const pathFor = (kind, x0, x1, dir) => {
   if (kind === 'none') return null;
   if (kind === 'kickoff' || kind === 'punt') return { x0, x1, lift: 34, kind };
-  if (kind === 'fieldgoal') return { x0, x1: dir >= 0 ? 110 : -10, lift: 30, kind, back: x1 };
+  if (kind === 'fieldgoal') return { x0, x1: dir >= 0 ? 100 + ZONE : -ZONE, lift: 30, kind, back: x1 };
   if (kind === 'incomplete') return { x0, x1: x0 + dir * 12, lift: 18, kind, back: x0 };
   if (kind === 'pass') return { x0, x1, lift: clamp(Math.abs(x1 - x0) * 0.9, 8, 26), kind };
   return { x0, x1, lift: 0, kind };
@@ -120,7 +127,7 @@ const usePlay = (game, s) => {
       }
       x0 = spot - dir * yards;
     }
-    setPlay(pathFor(kind, clamp(x0, -8, 108), spot, dir));
+    setPlay(pathFor(kind, clamp(x0, 2 - ZONE, 98 + ZONE), spot, dir));
     setRun((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playKey, spot]);
@@ -129,7 +136,7 @@ const usePlay = (game, s) => {
 };
 
 // The ball, flying along a play's path once per `run`.
-const Ball = ({ spot, play, run }) => {
+const Ball = ({ spot, play, run, xOf }) => {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -161,7 +168,7 @@ const Ball = ({ spot, play, run }) => {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [play, run, spot]);
+  }, [play, run, spot, xOf]);
   return (
     <g ref={ref} transform={`translate(${xOf(spot)}, ${MID_Y})`} className="live-field-ball">
       <ellipse rx="4.6" ry="2.9" fill="#8b4a22" stroke="#3a1d0b" strokeWidth="0.7" />
@@ -172,7 +179,7 @@ const Ball = ({ spot, play, run }) => {
 
 // The possession arrow: in the team's colour with its logo, its tail on the
 // line of scrimmage and pointing the way they're going.
-const PossessionArrow = ({ id, x, dir, team, color }) => {
+const PossessionArrow = ({ id, x, dir, team, color, W }) => {
   const head = 7;
   const len = ARROW_LEN;
   // drawn pointing right from 0, then flipped for a team going left
@@ -214,9 +221,26 @@ const PossessionArrow = ({ id, x, dir, team, color }) => {
   );
 };
 
-const LiveField = ({ game }) => {
+const LiveField = ({ game, last = false }) => {
   const s = game.situation;
   const { spot, dir, play, run } = usePlay(game, s);
+  // the drawing's width for the box's shape (see above)
+  const boxRef = useRef(null);
+  const [W, setW] = useState(DEFAULT_W);
+  const visible = game.status?.state === 'in' && !game.status?.isHalftime && !!s;
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const { width, height } = el.getBoundingClientRect();
+      if (width > 0 && height > 0) setW(Math.round((H * width) / height));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [visible]);
+  const { PX, xOf } = useMemo(() => geometry(W), [W]);
   const awayColor = getTeamRingColors(game.away?.team)[0];
   const homeColor = getTeamRingColors(game.home?.team)[0];
   const hasDown = s?.down >= 1 && s?.down <= 4;
@@ -230,14 +254,11 @@ const LiveField = ({ game }) => {
     return out;
   }, []);
 
-  if (game.status?.state !== 'in' || game.status?.isHalftime || !s) return null;
+  if (!visible) return null;
 
   return (
-    <div
-      className="live-field"
-      aria-hidden="true"
-    >
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet">
+    <div className={`live-field ${last ? 'live-field-last' : ''}`} aria-hidden="true">
+      <svg ref={boxRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet">
         {/* grass, in 10-yard stripes */}
         {Array.from({ length: 10 }, (_, i) => (
           <rect
@@ -252,21 +273,22 @@ const LiveField = ({ game }) => {
         {/* end zones in each team's colour */}
         <rect x={0} y={FIELD_TOP} width={ZONE * PX} height={FIELD_BOTTOM - FIELD_TOP} fill={awayColor} opacity="0.85" />
         <rect x={xOf(100)} y={FIELD_TOP} width={ZONE * PX} height={FIELD_BOTTOM - FIELD_TOP} fill={homeColor} opacity="0.85" />
-        {/* each end zone: the team's abbreviation, running along it with its
-            bottom toward midfield, as painted on a real field */}
+        {/* each end zone: the team's logo, on its side, very faint, and its
+            name over it in faint capitals, running along the end zone with
+            its bottom toward midfield, as painted on a real field */}
         {[
           ['away', (ZONE * PX) / 2, -90],
           ['home', xOf(100) + (ZONE * PX) / 2, 90],
         ].map(([side, cx, turn]) => {
-          const name = (game[side]?.team?.abbreviation || '').toUpperCase();
-          // a team cell's 17px, unless a long one needs less to fit
-          const size = Math.min(17, ZONE_TEXT_MAX / Math.max(1, name.length * 0.72));
           const left = cx - (ZONE * PX) / 2;
           const logo = game[side]?.team?.logo;
+          const name = (game[side]?.team?.name || game[side]?.team?.abbreviation || '').toUpperCase();
+          // as big as the narrow end zone allows, smaller for a long name
+          const size = Math.min(12, ZONE_TEXT_MAX / Math.max(1, name.length * 0.72));
           return (
             <g key={side}>
-              {/* behind the name: the team's logo, super-sized and faded like
-                  a team cell's, on its side, cropped to the end zone */}
+              {/* the team's logo, super-sized and much fainter than a team
+                  cell's, on its side, cropped to the end zone */}
               {logo && (
                 <>
                   <clipPath id={`${clip}-${side}`}>
@@ -289,13 +311,15 @@ const LiveField = ({ game }) => {
                   </g>
                 </>
               )}
-              <text
-                className="live-field-zone"
-                style={{ fontSize: `${size}px` }}
-                transform={`translate(${cx}, ${H / 2}) rotate(${turn})`}
-              >
-                {name}
-              </text>
+              {name && (
+                <text
+                  className="live-field-zone"
+                  style={{ fontSize: `${size}px` }}
+                  transform={`translate(${cx}, ${H / 2}) rotate(${turn})`}
+                >
+                  {name}
+                </text>
+              )}
             </g>
           );
         })}
@@ -333,9 +357,10 @@ const LiveField = ({ game }) => {
             dir={dir}
             team={holder}
             color={dir > 0 ? awayColor : homeColor}
+            W={W}
           />
         )}
-        {spot !== null && <Ball spot={spot} play={play} run={run} />}
+        {spot !== null && <Ball spot={spot} play={play} run={run} xOf={xOf} />}
       </svg>
     </div>
   );

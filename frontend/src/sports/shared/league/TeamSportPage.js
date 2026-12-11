@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SHOW_SCOREBOARDS_DEFAULT } from '../utils/scoreboards';
+import { resetWinChanceReveals } from '../components/WinChanceTrace';
 import StartsIn from '../components/StartsIn';
 import { onOverlay } from '../utils/overlay';
 import FitText from '../components/FitText';
@@ -30,6 +32,8 @@ import {
   LEAGUES,
   dayFromKey,
   findGameDay,
+  dayKey,
+  lastSeasonDay,
   getLeagueEventDays,
   getLeagueOdds,
   getLeagueScoreboard,
@@ -173,12 +177,28 @@ const TeamSportPage = ({ lg }) => {
                   })),
               );
               // (the NHL has no win chances: its summaries are only for BOX SCORE)
-              return readPreference('showScoreboards', false) && lg !== 'nhl' ? Promise.all([odds, summaries]) : odds;
+              return readPreference('showScoreboards', SHOW_SCOREBOARDS_DEFAULT) && lg !== 'nhl' ? Promise.all([odds, summaries]) : odds;
             })()
         ).then(() => data),
       )
-      .then((data) => {
+      .then(async (data) => {
         if (!active) return;
+        // MLB between the World Series and January 1st: ESPN's "current" day
+        // is next spring's first game; the page shows this year's last game
+        // day instead (ESPN's list of this season's game days, one small
+        // request; a search back from today only if that fails)
+        const thisYear = String(new Date().getFullYear());
+        if (!day && lg === 'mlb' && data.day && data.day.slice(0, 4) > thisYear) {
+          const today = dayKey(new Date());
+          const last =
+            (await lastSeasonDay(lg, thisYear, today).catch(() => null)) ||
+            (await findGameDay(lg, today, -1).catch(() => null));
+          if (!active) return;
+          if (last && last.slice(0, 4) === thisYear) {
+            setDay(last); // loads that day (the loading screen stays up meanwhile)
+            return;
+          }
+        }
         setSwitching(false);
         setBoard(data);
         setError(null);
@@ -288,6 +308,10 @@ const TeamSportPage = ({ lg }) => {
   useEffect(() => {
     preloadImages(games.flatMap((g) => [g.away?.team?.logo, g.home?.team?.logo]));
   }, [games]);
+  // leaving this sport (another sport, or this page closing): the scoreboards
+  // reveal their win chances again next time
+  useEffect(() => () => resetWinChanceReveals(), [lg]);
+
   const { focusSpace } = useGameFocus({
     openKey: openGame?.id,
     lineA: openGame ? teamLineColor(openGame.away?.team) : null,
@@ -317,8 +341,8 @@ const TeamSportPage = ({ lg }) => {
   useEffect(() => setSavedCollapsed(null), [cookieName]);
   const defaultCollapsed = useMemo(() => {
     const keys = sections.map((s) => s.key);
-    // live games: LIVE and UPCOMING open; otherwise UPCOMING, else FINISHED
-    const open = keys.includes('in') ? ['in', 'pre'] : keys.includes('pre') ? ['pre'] : ['post'];
+    // live games: only LIVE open; otherwise UPCOMING, else FINISHED
+    const open = keys.includes('in') ? ['in'] : keys.includes('pre') ? ['pre'] : ['post'];
     return new Set(keys.filter((k) => !open.includes(k)));
   }, [sections]);
   const collapsed = savedCollapsed || defaultCollapsed;
@@ -457,7 +481,14 @@ const TeamSportPage = ({ lg }) => {
               </div>
             </div>
 
-            <div className={`nfl-scroll-panel ${entering ? 'm-entering' : ''}`} ref={panelRef} data-swap={swap}>
+            <div
+              className="nfl-scroll-panel"
+              ref={panelRef}
+              data-swap={swap}
+              // an attribute, not a class: useGameFocus adds classes to this box
+              // (focus-only, focus-details) that a changing className would wipe
+              data-entering={entering ? '' : undefined}
+            >
               {showLoader && <LoadingField className="inline-loading" />}
               {!showLoader && (
                 <div className={`matchup-container ${hasOpenGame ? 'has-open' : ''}`}>

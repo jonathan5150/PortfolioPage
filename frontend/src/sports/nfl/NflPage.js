@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SHOW_SCOREBOARDS_DEFAULT } from '../shared/utils/scoreboards';
 import { typingInOverlay } from '../shared/utils/overlay';
 import '../shared/styles/sports.scss';
 import LoadingField from '../shared/components/LoadingField';
@@ -31,7 +32,7 @@ const preloadWeekOdds = (events) => {
         load: () => getGameSummary(e.id, { live: e.status.state === 'in', final: e.status.state === 'post' }),
       })),
   );
-  return readPreference('showScoreboards', false) ? Promise.all([odds, summaries]) : odds;
+  return readPreference('showScoreboards', SHOW_SCOREBOARDS_DEFAULT) ? Promise.all([odds, summaries]) : odds;
 };
 
 const LIVE_POLL_MS = 15000;

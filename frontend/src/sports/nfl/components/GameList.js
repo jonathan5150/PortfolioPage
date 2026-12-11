@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { resetWinChanceReveals } from '../../shared/components/WinChanceTrace';
+import { LiveInfoRow } from './ScoreBugs';
 import StartsIn from '../../shared/components/StartsIn';
 import { groupByDay, startLabel } from '../../shared/utils/dayGroups';
 import NflNavbar from './NflNavbar';
@@ -252,6 +254,10 @@ const GameList = ({
   const cardRef = useRef(null);
   const panelRef = useRef(null);
   const openGame = hasOpenGame ? shownGames.find((g) => g.id === openGameId) : null;
+  // leaving the NFL page (another sport): the scoreboards reveal their win
+  // chances again next time
+  useEffect(() => () => resetWinChanceReveals(), []);
+
   const { focusSpace } = useGameFocus({
     openKey: openGame?.id,
     lineA: openGame ? teamLineColor(openGame.away?.team) : null,
@@ -298,8 +304,8 @@ const GameList = ({
   // when games are on, otherwise UPCOMING, otherwise FINISHED.
   const defaultCollapsed = useMemo(() => {
     const keys = sections.map((s) => s.key);
-    // live games: LIVE and UPCOMING open; otherwise UPCOMING, else FINISHED
-    const open = keys.includes('in') ? ['in', 'pre'] : keys.includes('pre') ? ['pre'] : ['post'];
+    // live games: only LIVE open; otherwise UPCOMING, else FINISHED
+    const open = keys.includes('in') ? ['in'] : keys.includes('pre') ? ['pre'] : ['post'];
     return new Set(keys.filter((k) => !open.includes(k)));
   }, [sections]);
   const collapsed = savedCollapsed || defaultCollapsed;
@@ -361,7 +367,14 @@ const GameList = ({
         {/* everything under the pinned header scrolls inside this faint box, so
             what scrolls up is cut off cleanly at its top edge; while a game is
             open it stops scrolling (see game focus below) */}
-        <div className={`nfl-scroll-panel ${entering ? 'm-entering' : ''}`} ref={panelRef} data-swap={swap}>
+        <div
+          className="nfl-scroll-panel"
+          ref={panelRef}
+          data-swap={swap}
+          // an attribute, not a class: useGameFocus adds classes to this box
+          // (focus-only, focus-details) that a changing className would wipe
+          data-entering={entering ? '' : undefined}
+        >
           <div className={`matchup-container ${hasOpenGame ? 'has-open' : ''}`}>
             {loading ? (
               <LoadingField className="inline-loading" />
@@ -413,10 +426,17 @@ const GameList = ({
                               // game-cell: a game and its start time (one cell of the grid on a wide screen)
                               <div key={game.id} className={`game-cell ${startsSoon(game) ? 'soon' : ''}`}>
                                 {/* every game has its own gold start time at its top left */}
-                                <div className="game-group-subtime">
-                                  {startLabel(game, slot.label)}
-                                  <StartsIn game={game} />
-                                </div>
+                                {game.status?.state === 'in' ? (
+                                  // live: the start time, TV network, temperature and wind
+                                  <div className="game-group-subtime live-info">
+                                    <LiveInfoRow game={game} label={startLabel(game, slot.label)} />
+                                  </div>
+                                ) : (
+                                  <div className="game-group-subtime">
+                                    {startLabel(game, slot.label)}
+                                    <StartsIn game={game} />
+                                  </div>
+                                )}
                                 <GameCard
                                   key={game.id}
                                   game={game}

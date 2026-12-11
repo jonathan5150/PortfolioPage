@@ -1839,13 +1839,18 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 
 .nfl-data-container .linescore {
   /* the same width as the two team cells above it (each has 2px either side,
-     TeamCell.js), so their outer edges line up */
-  margin-left: 2px;
-  margin-right: 2px;
+     TeamCell.js), so their outer edges line up; just the two teams' rows (no
+     heading row), as tall as a team cell, square on top where it meets the
+     row above and rounded underneath */
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 50px;
+  margin: 1px 2px;
   background: linear-gradient(180deg, rgba(58, 58, 58, 0.95), rgba(36, 36, 36, 0.95));
-  border: 1.5px solid #555555;
-  border-radius: 8px;
-  padding: 4px 6px 6px;
+  border: 2px solid #555555;
+  border-radius: 0 0 8px 8px;
+  padding: 0; /* the rows (and the win chance fill) reach the box's edges */
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     0 2px 6px rgba(0, 0, 0, 0.25);
@@ -1858,7 +1863,8 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   display: grid;
   align-items: center;
   column-gap: 2px;
-  min-height: 28px;
+  min-height: 0;
+  padding-right: 4px;
 }
 
 .nfl-data-container .linescore-head {
@@ -1876,7 +1882,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   padding-left: 7px;
   height: 20px;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12px;
   border-left: 3px solid transparent; /* no team-coloured bar: the space kept so nothing moves */
   border-radius: 2px;
 }
@@ -1886,8 +1892,8 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 }
 
 .nfl-data-container .linescore-logo {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
   -webkit-user-drag: none;
 }
@@ -1897,7 +1903,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   font-size: 12px;
   color: #fff; /* every score white (they sit in front of the win chance trace) */
   border-radius: 4px;
-  padding: 2px 0;
+  padding: 0;
 }
 
 .nfl-data-container .linescore-cell.scored {
@@ -1912,9 +1918,10 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   justify-self: end;
   min-width: 34px;
   text-align: center;
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.25;
   font-weight: 700;
-  padding: 2px 6px;
+  padding: 0 6px;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.06);
 }
@@ -4132,6 +4139,31 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   white-space: nowrap;
 }
 
+/* a live NFL game's line above its team cells (ScoreBugs' LiveInfoRow): its
+   start time, TV network, temperature and wind, in the kickoff bar's four
+   columns (that bar is gone from live games) */
+.nfl-data-container .game-group-subtime.live-info {
+  display: grid;
+  grid-template-columns: minmax(84px, 1fr) minmax(0, 1.6fr) minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+}
+
+.nfl-data-container .game-group-subtime.live-info > span {
+  padding: 0 6px;
+  letter-spacing: 0.02em; /* tighter than the time's, so "5 mph NE" fits a phone */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nfl-data-container .game-group-subtime.live-info > span:first-child {
+  padding-left: 0;
+}
+
+.nfl-data-container .game-group-subtime.live-info > span + span:not(.empty) {
+  border-left: 1px solid rgba(var(--accent-rgb), 0.25);
+}
+
 .nfl-data-container .game-slot + .game-group-subtime {
   margin-top: 3px; /* games in a section aren't divided by lines, just space */
 }
@@ -5206,11 +5238,17 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
    chances through the game. See-through and never takes a tap. */
 .nfl-data-container .linescore-body {
   position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 1fr 1fr; /* the two teams, sharing the box's height */
 }
 
 .nfl-data-container .linescore-trace {
   position: absolute;
-  inset: 0;
+  /* over the score box's own border too: the fill is the whole box, its
+     team-coloured edge the box's border (the grey one shows without it) */
+  inset: -2px;
   display: grid;
   pointer-events: none;
   z-index: 0; /* behind the rows: the scores stay crisp white in front of it */
@@ -5229,7 +5267,7 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  border-radius: 6px; /* rounded like the score box it fills */
+  border-radius: 0 0 8px 8px; /* square on top and rounded underneath, like the score box it fills */
 
   svg {
     display: block;
@@ -5268,11 +5306,27 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
   vector-effect: non-scaling-stroke;
 }
 
-.nfl-data-container .win-chance-now {
-  stroke: rgb(170, 170, 170);
-  stroke-width: 5;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
+/* a live game's "now" line across the scoreboard (WinChanceTrace): thin and
+   grey, drawn just inside the fill so fading it never moves the fill's edge;
+   it breathes in step with the live dots (syncPulse.js) */
+.nfl-data-container .win-chance-nowline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgb(135, 135, 135);
+  pointer-events: none;
+  animation: winChanceNow 2s ease-in-out infinite;
+}
+
+@keyframes winChanceNow {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
 }
 
 /* ---------- FILTER (GamesFilter.js): one button in place of TEAMS and GAMES.

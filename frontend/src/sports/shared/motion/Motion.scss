@@ -6,7 +6,7 @@
    move, so the phone's GPU does the work.
 
    Entrances that a game hiding and coming back would replay (the others
-   hide while one is open) only play while the list is new: .m-entering on
+   hide while one is open) only play while the list is new: [data-entering] on
    the scroll panel for a moment after the day, week or FILTER changes
    (useEntering.js). */
 
@@ -45,12 +45,12 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 /* ---------- GAMES CASCADE IN ---------- */
 @include motion('cascade') {
   /* not the open game: a FILTER change while it's open would replay it */
-  .m-entering .game-cell:not(:has(.game-slot.open)) {
+  [data-entering] .game-cell:not(:has(.game-slot.open)) {
     animation: m-rise 0.55s $ease-out backwards;
   }
   /* within each day: one after another (its first child is the day's label) */
   @for $i from 1 through 16 {
-    .m-entering .game-cell:nth-child(#{$i + 1}) {
+    [data-entering] .game-cell:nth-child(#{$i + 1}) {
       animation-delay: #{($i - 1) * 55}ms;
     }
   }
@@ -196,7 +196,7 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
    if one band crossed both: it leaves the left cell and enters the right one
    on the same diagonal. Each cell's band runs the same path across the whole
    pair (--sweep-from / --sweep-to: the right cell's is shifted back by one
-   cell, 285.71% of the band (35% of a cell) plus the 4px gap and two 2px
+   cell, 285.71% of the band (35% of a cell) plus the 2px gap and two 2px
    borders), with the same timing, so at every moment they line up.
    syncPulse.js keeps every live game's on one beat. */
 @keyframes m-live-shine {
@@ -212,7 +212,7 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 @include motion('liveShine') {
   .nfl-data-container .game-slot.state-in .team-info-container::after {
     --sweep-from: -130%;
-    --sweep-to: calc(601.43% + 8px);
+    --sweep-to: calc(601.43% + 6px);
     content: '';
     position: absolute;
     top: -10px;
@@ -231,7 +231,7 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
     animation: m-live-shine 6.5s cubic-bezier(0.4, 0.15, 0.6, 0.85) infinite;
   }
   .nfl-data-container .game-slot.state-in .score-grid > :nth-child(2) .team-info-container::after {
-    --sweep-from: calc(-415.71% - 8px);
+    --sweep-from: calc(-415.71% - 6px);
     --sweep-to: 315.71%;
   }
 }
@@ -260,10 +260,20 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
   }
 }
 
-/* ---------- WIN CHANCE DRAWS ---------- */
-@keyframes m-stroke-draw {
+/* ---------- WIN CHANCE DRAWS ----------
+   The first time a scoreboard's win chance shows (m-draw, WinChanceTrace),
+   it's revealed from the left edge to the right: the fill, its line and the
+   "now" mark sweep in, quick at first and slowing to a stop right where the
+   game is now (--now-right, set by WinChanceTrace; the right edge once it's
+   over). */
+@keyframes m-reveal-right {
   from {
-    stroke-dashoffset: 1;
+    clip-path: inset(-4px 100% -4px 0);
+  }
+  to {
+    /* a few px past now, so the now line is whole when it stops (letting go
+       of the clip then shows nothing new) */
+    clip-path: inset(-4px calc(var(--now-right, 0%) - 6px) -4px 0);
   }
 }
 
@@ -271,13 +281,8 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
    (loaded with SHOW SCOREBOARDS on, or a game opened with it off), so opening
    a game whose fill is already showing doesn't play it again */
 @include motion('trace') {
-  .nfl-data-container .win-chance-trace.m-draw .win-chance-line {
-    stroke-dasharray: 1;
-    animation: m-stroke-draw 1.4s $ease-out backwards 0.2s;
-  }
-  .nfl-data-container .win-chance-trace.m-draw .win-chance-wash,
-  .nfl-data-container .win-chance-trace.m-draw .win-chance-edge {
-    animation: m-fade 0.9s ease backwards 0.6s;
+  .nfl-data-container .win-chance-trace.m-draw {
+    animation: m-reveal-right 1.5s cubic-bezier(0.22, 1, 0.36, 1) backwards 0.15s;
   }
 }
 
@@ -360,11 +365,11 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
 @include motion('odds') {
-  .m-entering .team-odds-value {
+  [data-entering] .team-odds-value {
     display: inline-block;
     animation: m-roll 0.5s $ease-out backwards 0.25s;
   }
-  .m-entering .score-grid > :nth-child(2) .team-odds-value {
+  [data-entering] .score-grid > :nth-child(2) .team-odds-value {
     animation-delay: 0.35s;
   }
 }

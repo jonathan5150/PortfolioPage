@@ -3,13 +3,15 @@
 // (box scores, MLB's count and bases) are parsed here.
 import { fetchJson, runWithConcurrency } from '../api/http';
 import { readPreference, writePreference } from '../hooks/usePersistentState';
-import { parseEvent, parseTeam, parseTeamSchedule, parseStatus, parseWinChances, WIN_CHANCE_SPORTS } from '../api/espnParsers';
 import {
-  parseEventOdds,
-  parseLiveOdds,
-  parsePregameOdds,
-  parsePredictor,
-} from '../api/betting';
+  parseEvent,
+  parseTeam,
+  parseTeamSchedule,
+  parseStatus,
+  parseWinChances,
+  WIN_CHANCE_SPORTS,
+} from '../api/espnParsers';
+import { parseEventOdds, parseLiveOdds, parsePregameOdds, parsePredictor } from '../api/betting';
 
 export const LEAGUES = {
   nba: {
@@ -250,6 +252,21 @@ const ondays = async (lg) => {
     .sort();
 };
 
+// The last game day (YYYYMMDD) of a season that's over, on or before `before`:
+// one small request (ESPN's day list for that season's postseason type holds
+// every game day of the season, the last being the final game's). null if
+// ESPN has none.
+export const lastSeasonDay = async (lg, year, before) => {
+  const json = await fetchJson(`${CORE(lg)}/seasons/${year}/types/3/calendar/ondays`, { ttlMs: 6 * 60 * MIN }).catch(
+    () => null,
+  );
+  const days = (json?.eventDate?.dates || [])
+    .map((d) => String(d).slice(0, 10).replace(/-/g, ''))
+    .filter((k) => k.length === 8 && (!before || k <= before))
+    .sort();
+  return days[days.length - 1] || null;
+};
+
 // The days in one month (year, monthIndex 0-11) that have games, as a Set of
 // YYYYMMDD. Days inside ESPN's season list come from it; anything outside
 // (offseason, a future or past season) is checked one day at a time.
@@ -350,7 +367,9 @@ const parseBoxScore = (json, lg) =>
         const kind = cat.type || cat.name || '';
         const labels = cat.labels || cat.names || [];
         const order =
-          lg === 'nhl' ? leadFirst(labels, NHL_LEAD[kind === 'goalies' ? 'goalies' : 'skaters']) : labels.map((_, i) => i);
+          lg === 'nhl'
+            ? leadFirst(labels, NHL_LEAD[kind === 'goalies' ? 'goalies' : 'skaters'])
+            : labels.map((_, i) => i);
         return {
           name: kind,
           title:

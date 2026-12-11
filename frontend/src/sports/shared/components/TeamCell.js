@@ -263,7 +263,9 @@ const TeamCell = ({
 
       onContextMenu={(e) => e.preventDefault()}
 
-      style={{ display: 'flex', position: 'relative', margin: '1px 2px' }}
+      // 2px between the two cells, the same as between the rows under them
+      // (1px each side); 2px at the outer edges, lined up with those rows
+      style={{ display: 'flex', position: 'relative', margin: side === 'home' ? '1px 2px 1px 1px' : '1px 1px 1px 2px' }}
     >
       <div
         className="team-cell-bg"

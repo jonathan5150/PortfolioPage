@@ -83,23 +83,12 @@ export const periodLabel = (lg, game) => {
 
 // ---------- linescore (quarters / innings / periods) ----------
 
-const linescoreLabel = (lg, game, i) => {
-  if (lg === 'mlb') return String(i + 1);
-  if (lg === 'nhl') {
-    if (i < 3) return String(i + 1);
-    if (i === 3) return 'OT';
-    return game.seasonType === 3 ? `OT${i - 2}` : 'SO';
-  }
-  return i < 4 ? String(i + 1) : i === 4 ? 'OT' : `OT${i - 3}`;
-};
-
 // chances: the play-by-play win chances, drawn behind the two team rows across
 // the regulation periods' columns (WinChanceTrace; none for the NHL: ESPN has
 // no win chances for hockey, and an estimate of our own didn't look right)
 const Linescore = ({ lg, game, chances = null, shown = true }) => {
   const regulation = LEAGUES[lg]?.regulationPeriods || 4;
   const periods = Math.max(regulation, game.away?.linescores?.length || 0, game.home?.linescores?.length || 0);
-  const label = (i) => linescoreLabel(lg, game, i);
   const state = game.status.state;
   const started = state !== 'pre';
   const current = state === 'in' ? (game.status.period || 1) - 1 : -1;
@@ -139,16 +128,6 @@ const Linescore = ({ lg, game, chances = null, shown = true }) => {
   };
   return (
     <div className={`linescore ${lg === 'mlb' ? 'linescore-innings' : ''} linescore-${state}`}>
-      <div className="linescore-row linescore-head" style={{ gridTemplateColumns: columns }}>
-        <div className="linescore-team" />
-        {Array.from({ length: periods }, (_, i) => (
-          // eslint-disable-next-line react/no-array-index-key
-          <div key={i} className={`linescore-cell ${i === current ? 'current' : ''}`}>
-            {label(i)}
-          </div>
-        ))}
-        <div className="linescore-total">{lg === 'mlb' ? 'R' : 'T'}</div>
-      </div>
       <div className="linescore-body">
         {row(game.away, game.home)}
         {row(game.home, game.away)}
@@ -325,7 +304,7 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
       <div
         className={`live-play-box ${halftime ? 'halftime' : ''}`}
         style={{
-          margin: '2px',
+          margin: '1px 2px', // 2px from the cells above and the scoreboard below, like the NFL's rows
           border: '2px solid #555',
           backgroundColor: 'rgba(70,70,70,1)',
           color: '#fff',
@@ -335,7 +314,8 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
           flexDirection: 'column',
           justifyContent: 'center',
           gridColumn: '1 / span 2',
-          borderRadius: '0 0 6px 6px',
+          // square underneath while the scoreboard sits right under it
+          borderRadius: board ? 0 : '0 0 6px 6px',
           padding: '5px 10px',
           minHeight: halftime || oneRow ? 0 : '44px',
         }}
@@ -363,7 +343,8 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
       {liveRow}
       <InfoDrawer open={board} pinned={pinned}>
         {pre ? <Starters lg={lg} game={game} /> : <Linescore lg={lg} game={game} chances={chances} shown={board} />}
-        <InfoBar game={game} />
+        {/* the day, time and arena: not under a live game's scoreboard */}
+        {state !== 'in' && <InfoBar game={game} />}
       </InfoDrawer>
     </div>
   );
