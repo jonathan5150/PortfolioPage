@@ -1,8 +1,10 @@
 // Which ESPN box score columns to show per category (a subset that fits on a phone).
 // `keys` are ESPN stat keys; `labels` are fallbacks if ESPN renames a key.
-// Every section has six columns so they all line up under each other; where
-// ESPN sends only five, `derive(values, at)` works one out from the others
-// (at(key) -> the index of one of ESPN's columns, or -1).
+// Every section has six columns so they all line up under each other, and
+// passing, rushing and receiving share their first three: attempts (C/ATT,
+// CAR, REC/T), YDS, TD. Where ESPN doesn't send a column, `derive(values, at)`
+// works it out from the others (at(key) -> the index of one of ESPN's
+// columns, or -1).
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
 // '3/4' -> [3, 4]
@@ -29,6 +31,7 @@ export const BOX_SCORE_SECTIONS = [
     columns: [
       { key: 'rushingAttempts', label: 'CAR', labels: ['CAR'] },
       { key: 'rushingYards', label: 'YDS', labels: ['YDS'] },
+      { key: 'rushingTouchdowns', label: 'TD', labels: ['TD'] },
       { key: 'yardsPerRushAttempt', label: 'AVG', labels: ['AVG'] },
       // SHR: the share of the team's carries he had
       {
@@ -41,7 +44,6 @@ export const BOX_SCORE_SECTIONS = [
           return mine !== null && team ? `${Math.round((mine / team) * 100)}%` : null;
         },
       },
-      { key: 'rushingTouchdowns', label: 'TD', labels: ['TD'] },
       { key: 'longRushing', label: 'LNG', labels: ['LONG'] },
     ],
   },
@@ -49,11 +51,31 @@ export const BOX_SCORE_SECTIONS = [
     category: 'receiving',
     title: 'RECEIVING',
     columns: [
-      { key: 'receptions', label: 'REC', labels: ['REC'] },
-      { key: 'receivingTargets', label: 'TGT', labels: ['TGTS'] },
+      // REC/T: catches / targets in one column, so YDS lines up with the others
+      {
+        key: 'receptionsTargets',
+        label: 'REC/T',
+        derive: (values, at) => {
+          const rec = values[at('receptions')];
+          const tgt = values[at('receivingTargets')];
+          if (rec === undefined) return null;
+          return tgt === undefined ? rec : `${rec}/${tgt}`;
+        },
+      },
       { key: 'receivingYards', label: 'YDS', labels: ['YDS'] },
-      { key: 'yardsPerReception', label: 'AVG', labels: ['AVG'] },
       { key: 'receivingTouchdowns', label: 'TD', labels: ['TD'] },
+      { key: 'yardsPerReception', label: 'AVG', labels: ['AVG'] },
+      // SHR: the share of the team's targets he had
+      {
+        key: 'targetShare',
+        label: 'SHR',
+        derive: (values, at, totals) => {
+          const i = at('receivingTargets');
+          const mine = num(values[i]);
+          const team = num(totals?.[i]);
+          return mine !== null && team ? `${Math.round((mine / team) * 100)}%` : null;
+        },
+      },
       { key: 'longReception', label: 'LNG', labels: ['LONG'] },
     ],
   },
