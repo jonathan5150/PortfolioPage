@@ -125,8 +125,9 @@ const parseSituation = (s, competitors) => {
   };
 };
 
-const parseLeaders = (leaders = []) =>
-  leaders
+// (an NHL team schedule's competitors carry leaders that aren't a list: none then)
+const parseLeaders = (leaders) =>
+  (Array.isArray(leaders) ? leaders : [])
     .map((group) => {
       const top = group?.leaders?.[0];
       if (!top) return null;

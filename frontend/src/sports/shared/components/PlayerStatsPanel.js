@@ -499,7 +499,10 @@ export const PatternCard = ({ lg, game, found, boxStats = null, onOpen = null, g
     [found.games, game, span, full, boxStats, player.teamSide],
   );
   // whether the due side came in (a finished game's lines may have no price left)
-  const won = outcome(found, boxStats, game.status?.state === 'post');
+  // the card is always the over (the pattern says which side is due): its
+  // line and price up top, and whether the over came in
+  const over = { ...found, side: 'over', price: found.prop.over };
+  const won = outcome(over, boxStats, game.status?.state === 'post');
   const HeadTag = onOpen ? 'button' : 'div';
   return (
     <div className="td-card prop-card suggest-card pattern-card">
@@ -520,11 +523,11 @@ export const PatternCard = ({ lg, game, found, boxStats = null, onOpen = null, g
           </span>
         </span>
         <span className="suggest-bet">
-          <span className="suggest-side">{betText(found)}</span>
+          <span className="suggest-side">{betText(over)}</span>
           <span className="suggest-stat">{found.stat.label}</span>
           <span className="suggest-price">
             {/* no price on either side: a finished game's line, whose prices are gone */}
-            {has(found.price) ? fmtOdds(found.price) : has(found.prop.over) || has(found.prop.under) ? 'no price' : ''}
+            {has(over.price) ? fmtOdds(over.price) : has(found.prop.under) ? 'no price' : ''}
           </span>
         </span>
       </HeadTag>

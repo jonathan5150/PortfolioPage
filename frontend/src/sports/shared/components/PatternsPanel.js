@@ -98,10 +98,14 @@ const TeamPatternCard = ({ lg, entry }) => {
   const games = entry.current
     ? [...entry.games.slice(-(pattern.length >= LAST ? span : span - 1)), entry.current]
     : entry.games.slice(-span);
-  const onTeam = bet.team || team;
+  // an over/under run is shown as the over, like a player's (the run says
+  // which side is due): its line and price up top, and whether the over came in
+  const shown = market === 'total' ? (entry.next === 'O' ? bet : entry.breakBet || bet) : bet;
+  const won = market === 'total' && entry.next !== 'O' ? (has(entry.won) ? !entry.won : null) : entry.won;
+  const onTeam = shown.team || team;
   return (
     <div className="td-card prop-card suggest-card pattern-card team-pattern-card">
-      {has(entry.won) && <span className={`pick-result ${entry.won ? 'right' : 'wrong'}`} />}
+      {has(won) && <span className={`pick-result ${won ? 'right' : 'wrong'}`} />}
       <div className="pattern-game">{gameLabelOf(lg, entry.game)}</div>
       <div className="suggest-head">
         <div
@@ -115,12 +119,12 @@ const TeamPatternCard = ({ lg, entry }) => {
           <span className="player-pos">{MARKET_LABEL(lg)[market]} RESULTS</span>
         </span>
         <span className="suggest-bet">
-          <span className="suggest-side">{bet.text}</span>
+          <span className="suggest-side">{shown.text}</span>
           <span className="suggest-stat">
             {MARKET_LABEL(lg)[market]}
             {onTeam && market !== 'total' && onTeam.id !== team?.id ? ' · AGAINST THEM' : ''}
           </span>
-          <span className="suggest-price">{has(bet.price) ? fmtOdds(bet.price) : 'no price'}</span>
+          <span className="suggest-price">{has(shown.price) ? fmtOdds(shown.price) : 'no price'}</span>
         </span>
       </div>
       {games.length > 0 && <MarginChart games={games} market={market} currentId={entry.current?.id} />}
