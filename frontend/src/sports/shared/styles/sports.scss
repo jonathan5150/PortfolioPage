@@ -5296,6 +5296,9 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
 .nfl-data-container .linescore-body .linescore-row {
   position: relative;
   z-index: 1;
+  /* a layer of its own, in front of the fill's: the phone once drew the fill
+     (its first-draw reveal animates on a layer) and left these rows blank */
+  will-change: transform;
 }
 
 .nfl-data-container .linescore-trace-span {
