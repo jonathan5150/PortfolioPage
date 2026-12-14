@@ -2457,8 +2457,8 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   position: absolute;
   right: 0;
   top: 0;
-  width: 22px;
-  height: 22px;
+  width: 14px;
+  height: 14px;
   clip-path: polygon(0 0, 100% 0, 100% 100%);
   pointer-events: none;
 }
@@ -5993,6 +5993,73 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 }
 
 /* ---------- PLAYER STATS ---------- */
+/* ALL between the two teams: narrower than their buttons */
+.nfl-data-container .search-team-toggle button.team-toggle-middle {
+  flex: 0 0 80px;
+}
+
+/* PLAYERS / STREAKS / PATTERNS, then HOT / COLD: under the team buttons */
+.nfl-data-container .player-stats-modes {
+  display: grid;
+  gap: 6px;
+  margin: -2px 8px 6px;
+}
+
+.nfl-data-container .player-stats-modes.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.nfl-data-container .player-stats-modes.two {
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+
+.nfl-data-container .player-stats-modes .bet-filter-btn {
+  padding: 8px 0;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+
+/* HOT red, COLD blue (white text; the gold border when picked) */
+.nfl-data-container .player-stats-modes .bet-filter-btn.mode-hot,
+.nfl-data-container .player-stats-modes .bet-filter-btn.mode-cold {
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.nfl-data-container .player-stats-modes .bet-filter-btn.mode-hot {
+  background: linear-gradient(90deg, #6e1a1a, #b3312c 50%, #6e1a1a);
+  border-color: #c9473f;
+}
+
+.nfl-data-container .player-stats-modes .bet-filter-btn.mode-cold {
+  background: linear-gradient(90deg, #142d63, #2a5bb8 50%, #142d63);
+  border-color: #4a78d0;
+}
+
+.nfl-data-container .player-stats-modes .bet-filter-btn.mode-hot.active,
+.nfl-data-container .player-stats-modes .bet-filter-btn.mode-cold.active {
+  border-color: rgb(var(--accent-rgb));
+}
+
+/* PLAYERS: his season and last season, between the two pickers */
+.nfl-data-container .player-seasons {
+  margin: 0 8px 8px;
+  padding: 6px 0 2px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
+  background: rgba(20, 20, 20, 0.6);
+}
+
+.nfl-data-container .player-season-title {
+  padding: 2px 10px 0;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: rgb(var(--accent-rgb));
+}
+
 .nfl-data-container .player-stats-panel .td-list {
   padding: 0 8px 8px;
 }
@@ -6243,6 +6310,29 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 }
 
 /* MODEL > PATTERNS: the game a pattern is in, over its card */
+/* a finished pattern's result: centred in the head row, between the name and
+   the line (the name takes only its own width, the word the space left) */
+.nfl-data-container .suggest-head:has(.pattern-verdict) .suggest-who {
+  flex: 0 1 auto;
+}
+
+.nfl-data-container .pattern-verdict {
+  flex: 1 1 auto;
+  min-width: max-content;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.nfl-data-container .pattern-verdict.continued {
+  color: #3fbf5f;
+}
+
+.nfl-data-container .pattern-verdict.broken {
+  color: #d94848;
+}
+
 .nfl-data-container .pattern-game {
   margin-bottom: 6px;
   font-size: 10px;
@@ -6386,6 +6476,26 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   color: rgba(255, 255, 255, 0.8);
   margin-bottom: 2px;
   font-variant-numeric: tabular-nums;
+}
+
+/* the line's number over a bar value that ends near the line: it fades out
+   now and then, so the value under it can be read */
+@keyframes line-label-fade {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  65%,
+  90% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.nfl-data-container .prop-chart-line span.line-label-fading {
+  animation: line-label-fade 5s ease-in-out infinite;
 }
 
 .nfl-data-container .prop-chart-bar {

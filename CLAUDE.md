@@ -36,6 +36,9 @@
 - Same push: one gold time heading per group again (`SlotTime.js`, `dayGroups.js` `timeSlots`): games at the exact same time share one on every sport, the NFL groups by the hour ("3:05PM / 3:25PM"); live NFL games keep a TV / weather row without the time (network left, weather and wind far right); a thin solid line in the day box's border colour (edge to edge) between games under one heading (phone only).
 - Same push: SETTINGS gets FAKE LIVE GAME (device-only test tool, `shared/fakeLive/`: one game played as a seeded made-up live game at broadcast pace, joining three quarters in, then its final; LIVE says SIMULATED) and WINNER STYLE (nine looks + None, Champion default and first, `winnerStyle.js` / `WinnerStyles.scss`, synced). SHOW SCOREBOARDS off by default and for finished games only; live games always show score rows. SETTINGS is the only box under the games (Dec 14): four buttons, OPTIONS / PATTERNS / MODEL / ACCOUNT, each opening its menu below (panels `embedded`). The win chance fill grows in from the left (3.4 s) on every opening of a game whose rows weren't showing, starting as the scoreboard appears; simulated games' chances follow field position / run expectancy. Box score team buttons always in team colours (gold border when picked); the loser's fade lifts while its game is open; NFL TEAM STATS has no ROAD · HOME row.
 - Dec 14 push 2 (main only): result corners (green / red) at the top right of their cards; SETTINGS > SHOW RESULTS (off by default, synced, `utils/showResults.js`) puts one on a finished game's winning cell for the model's winner pick (its grade, or the stored pick's side until graded); MODEL in SETTINGS has even 12px text padding.
+- Same push: pattern cards say CONTINUED (green) / BROKEN (red) centred in the head row (whether the due side came in); evidence shows one BACKS IT and one AGAINST IT sentence, no GOES WITH, no BACKED UP / LIKELY TO BREAK; result corners 14px everywhere.
+- Dec 14 push 3 (main only): PLAYER STATS redone: PLAYERS / STREAKS / PATTERNS and HOT (red) / COLD (blue) tabs under the team buttons (no SUGGESTED, no descriptions); PLAYERS = main players only (those with lines) under position title rows, this and last season, stat picker and 10-game chart; STREAKS (5+ in a row, no under runs on 1+ / 0.5 lines), HOT (7+/10 over), COLD (3 or fewer) via `findRuns`, counting only games he really played (`realGame`), as pattern cards. The line's number fades now and then when it covers the last bar's value.
+- Same push: pattern cards say CONTINUED (green) / BROKEN (red) centred in the head row (whether the due side came in); evidence shows one BACKS IT and one AGAINST IT sentence, no GOES WITH, no BACKED UP / LIKELY TO BREAK; result corners 14px everywhere.
 - `scripts/backtest/season/collect.js` fails to bundle: `entry.js` still imports `../../model-results/shim` (now `model-picks/shim`).
 - Nothing known broken.
 
@@ -55,7 +58,7 @@
 - The voice session still needs `start-voice.ps1` run by hand after a reboot or a server.js change (the dev-channel prompt is Jonathan's to answer); a panel restart button was tried and removed for that reason.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-14. Pushed to main: SHOW RESULTS, result corners top right, MODEL padding (after the SETTINGS hub push).
+Last updated: 2026-12-14. Pushed to main: PLAYER STATS redo (PLAYERS / STREAKS / PATTERNS / HOT / COLD), pattern verdicts and trimmed evidence.
 
 ## Deploy workflow: test first, then main
 

@@ -19,6 +19,7 @@ import { runWithConcurrency } from './http';
 export const SUGGESTED = { key: 'suggested', label: 'SUGGESTED' };
 export const PATTERNS = { key: 'patterns', label: 'PATTERNS' };
 const PATTERN_GAMES = 20; // how far back a run is followed
+const LAST10 = 10;
 export const MAX_PICKS = 10;
 const MAX_PLAYERS = 18; // the best-known players looked at
 const PER_PLAYER = 2;
@@ -475,4 +476,112 @@ export const suggestBets = async ({ lg, game, players, lineFor, tdPrice = null, 
       picks.push({ ...x, games: histories.get(x.player.id) });
     });
   return { picks, looked: histories.size, lines: cands.length };
+};
+
+// ---------- STREAKS, HOT and COLD (PLAYER STATS, Dec 14) ----------
+
+export const STREAK_MIN = 5; // games in a row on one side of the line
+export const HOT_MIN = 7; // overs in the last 10
+export const COLD_MAX = 3;
+
+// The game's lines where a player is on a run against this game's line, up
+// to `limit` (2 a player), in the same shape as a pattern (so the cards,
+// charts and evidence are the same): `pattern` is { length, next, cycle }.
+//  - streak: the same side (over or under) at least STREAK_MIN games in a
+//    row, longest first; what's due is more of it
+//  - hot: at least HOT_MIN overs in his last 10, the most first; OVER due
+//  - cold: COLD_MAX or fewer overs in his last 10, the fewest first; UNDER due
+// whether a game counts for his runs: he played his real part in it, not a
+// few snaps or minutes (a backup QB's mop-up, an injury exit, a reliever's
+// inning). A player who just became a starter has too few of these for a run.
+const realGame = (lg, position, stats) => {
+  const v = (k) => Number(stats?.[k]) || 0;
+  const pos = String(position || '').toUpperCase();
+  if (lg === 'nfl') {
+    if (pos === 'QB') return v('passingAttempts') >= 10;
+    if (pos === 'RB') return v('rushingAttempts') + v('receptions') >= 3;
+    return v('receptions') + v('rushingAttempts') >= 1 || v('receivingYards') !== 0;
+  }
+  if (lg === 'nba') return v('minutes') >= 12;
+  if (lg === 'nhl') return pos === 'G' ? v('saves') + v('goalsAgainst') >= 10 : true;
+  if (lg === 'mlb') return /^(SP|RP|P)$/.test(pos) ? Number(stats?.innings) >= 3 : v('atBats') >= 2;
+  return true;
+};
+
+export const findRuns = async ({
+  lg,
+  game,
+  players,
+  lineFor,
+  tdPrice = null,
+  kind,
+  onProgress = null,
+  limit = MAX_PICKS,
+}) => {
+  const cands = candidatesOf({ lg, players, lineFor, tdPrice, needPrice: false });
+  if (!cands.length) return { found: [], looked: 0, lines: 0 };
+  const pop = popularityOf(cands);
+  const histories = await historiesOf({ lg, game, pop, onProgress, maxPlayers: 24 });
+  const found = cands
+    .filter((c) => histories.has(c.player.id))
+    .map((c) => {
+      // only the games he really played (realGame)
+      const games = histories.get(c.player.id).filter((g) => realGame(lg, c.player.position, g.stats));
+      // most recent first: 'O' when he cleared the line
+      const marks = games.slice(0, PATTERN_GAMES).map((g) => (madeLine(c.stat.value(g.stats || {}), c.prop) ? 'O' : 'U'));
+      let pattern = null;
+      let rank = 0;
+      // a "1+" market (anytime TD, a goal, a home run) or a 0.5 line: most
+      // players miss it most games, so a run of misses says nothing; only
+      // its overs count (no under streaks, never COLD)
+      const rare = has(c.prop.atLeast) || c.prop.line <= 0.5;
+      if (kind === 'cold' && rare) return null;
+      if (kind === 'streak') {
+        let len = 0;
+        while (len < marks.length && marks[len] === marks[0]) len += 1;
+        if (!marks.length || len < STREAK_MIN || (rare && marks[0] === 'U')) return null;
+        pattern = { length: len, next: marks[0], cycle: marks[0] };
+        rank = len;
+      } else {
+        if (marks.length < LAST10) return null;
+        const overs = marks.slice(0, LAST10).filter((m) => m === 'O').length;
+        if (kind === 'hot' ? overs < HOT_MIN : overs > COLD_MAX) return null;
+        pattern = { length: LAST10, next: kind === 'hot' ? 'O' : 'U', cycle: '', overs };
+        rank = kind === 'hot' ? overs : LAST10 - overs;
+      }
+      const side = pattern.next === 'O' ? 'over' : 'under';
+      return {
+        ...c,
+        run: kind, // ('kind' is taken: MODEL > PATTERNS marks its entries player / team)
+        side,
+        price: side === 'over' ? c.prop.over : c.prop.under,
+        pattern,
+        rank,
+        seq: [...marks].reverse().join(''),
+        games,
+        popularity: pop.get(c.player.id) || 0,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.rank - a.rank || b.popularity - a.popularity);
+  const perPlayer = new Map();
+  const kept = found
+    .filter((f) => {
+      perPlayer.set(f.player.id, (perPlayer.get(f.player.id) || 0) + 1);
+      return perPlayer.get(f.player.id) <= PER_PLAYER;
+    })
+    .slice(0, limit);
+  return { found: kept, looked: histories.size, lines: cands.length };
+};
+
+// a run in plain words (in place of patternWords)
+export const runWords = (found) => {
+  const { pattern, prop, stat, run: kind } = found;
+  const lineText = has(prop.atLeast) ? `${prop.atLeast}+` : fmt(prop.line);
+  const unit = stat.key === 'td' ? 'touchdowns' : stat.label.toLowerCase();
+  const head =
+    kind === 'streak'
+      ? `${sideWord(pattern.next).toUpperCase()} ${lineText} ${unit} in each of his last ${pattern.length} games.`
+      : `Over ${lineText} ${unit} in ${pattern.overs} of his last 10 games.`;
+  return [head]; // (no 'If it keeps going' line: only PATTERNS has one)
 };

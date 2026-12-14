@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import SlideOpen from './SlideOpen';
 import useAsyncData from '../hooks/useAsyncData';
-import { EvidenceNotes, PatternCard } from './PlayerStatsPanel';
+import { EvidenceNotes, PatternCard, PatternVerdict, VerdictLabel } from './PlayerStatsPanel';
 import { fmtOdds } from '../api/betting';
 import { getTeamBorderColor } from '../utils/teamColors';
 import { MARKET_LABEL, TOP_PATTERNS, dayPatternsKey, loadDayPatterns, teamPatternWords } from '../api/dayPatterns';
@@ -99,13 +99,14 @@ const TeamPatternCard = ({ lg, entry }) => {
     ? [...entry.games.slice(-(pattern.length >= LAST ? span : span - 1)), entry.current]
     : entry.games.slice(-span);
   // an over/under run is shown as the over, like a player's (the run says
-  // which side is due): its line and price up top, and whether the over came in
+  // which side is due): its line and price up top
   const shown = market === 'total' ? (entry.next === 'O' ? bet : entry.breakBet || bet) : bet;
-  const won = market === 'total' && entry.next !== 'O' ? (has(entry.won) ? !entry.won : null) : entry.won;
+  // whether the run held: entry.won is the due bet's result
+  const continued = has(entry.won) ? entry.won : null;
   const onTeam = shown.team || team;
   return (
     <div className="td-card prop-card suggest-card pattern-card team-pattern-card">
-      {has(won) && <span className={`pick-result ${won ? 'right' : 'wrong'}`} />}
+      <PatternVerdict continued={continued} />
       <div className="pattern-game">{gameLabelOf(lg, entry.game)}</div>
       <div className="suggest-head">
         <div
@@ -118,6 +119,7 @@ const TeamPatternCard = ({ lg, entry }) => {
           <span className="player-name">{team?.displayName || team?.abbreviation}</span>
           <span className="player-pos">{MARKET_LABEL(lg)[market]} RESULTS</span>
         </span>
+        <VerdictLabel continued={continued} />
         <span className="suggest-bet">
           <span className="suggest-side">{shown.text}</span>
           <span className="suggest-stat">
