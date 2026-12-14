@@ -505,7 +505,14 @@ export const PatternCard = ({ lg, game, found, boxStats = null, onOpen = null, g
   return (
     <div className="td-card prop-card suggest-card pattern-card">
       <PatternVerdict continued={continued} />
-      {gameLabel && <div className="pattern-game">{gameLabel}</div>}
+      {/* with a game row (SETTINGS > PATTERNS) the verdict sits centred in
+          it; otherwise in the head row */}
+      {gameLabel && (
+        <div className="pattern-game">
+          {gameLabel}
+          <VerdictLabel continued={continued} />
+        </div>
+      )}
       <HeadTag
         {...(onOpen ? { type: 'button', onClick: onOpen, title: 'Open his chart in this stat' } : {})}
         className="suggest-head"
@@ -520,7 +527,7 @@ export const PatternCard = ({ lg, game, found, boxStats = null, onOpen = null, g
             </span>
           </span>
         </span>
-        <VerdictLabel continued={continued} />
+        {!gameLabel && <VerdictLabel continued={continued} />}
         <span className="suggest-bet">
           <span className="suggest-side">{betText(over)}</span>
           <span className="suggest-stat">{found.stat.label}</span>

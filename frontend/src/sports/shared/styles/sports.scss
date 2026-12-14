@@ -6334,6 +6334,29 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   letter-spacing: 0.1em;
 }
 
+.nfl-data-container .pattern-game {
+  position: relative;
+}
+
+/* PLAYER STATS cards: photo, name and verdict at the top of the card, level
+   with the line (not centred against the line, price and stat block) */
+.nfl-data-container .player-stats-panel .pattern-card .suggest-head {
+  align-items: flex-start;
+}
+
+.nfl-data-container .player-stats-panel .pattern-card .suggest-head .pattern-verdict {
+  align-self: flex-start;
+  padding-top: 4px;
+}
+
+/* in the game row (SETTINGS > PATTERNS): centred on the card's width */
+.nfl-data-container .pattern-game .pattern-verdict {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
 .nfl-data-container .pattern-verdict.continued {
   color: #3fbf5f;
 }

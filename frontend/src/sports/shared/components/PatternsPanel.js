@@ -107,7 +107,10 @@ const TeamPatternCard = ({ lg, entry }) => {
   return (
     <div className="td-card prop-card suggest-card pattern-card team-pattern-card">
       <PatternVerdict continued={continued} />
-      <div className="pattern-game">{gameLabelOf(lg, entry.game)}</div>
+      <div className="pattern-game">
+        {gameLabelOf(lg, entry.game)}
+        <VerdictLabel continued={continued} />
+      </div>
       <div className="suggest-head">
         <div
           className="player-headshot small pattern-team-logo"
@@ -119,7 +122,6 @@ const TeamPatternCard = ({ lg, entry }) => {
           <span className="player-name">{team?.displayName || team?.abbreviation}</span>
           <span className="player-pos">{MARKET_LABEL(lg)[market]} RESULTS</span>
         </span>
-        <VerdictLabel continued={continued} />
         <span className="suggest-bet">
           <span className="suggest-side">{shown.text}</span>
           <span className="suggest-stat">
