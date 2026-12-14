@@ -6,8 +6,9 @@ import { applyPreference, readPreference, setPreferenceWriteListener } from '../
 //
 // Synced so far: the TEAMS choices for each sport (selectedTeams for the NFL,
 // selectedTeams:<league> for the others), and the site's FONT, COLORS and
-// STYLE (siteFont, siteColor, siteLook: utils/siteLook.js), SHOW SCOREBOARDS
-// and WINNER STYLE (winnerStyle: utils/winnerStyle.js). When someone signs
+// STYLE (siteFont, siteColor, siteLook: utils/siteLook.js), SHOW SCOREBOARDS,
+// WINNER STYLE (winnerStyle: utils/winnerStyle.js) and SHOW RESULTS
+// (showResults: utils/showResults.js). When someone signs
 // in, what's in their account replaces this device's choices; anything the
 // account doesn't have yet is copied up from this device (so a new account
 // starts with the choices already made). After that every change is saved to
@@ -21,7 +22,8 @@ export const isSyncedPreference = (key) =>
   key === 'siteColor' ||
   key === 'siteLook' ||
   key === 'showScoreboards' ||
-  key === 'winnerStyle';
+  key === 'winnerStyle' ||
+  key === 'showResults';
 
 // status: 'checking' (first look), 'out', 'in', or 'unavailable' (no accounts
 // on this copy of the site, or the server can't be reached)

@@ -24,6 +24,7 @@ import UfcModelResults, { UFC_MARKET_OPTIONS } from './UfcModelResults';
 import PicksStamp from '../shared/components/PicksStamp';
 import { picksForGame } from '../shared/api/modelGrading';
 import SettingsPanel from '../shared/components/SettingsPanel';
+import { useModelResultMark } from '../shared/utils/showResults';
 import { peekOdds, preloadOdds } from '../shared/utils/preloadOdds';
 import useGameFocus, { lineColorFrom } from '../shared/hooks/useGameFocus';
 import useBackgroundPrefetch, { byPriority } from '../shared/hooks/useBackgroundPrefetch';
@@ -271,6 +272,12 @@ const FightPanel = ({ eventId, fight, details }) => {
 
 const FightCard = ({ eventId, fight, details, sectionsReady, isOpen, onToggle, hideMode, hidden, onToggleHidden }) => {
   const { state } = fight.status;
+  // SETTINGS > SHOW RESULTS: the model's winner pick, right or wrong
+  const mark = useModelResultMark(
+    'ufc',
+    { id: fight.id, status: { state } },
+    fight.red?.winner ? 'away' : fight.blue?.winner ? 'home' : null,
+  );
   // the win chances need this fight's odds - fetched only once the card is on
   // screen in its real section (card segments loaded) and only before the
   // result is in
@@ -354,6 +361,7 @@ const FightCard = ({ eventId, fight, details, sectionsReady, isOpen, onToggle, h
               moneyLine={odds?.byId[fight.red?.id]}
               isWinner={fight.red?.winner}
               isLoser={state === 'post' && fight.blue?.winner}
+              result={fight.red?.winner ? mark : null}
               corner="top"
               expanded={isOpen}
             />
@@ -365,6 +373,7 @@ const FightCard = ({ eventId, fight, details, sectionsReady, isOpen, onToggle, h
               moneyLine={odds?.byId[fight.blue?.id]}
               isWinner={fight.blue?.winner}
               isLoser={state === 'post' && fight.red?.winner}
+              result={fight.blue?.winner ? mark : null}
               corner="top"
               expanded={isOpen}
             />

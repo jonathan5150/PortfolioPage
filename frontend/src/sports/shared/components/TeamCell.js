@@ -229,6 +229,9 @@ const TeamCell = ({
   // or .lost, and SETTINGS > WINNER STYLE (utils/winnerStyle.js,
   // styles/WinnerStyles.scss) decides how that shows
   isLoser = false,
+  // SETTINGS > SHOW RESULTS: 'right' / 'wrong', the model's winner pick's
+  // corner on the winning cell (utils/showResults.js)
+  result = null,
 
   corner = 'top',
 
@@ -348,6 +351,7 @@ const TeamCell = ({
         {/* the winner's light (WINNER STYLE: Shimmer): over the
             logo, under the text */}
         {isWinner && <span className="team-win-glow" aria-hidden="true" />}
+        {result && <span className={`pick-result ${result}`} aria-hidden="true" />}
 
         {/* name, record and score share one layer, so dimming a cell fades a
 

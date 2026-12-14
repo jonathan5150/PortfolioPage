@@ -6,6 +6,7 @@ import { getTeamColor, getTeamRingColors, washOut } from '../utils/teamColors';
 import { getLeagueOdds, getLeagueSummary, LEAGUES } from './leagueApi';
 import WinChanceTrace, { TRACE_FULL_WIDTH } from '../components/WinChanceTrace';
 import { boardPinned, useShowScoreboards } from '../utils/scoreboards';
+import { useModelResultMark } from '../utils/showResults';
 import { peekOdds } from '../utils/preloadOdds';
 import { BoxScorePanel, LinesPanel, useLinesData } from './TeamPanels';
 import PlayerStatsPanel from '../components/PlayerStatsPanel';
@@ -238,6 +239,12 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
   // an opened game shows its rows at once; one kept open while closed waits
   // for its win chances, so its rows never show without their fill
   const board = open || (pinned && settled);
+  // SETTINGS > SHOW RESULTS: the model's winner pick, right or wrong
+  const mark = useModelResultMark(
+    lg,
+    game,
+    game.away?.winner ? 'away' : game.home?.winner ? 'home' : null,
+  );
 
   const cells = ['away', 'home'].map((side) => {
     const other = side === 'away' ? 'home' : 'away';
@@ -253,6 +260,7 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
         corner={state === 'in' ? 'top' : board ? 'top' : 'all'}
         expanded={open}
         isLoser={state === 'post' && game[other]?.winner}
+        result={state === 'post' && game[side]?.winner ? mark : null}
       />
     );
   });

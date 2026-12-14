@@ -14,6 +14,7 @@ import { getTeamBorderColor } from '../../shared/utils/teamColors';
 import { DRAWER_TRANSITION } from '../../shared/utils/detailsTiming';
 import LiveField from './LiveField';
 import { useShowScoreboards } from '../../shared/utils/scoreboards';
+import { useModelResultMark } from '../../shared/utils/showResults';
 
 // Three score bug variants, matching the MLB app's Before / Live / After bugs.
 
@@ -423,6 +424,8 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
   const board = showLinescore || (showBoards && (!!summary.data || !!summary.error));
   const awayWon = game.away?.winner;
   const homeWon = game.home?.winner;
+  // SETTINGS > SHOW RESULTS: the model's winner pick, right or wrong
+  const mark = useModelResultMark('nfl', game, awayWon ? 'away' : homeWon ? 'home' : null);
 
   return (
     <div className="score-grid" onClick={onToggle} style={{ ...gridStyle, position: 'relative' }}>
@@ -436,6 +439,7 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
           score={game[side]?.score ?? '-'}
           isWinner={side === 'away' ? awayWon : homeWon}
           isLoser={side === 'away' ? homeWon : awayWon}
+          result={(side === 'away' ? awayWon : homeWon) ? mark : null}
           expanded={showLinescore}
         />
       ))}

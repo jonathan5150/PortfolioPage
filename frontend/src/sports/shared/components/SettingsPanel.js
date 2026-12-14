@@ -9,6 +9,7 @@ import { COLORS, FONTS, STYLES, fontStack, loadAllFonts, useSiteColor, useSiteFo
 import { WINNER_STYLES, useWinnerStyle } from '../utils/winnerStyle';
 import { useFakeLiveSetting } from '../fakeLive/useFakeLive';
 import AccountPanel from '../account/AccountPanel';
+import { useShowResults } from '../utils/showResults';
 
 // SETTINGS, under MODEL on every sports page: a gold box that opens to the
 // site's settings, each remembered on this device:
@@ -20,6 +21,9 @@ import AccountPanel from '../account/AccountPanel';
 //   SHOW SCOREBOARDS  OFF (the default): a game's score rows (and win chance
 //                     fill) only when it's open; ON: under every live and
 //                     finished game (utils/scoreboards.js)
+//   SHOW RESULTS      OFF (the default) or ON: a green / red corner on a
+//                     finished game's winner, the model's winner pick right
+//                     or wrong (utils/showResults.js)
 //   FAKE LIVE GAME    OFF (the default) or ON: a testing tool, one game on
 //                     the page played as a made-up live game for a few
 //                     minutes, then its final, then again (fakeLive/)
@@ -55,6 +59,7 @@ const SettingsPanel = ({ patterns = null, model = null }) => {
   const [look, setLook] = useSiteLook();
   const [showBoards, setShowBoards] = useShowScoreboards();
   const [fakeLive, setFakeLive] = useFakeLiveSetting();
+  const [showResults, setShowResults] = useShowResults();
   const [winnerStyle, setWinnerStyle] = useWinnerStyle();
   // which drop-down is open (one at a time)
   const [menu, setMenu] = useState(null);
@@ -121,6 +126,22 @@ const SettingsPanel = ({ patterns = null, model = null }) => {
                 if (showBoards !== o.key) keepInPlace(e.currentTarget);
                 setShowBoards(o.key);
               }}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="settings-row">
+        <span className="model-filter-title">SHOW RESULTS</span>
+        <div className="bet-filter settings-choices" aria-label="Show results">
+          {ON_OFF.map((o) => (
+            <button
+              key={o.label}
+              type="button"
+              className={`bet-filter-btn ${showResults === o.key ? 'active' : ''}`}
+              aria-pressed={showResults === o.key}
+              onClick={() => setShowResults(o.key)}
             >
               {o.label}
             </button>

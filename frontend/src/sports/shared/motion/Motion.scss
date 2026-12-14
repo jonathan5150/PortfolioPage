@@ -305,7 +305,7 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 
 @include motion('corner') {
   .nfl-data-container .pick-result {
-    transform-origin: 100% 100%;
+    transform-origin: 100% 0;
     animation: m-corner-pop 0.5s $spring backwards 0.35s;
   }
 }

@@ -2451,14 +2451,23 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 /* ---------- hold to add to parlay ---------- */
 
 /* finished games: a corner triangle shows whether the pick hit */
+/* a result's corner (green: it came in, red: it didn't): the top right of
+   its card (bottom right until Dec 14) */
 .nfl-data-container .pick-result {
   position: absolute;
   right: 0;
-  bottom: 0;
+  top: 0;
   width: 22px;
   height: 22px;
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
   pointer-events: none;
+}
+
+/* SHOW RESULTS: on a team cell, in its top right corner over the logo and
+   text (the cell's children are otherwise position: relative) */
+.nfl-data-container .team-info-container > .pick-result {
+  position: absolute;
+  z-index: 3;
 }
 
 .nfl-data-container .pick-result.right {
@@ -5848,10 +5857,15 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   padding-top: 6px;
 }
 
-/* the menus inside it: no second box, their own padding kept small */
-.nfl-data-container .settings-hub-body .embedded > .model-results-content {
+/* MODEL inside SETTINGS: every line of text starts the same 12px in from
+   its box's edge (the fold headings too, which had their own 4px) */
+.nfl-data-container .settings-hub-body .model-panel.embedded > .model-results-content {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.nfl-data-container .settings-hub-body .model-panel.embedded .model-fold-toggle {
   padding-left: 0;
-  padding-right: 0;
 }
 
 /* COLORS, STYLE and WINNER STYLE: each choice starts at its box's left edge,
