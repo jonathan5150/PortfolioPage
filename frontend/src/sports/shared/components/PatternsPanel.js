@@ -4,7 +4,7 @@ import useAsyncData from '../hooks/useAsyncData';
 import { EvidenceNotes, PatternCard, PatternVerdict, VerdictLabel } from './PlayerStatsPanel';
 import { fmtOdds } from '../api/betting';
 import { getTeamBorderColor } from '../utils/teamColors';
-import { MARKET_LABEL, TOP_PATTERNS, dayPatternsKey, loadDayPatterns, teamPatternWords } from '../api/dayPatterns';
+import { MARKET_LABEL, dayPatternsKey, loadDayPatterns, teamPatternWords } from '../api/dayPatterns';
 
 // PATTERNS, the gold dropdown under MODEL: the longest repeating runs across
 // the games shown for the day (the NFL: the week), up to 25, longest first:
@@ -168,13 +168,6 @@ const DayPatterns = ({ lg, games }) => {
   }
   return (
     <div className="suggest-list day-patterns">
-      <div className="suggest-intro">
-        {found.length === TOP_PATTERNS ? `The ${TOP_PATTERNS} longest` : `${found.length}`} repeating{' '}
-        {found.length === 1 ? 'run' : 'runs'} across the {looked} {looked === 1 ? 'game' : 'games'} shown, longest
-        first: player props, and each team's moneyline, {MARKET_LABEL(lg).spread.toLowerCase()} and over/under results
-        this season. Each is the same order of results coming round at least twice, with what's due if it keeps going. A
-        pattern isn't a prediction: in testing, picks that followed one did no better than the rest.
-      </div>
       {found.map((f) =>
         f.kind === 'team' ? (
           <TeamPatternCard key={f.key} lg={lg} entry={f} />
@@ -198,10 +191,9 @@ const PatternsPanel = ({ lg, games, embedded = false }) => {
   const [open, setOpen] = useState(false);
   if (embedded) {
     return (
+      // no box of its own: the cards use the menu's whole width
       <div className="patterns-panel embedded">
-        <div className="model-results-content">
-          <DayPatterns lg={lg} games={games} />
-        </div>
+        <DayPatterns lg={lg} games={games} />
       </div>
     );
   }

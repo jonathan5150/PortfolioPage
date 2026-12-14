@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import SlideOpen from './SlideOpen';
 import { useGraphicsQuality } from '../utils/graphicsQuality';
 import { useReverseLogoSizes } from '../utils/logoSizes';
@@ -50,8 +50,53 @@ const ON_OFF = [
   { key: true, label: 'ON' },
 ];
 
+// phone: opening, the box's width eases out first (0.45 s, sports.scss), then
+// it opens downward; closing, it folds up first (SlideOpen's 0.5 s), then
+// narrows
+const WIDTH_MS = 450;
+const FOLD_MS = 500;
+const phoneWidth = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 899px)').matches;
+
 const SettingsPanel = ({ patterns = null, model = null }) => {
+  // wide: the box's width (and the caret); open: the contents, which follow
+  // once the width has finished changing
+  const [wide, setWide] = useState(false);
   const [open, setOpen] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const [closing, setClosing] = useState(false);
+  const toggle = () => {
+    clearTimeout(timer.current);
+    const phone = phoneWidth();
+    if (!wide || closing) {
+      // open: wide first, then the contents
+      setClosing(false);
+      setWide(true);
+      if (phone && !wide) timer.current = setTimeout(() => setOpen(true), WIDTH_MS);
+      else setOpen(true);
+      return;
+    }
+    // close: the contents first, then narrow; once folded, no menu is picked
+    // (it opens next time on the four buttons alone)
+    setOpen(false);
+    if (!phone) {
+      setWide(false);
+      timer.current = setTimeout(() => {
+        setTab(null);
+        setMenu(null);
+      }, FOLD_MS);
+      return;
+    }
+    setClosing(true);
+    timer.current = setTimeout(() => {
+      setClosing(false);
+      setWide(false);
+      setTab(null);
+      setMenu(null);
+    }, FOLD_MS);
+  };
+  // the caret and the toggle's state follow what was asked for
+  const shown = wide && !closing;
   const [quality, setQuality] = useGraphicsQuality();
   const [reverseLogos, setReverseLogos] = useReverseLogoSizes();
   const [font, setFont] = useSiteFont();
@@ -252,13 +297,13 @@ const SettingsPanel = ({ patterns = null, model = null }) => {
     </>
   );
   return (
-    <div className="gold-box prediction-record-outer settings-panel">
+    <div className={`gold-box prediction-record-outer settings-panel ${wide ? 'open' : ''}`}>
       <div className="prediction-record">
         <button
           type="button"
-          className={`bet-results-toggle gold-box-text ${open ? 'open' : ''}`}
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
+          className={`bet-results-toggle gold-box-text ${shown ? 'open' : ''}`}
+          aria-expanded={shown}
+          onClick={toggle}
         >
           <span className="game-section-name">
             SETTINGS

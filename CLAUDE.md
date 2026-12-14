@@ -39,6 +39,7 @@
 - Same push: pattern cards say CONTINUED (green) / BROKEN (red) centred in the head row (whether the due side came in); evidence shows one BACKS IT and one AGAINST IT sentence, no GOES WITH, no BACKED UP / LIKELY TO BREAK; result corners 14px everywhere.
 - Dec 14 push 3 (main only): PLAYER STATS redone: PLAYERS / STREAKS / PATTERNS and HOT (red) / COLD (blue) tabs under the team buttons (no SUGGESTED, no descriptions); PLAYERS = main players only (those with lines) under position title rows, this and last season, stat picker and 10-game chart; STREAKS (5+ in a row, no under runs on 1+ / 0.5 lines), HOT (7+/10 over), COLD (3 or fewer) via `findRuns`, counting only games he really played (`realGame`), as pattern cards. The line's number fades now and then when it covers the last bar's value.
 - Same push: pattern cards say CONTINUED (green) / BROKEN (red) centred in the head row (whether the due side came in); evidence shows one BACKS IT and one AGAINST IT sentence, no GOES WITH, no BACKED UP / LIKELY TO BREAK; result corners 14px everywhere.
+- Dec 14 push 4 (main only): on a phone SETTINGS is a small box (48%) that widens to the sections' width before opening downward, and folds up before narrowing; reopened it has no menu picked; SETTINGS > PATTERNS has no description or inner box; HOT / COLD buttons have red / blue letters.
 - `scripts/backtest/season/collect.js` fails to bundle: `entry.js` still imports `../../model-results/shim` (now `model-picks/shim`).
 - Nothing known broken.
 
@@ -58,7 +59,7 @@
 - The voice session still needs `start-voice.ps1` run by hand after a reboot or a server.js change (the dev-channel prompt is Jonathan's to answer); a panel restart button was tried and removed for that reason.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-14. Pushed to main: PLAYER STATS redo (PLAYERS / STREAKS / PATTERNS / HOT / COLD), pattern verdicts and trimmed evidence.
+Last updated: 2026-12-14. Pushed to main: SETTINGS box widens / folds in sequence, PATTERNS menu without box, HOT / COLD letter colours (after the PLAYER STATS redo push).
 
 ## Deploy workflow: test first, then main
 

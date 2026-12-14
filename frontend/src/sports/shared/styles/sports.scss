@@ -4987,6 +4987,22 @@ html[data-theme] .nfl-data-container .kickoff-bar {
   transition: opacity 0.55s ease;
 }
 
+/* phone: SETTINGS closed is a small box (about half the old width); opened it
+   grows to nearly the width of the LIVE / UPCOMING / FINISHED boxes above,
+   and slides back when closed */
+@media only screen and (max-width: 899px) {
+  .nfl-data-container .gold-box.settings-panel {
+    width: 48%;
+    transition:
+      opacity 0.55s ease,
+      width 0.45s cubic-bezier(0.25, 0.8, 0.3, 1);
+  }
+
+  .nfl-data-container .gold-box.settings-panel.open {
+    width: calc(100% - 14px);
+  }
+}
+
 .nfl-data-container .settings-row {
   display: flex;
   align-items: center;
@@ -6021,26 +6037,14 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   letter-spacing: 0.1em;
 }
 
-/* HOT red, COLD blue (white text; the gold border when picked) */
-.nfl-data-container .player-stats-modes .bet-filter-btn.mode-hot,
-.nfl-data-container .player-stats-modes .bet-filter-btn.mode-cold {
-  color: #ffffff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
-}
-
+/* HOT in red letters, COLD in blue (the usual button otherwise, gold border
+   when picked) */
 .nfl-data-container .player-stats-modes .bet-filter-btn.mode-hot {
-  background: linear-gradient(90deg, #6e1a1a, #b3312c 50%, #6e1a1a);
-  border-color: #c9473f;
+  color: #ff5a4f;
 }
 
 .nfl-data-container .player-stats-modes .bet-filter-btn.mode-cold {
-  background: linear-gradient(90deg, #142d63, #2a5bb8 50%, #142d63);
-  border-color: #4a78d0;
-}
-
-.nfl-data-container .player-stats-modes .bet-filter-btn.mode-hot.active,
-.nfl-data-container .player-stats-modes .bet-filter-btn.mode-cold.active {
-  border-color: rgb(var(--accent-rgb));
+  color: #5b9bff;
 }
 
 /* PLAYERS: his season and last season, between the two pickers */
@@ -6183,6 +6187,11 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   flex-direction: column;
   gap: 8px;
   margin: 0 8px 8px;
+}
+
+/* SETTINGS > PATTERNS: the cards as wide as the menu buttons above them */
+.nfl-data-container .patterns-panel.embedded .suggest-list {
+  margin: 0 0 4px;
 }
 
 .nfl-data-container .suggest-intro {
