@@ -14,13 +14,30 @@ describe('groupByDay', () => {
     expect(days[1].label).toMatch(/^MON 11\/16$/);
   });
 
-  it('merges starts inside the window into one time label', () => {
-    const days = groupByDay([at(local(15, 15, 5)), at(local(15, 15, 25)), at(local(15, 15, 25))], {
-      mergeWindowMs: 30 * 60 * 1000,
-    });
+  it('groups only games starting at the same time', () => {
+    const days = groupByDay([at(local(15, 19, 0)), at(local(15, 19, 30)), at(local(15, 19, 0))]);
+    expect(days[0].slots.map((s) => s.games.length)).toEqual([2, 1]);
+    expect(days[0].slots[0].label).toMatch(/^7:00\s?PM$/);
+  });
+
+  it('with byHour, groups games starting in the same hour under one time label', () => {
+    const days = groupByDay([
+      at(local(15, 12, 0)),
+      at(local(15, 15, 5)),
+      at(local(15, 12, 0)),
+      at(local(15, 15, 25)),
+      at(local(15, 15, 25)),
+      at(local(15, 16, 0)),
+    ], { byHour: true });
+    expect(days[0].slots.map((s) => s.games.length)).toEqual([2, 3, 1]);
+    expect(days[0].slots[0].label).toMatch(/^12:00\s?PM$/);
+    expect(days[0].slots[1].label).toMatch(/^3:05\s?PM \/ 3:25\s?PM$/);
+  });
+
+  it('shows the first and last time when an hour has three or more', () => {
+    const days = groupByDay([at(local(15, 18, 5)), at(local(15, 18, 10)), at(local(15, 18, 40))], { byHour: true });
     expect(days[0].slots).toHaveLength(1);
-    expect(days[0].slots[0].label).toMatch(/3:05.*\/.*3:25/);
-    expect(days[0].slots[0].games).toHaveLength(3);
+    expect(days[0].slots[0].label).toMatch(/^6:05\s?PM – 6:40\s?PM$/);
   });
 
   it('keeps postponed games apart', () => {

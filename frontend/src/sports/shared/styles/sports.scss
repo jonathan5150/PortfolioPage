@@ -2347,11 +2347,31 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   border-color: rgb(var(--accent-deep-rgb)); /* gold while selected; the team buttons above lose theirs */
 }
 
-/* BOX SCORE: SCORING PLAYS turns gold only while selected: a darker gold border
+/* BOX SCORE: SCORING PLAYS turns gold only while selected: a gold border
    around a faint gold tint */
 .nfl-data-container .team-toggle-below.filled.active {
   background: rgba(var(--accent-deep-rgb), 0.22);
-  border-color: #a8800f;
+  border-color: rgb(var(--accent-rgb));
+}
+
+/* filled toggles (BOX SCORE, TEAM STATS, PLAYER STATS): the team buttons in
+   their team's colours all the time, white text; the selected one with a gold
+   border. SCORING PLAYS under them is just as tall. */
+.nfl-data-container .search-team-toggle.filled button:not(.team-toggle-middle) {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.nfl-data-container .search-team-toggle.filled button:not(.team-toggle-middle).active {
+  border-color: rgb(var(--accent-rgb));
+}
+
+.nfl-data-container .search-team-toggle.filled button,
+.nfl-data-container .team-toggle-below.filled {
+  box-sizing: border-box;
+  height: 33px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .nfl-data-container .search-team-toggle img {
@@ -4207,6 +4227,61 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   margin-top: 3px; /* games in a section aren't divided by lines, just space */
 }
 
+/* the next hour's time heading (SlotTime): a little more space above it than
+   between the games under one heading */
+.nfl-data-container .game-cell + .game-group-subtime.slot-time {
+  margin-top: 4px;
+}
+
+/* between the games under one time heading: a thin solid line in the day
+   box's own border colour, across its whole width (.game-cell + .game-cell:
+   a heading always sits between two times, so the line never comes before a
+   heading). On a phone a .game-cell is display: contents, so this line is a
+   row of its own in the day's box. Fades away with the other games when one
+   opens. */
+.nfl-data-container .game-cell + .game-cell::before {
+  content: '';
+  display: block;
+  height: 1px;
+  margin: 3px 0 2px; /* edge to edge, like the box's own border */
+  /* the day box's border (.game-container::before) */
+  background: var(--pv-card-border, rgba(var(--accent-rgb), 0.7));
+  pointer-events: none;
+  transition: opacity 0.55s ease;
+}
+
+.nfl-data-container .matchup-card.game-focus .game-container:has(.game-slot.open) .game-cell + .game-cell::before,
+.nfl-data-container
+  .nfl-scroll-panel.focus-fading
+  .game-container:has([data-focus-target])
+  .game-cell
+  + .game-cell::before {
+  opacity: 0;
+}
+
+.nfl-data-container .nfl-scroll-panel.focus-only .game-cell + .game-cell::before {
+  display: none;
+}
+
+/* a live NFL game's line under its time heading: no start time of its own,
+   so just the TV network, temperature and wind */
+/* a live game's row (no time): the network on the left, the temperature
+   and wind pushed to the far right (the empty column between takes the
+   room), no line before the temperature */
+.nfl-data-container .game-group-subtime.live-info.no-when {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto auto;
+  padding-top: 2px;
+  font-weight: 700;
+}
+
+.nfl-data-container .game-group-subtime.live-info.no-when > .live-info-gap + span {
+  border-left: 0;
+}
+
+.nfl-data-container .game-group-subtime.live-info.no-when > span:last-child {
+  padding-right: 0;
+}
+
 /* the team's full name, small and in caps, between the abbreviation and the
    record. Full names run wider than the 46px abbreviation column, so the
    three lines sit left-aligned and the name stops (with …) before the score. */
@@ -5592,6 +5667,23 @@ html[data-theme] .nfl-data-container .filter-dropdown {
   }
 }
 
+/* SETTINGS > FAKE LIVE GAME: SIMULATED at the far left of LIVE's header,
+   across from its count */
+.nfl-data-container .game-section-sim {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  padding: 2px 5px;
+  border: 1px solid rgba(217, 72, 72, 0.8);
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  color: #e86a6a;
+}
+
 .nfl-data-container .game-section-hidden {
   font-size: 9px;
   font-weight: 700;
@@ -5734,6 +5826,41 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   white-space: nowrap;
   text-overflow: ellipsis;
   text-transform: none;
+}
+
+/* SETTINGS (since Dec 14 the only box under the games): OPTIONS, PATTERNS,
+   MODEL and ACCOUNT as four buttons two by two; the open one's menu slides
+   open under them */
+.nfl-data-container .settings-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 2px 0 4px;
+}
+
+.nfl-data-container .settings-hub-btn {
+  padding: 9px 0;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+
+.nfl-data-container .settings-hub-body .slide-open-inner > * {
+  padding-top: 6px;
+}
+
+/* the menus inside it: no second box, their own padding kept small */
+.nfl-data-container .settings-hub-body .embedded > .model-results-content {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* COLORS, STYLE and WINNER STYLE: each choice starts at its box's left edge,
+   the icon in one spot and the name just after it, so every name in a list
+   starts at the same point (FONT's names stay centred) */
+.nfl-data-container .setting-select-option:has(.setting-color),
+.nfl-data-container .setting-select-option:has(.setting-look) {
+  padding-left: 10px;
+  text-align: left;
 }
 
 /* FONT: each name in its own font */

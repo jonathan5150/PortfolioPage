@@ -8,7 +8,7 @@
    else has gone (.focus-only, see useGameFocus); the rail stays beside it.
    Loaded after the other sports stylesheets (App.js). */
 
-/* every width: a game and its start time share a .game-cell, and the MODEL /
+/* every width: a game (and a live NFL game's TV / weather line) share a .game-cell, and the MODEL /
    SETTINGS panels share a .side-rail. On a phone neither box takes part in the
    layout, so the list is laid out exactly as before. */
 .nfl-data-container .game-cell,
@@ -63,6 +63,7 @@
   }
 
   .nfl-data-container .game-group > .game-group-time,
+  .nfl-data-container .game-group > .game-group-subtime,
   .nfl-data-container .game-group > .ufc-main-event-tag {
     grid-column: 1 / -1;
   }
@@ -88,6 +89,12 @@
 
   .nfl-data-container .game-group > .game-cell > .game-slot .score-grid {
     padding-bottom: 5px;
+  }
+
+  /* side by side, the games under a time heading are apart already: no
+     gold line between them (it would sit over only some of a row's cells) */
+  .nfl-data-container .game-cell + .game-cell::before {
+    display: none;
   }
 
   /* UFC's main event leads the card across the whole row */

@@ -11,28 +11,27 @@ import { weekAfterFinished } from './api/currentWeek';
 import { isLiveStatus } from '../shared/api/espnParsers';
 import { getEventOdds } from '../shared/api/bettingService';
 import { preloadOdds } from '../shared/utils/preloadOdds';
+import { useFakeLiveGames } from '../shared/fakeLive/useFakeLive';
 
 // the moneylines the team cells show before kickoff, fetched during the loading
-// screen; with SETTINGS > SHOW SCOREBOARDS on, every started game's summary
-// too (its win chances, the fill behind the score rows), so the scoreboards
-// appear complete with the games
-// (with it off they're still fetched, in the background, so a game opens with
-// its fill already there)
+// screen; every live game's summary too (its win chances, the fill behind the
+// score rows a live game always shows), and with SETTINGS > SHOW SCOREBOARDS
+// on every finished game's, so the scoreboards appear complete with the games
+// (with it off those are still fetched, in the background, so a game opens
+// with its fill already there)
+const summaryFor = (e) => ({
+  key: `nflsummary:${e.id}`,
+  load: () => getGameSummary(e.id, { live: e.status.state === 'in', final: e.status.state === 'post' }),
+});
 const preloadWeekOdds = (events) => {
   const odds = preloadOdds(
     (events || [])
       .filter((e) => e.status?.state === 'pre')
       .map((e) => ({ key: `nfl:${e.id}`, load: () => getEventOdds(e.id) })),
   );
-  const summaries = preloadOdds(
-    (events || [])
-      .filter((e) => e.status?.state === 'in' || e.status?.state === 'post')
-      .map((e) => ({
-        key: `nflsummary:${e.id}`,
-        load: () => getGameSummary(e.id, { live: e.status.state === 'in', final: e.status.state === 'post' }),
-      })),
-  );
-  return readPreference('showScoreboards', SHOW_SCOREBOARDS_DEFAULT) ? Promise.all([odds, summaries]) : odds;
+  const live = preloadOdds((events || []).filter((e) => e.status?.state === 'in').map(summaryFor));
+  const finished = preloadOdds((events || []).filter((e) => e.status?.state === 'post').map(summaryFor));
+  return Promise.all([odds, live, readPreference('showScoreboards', SHOW_SCOREBOARDS_DEFAULT) ? finished : null]);
 };
 
 const LIVE_POLL_MS = 15000;
@@ -181,14 +180,19 @@ function NFLData() {
   // stay while they do, even if the new week is already in), then the new
   // week's fade in
   const swap = useSwapPhase(loading);
-  const weekEvents = useHeld(scoreboard.events, swap === 'out');
-  const visibleGames = useMemo(
-    () => weekEvents.filter((g) => selectedTeams.includes(g.away?.teamId) || selectedTeams.includes(g.home?.teamId)),
-    [weekEvents, selectedTeams],
+  const realWeekEvents = useHeld(scoreboard.events, swap === 'out');
+  // SETTINGS > FAKE LIVE GAME: one of the week's games played as a made-up
+  // live game (the list as it is while that's off)
+  const weekEvents = useFakeLiveGames('nfl', realWeekEvents);
+  const shownTeams = useCallback(
+    (g) => selectedTeams.includes(g.away?.teamId) || selectedTeams.includes(g.home?.teamId),
+    [selectedTeams],
   );
+  const visibleGames = useMemo(() => weekEvents.filter(shownTeams), [weekEvents, shownTeams]);
 
-  // Live updates: poll only while games you're viewing are on; pause when the tab is hidden.
-  const pollInterval = useMemo(() => getPollInterval(visibleGames), [visibleGames]);
+  // Live updates: poll only while games you're viewing are really on (not the
+  // fake one); pause when the tab is hidden.
+  const pollInterval = useMemo(() => getPollInterval(realWeekEvents.filter(shownTeams)), [realWeekEvents, shownTeams]);
 
   useEffect(() => {
     if (!pollInterval || !selection) return undefined;

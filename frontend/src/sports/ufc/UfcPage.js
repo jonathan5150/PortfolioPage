@@ -38,7 +38,8 @@ import {
 } from './api/ufcApi';
 import '../shared/styles/sports.scss';
 import '../shared/league/TeamSport.scss';
-import { startLabel } from '../shared/utils/dayGroups';
+import { timeSlots } from '../shared/utils/dayGroups';
+import SlotTime from '../shared/components/SlotTime';
 import './styles/Ufc.scss';
 import '../shared/styles/SportTitles.scss';
 
@@ -352,6 +353,7 @@ const FightCard = ({ eventId, fight, details, sectionsReady, isOpen, onToggle, h
               showOdds={state !== 'post'}
               moneyLine={odds?.byId[fight.red?.id]}
               isWinner={fight.red?.winner}
+              isLoser={state === 'post' && fight.blue?.winner}
               corner="top"
               expanded={isOpen}
             />
@@ -362,6 +364,7 @@ const FightCard = ({ eventId, fight, details, sectionsReady, isOpen, onToggle, h
               showOdds={state !== 'post'}
               moneyLine={odds?.byId[fight.blue?.id]}
               isWinner={fight.blue?.winner}
+              isLoser={state === 'post' && fight.red?.winner}
               corner="top"
               expanded={isOpen}
             />
@@ -770,23 +773,28 @@ const UfcPage = () => {
                           <div className="game-group-time">
                             {timeLabel(section.fights[section.fights.length - 1]?.date)}
                           </div>
-                          {section.fights.map((fight, i) => (
-                            // game-cell: a fight and its start time (one cell of the grid on a wide screen)
-                            <div key={fight.id} className={`game-cell ${section.key === 'main' && i === 0 ? 'main-event' : ''}`}>
-                              {section.key === 'main' && i === 0 && (
-                                <div className="ufc-main-event-tag">MAIN EVENT</div>
-                              )}
-                              {/* every fight has its own gold start time at its top left */}
-                              {startLabel(fight) && <div className="game-group-subtime">{startLabel(fight)}</div>}
-                              <FightCard
-                                eventId={event.id}
-                                fight={fight}
-                                details={cardDetails?.[fight.id]}
-                                sectionsReady={Boolean(cardDetails || details.error)}
-                                isOpen={openId === fight.id}
-                                onToggle={() => onToggle(fight.id)}
-                              />
-                            </div>
+                          {/* fights in a row that start at the same time share one gold time */}
+                          {timeSlots(section.fights).map((slot) => (
+                            <React.Fragment key={slot.key}>
+                              <SlotTime slot={slot} />
+                              {slot.games.map((fight) => {
+                                const main = section.key === 'main' && fight === section.fights[0];
+                                return (
+                                  // game-cell: one fight (one cell of the grid on a wide screen)
+                                  <div key={fight.id} className={`game-cell ${main ? 'main-event' : ''}`}>
+                                    {main && <div className="ufc-main-event-tag">MAIN EVENT</div>}
+                                    <FightCard
+                                      eventId={event.id}
+                                      fight={fight}
+                                      details={cardDetails?.[fight.id]}
+                                      sectionsReady={Boolean(cardDetails || details.error)}
+                                      isOpen={openId === fight.id}
+                                      onToggle={() => onToggle(fight.id)}
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </React.Fragment>
                           ))}
                         </div>
                         )}
@@ -798,15 +806,22 @@ const UfcPage = () => {
             )}
 
             {/* side-rail: beside the fights on a wide screen, under them on a phone */}
+            {/* SETTINGS, the only box (since Dec 14): OPTIONS, MODEL and
+                ACCOUNT inside it */}
             <div className="side-rail">
-              {event && !showLoader && (
-                <ModelPanel marketOptions={UFC_MARKET_OPTIONS}>
-                  {({ unit, scope, filter, minOdds }) => (
-                    <UfcModelResults event={event} stake={unit} scope={scope} filter={filter} minOdds={minOdds} />
-                  )}
-                </ModelPanel>
+              {!showLoader && (
+                <SettingsPanel
+                  model={
+                    event ? (
+                      <ModelPanel marketOptions={UFC_MARKET_OPTIONS} embedded>
+                        {({ unit, scope, filter, minOdds }) => (
+                          <UfcModelResults event={event} stake={unit} scope={scope} filter={filter} minOdds={minOdds} />
+                        )}
+                      </ModelPanel>
+                    ) : null
+                  }
+                />
               )}
-              {!showLoader && <SettingsPanel />}
               {!showLoader && <LastUpdated />}
             </div>
           </div>

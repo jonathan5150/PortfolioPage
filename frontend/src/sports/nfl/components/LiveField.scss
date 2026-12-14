@@ -1,13 +1,14 @@
 // LIVE FIELD (LiveField.js): the small field under a live NFL game's score bug.
 
 .live-field {
-  // under the play box, as tall as a team cell (50px, sports.scss
-  // .team-info-container) and lined up with its edges; square corners,
-  // rounded underneath only when it ends the card (.live-field-last: no
-  // scoreboard under it)
+  // right under the team cells and lined up with their edges, a little taller
+  // than one (64px: room for its three rows); square corners, rounded
+  // underneath only when it ends the card (.live-field-last: no scoreboard
+  // under it)
+  position: relative;
   grid-column: 1 / span 2;
   box-sizing: border-box;
-  height: 50px;
+  height: 64px;
   margin: 1px 2px;
   border: 2px solid #555;
   border-radius: 0;
@@ -39,21 +40,126 @@
 }
 
 .live-field-number {
-  fill: rgba(255, 255, 255, 0.6);
-  font-size: 6.5px;
+  fill: rgba(255, 255, 255, 0.42);
+  font-size: 7px;
   font-weight: 700;
   text-anchor: middle;
+  dominant-baseline: central;
 }
 
 .live-field-arrow {
   filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55));
 }
 
-.live-field-ball {
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+// slides to each new spot (LiveField.js), unless motion is off
+html:not([data-quality='low']) .live-field-arrow {
+  transition: transform 0.9s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html .live-field-arrow {
+    transition: none;
+  }
+}
+
+// the words over the field: two rows (top and bottom) inside the field of
+// play, leaving the end zones clear (each is 5 of the drawing's 110 yards)
+.live-field-rows {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: calc(100% * 5 / 110 + 3px);
+  right: calc(100% * 5 / 110 + 3px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left; // the play starts at the left, as it did in its old box
+  pointer-events: none; // taps go through to the score bug
+}
+
+.live-field-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 15px;
+}
+
+.live-field-gap {
+  flex: 1 1 0;
+}
+
+// a see-through dark chip, so the words read over grass, lines and arrow
+.live-field-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  min-width: 0;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(8, 14, 10, 0.62);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+.live-field-down {
+  display: block; // so a long one ends in "..."
+  flex: 0 1 auto;
+}
+
+.live-field-clock {
+  flex: none;
+}
+
+// each team's timeouts left: three small bars, at its own end zone
+.live-field-timeouts {
+  flex: none;
+  gap: 3px;
+  padding: 0 4px;
+
+  /* each timeout left a white dot */
+  i {
+    display: block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #fff;
+  }
+
+  i.used {
+    background: rgba(255, 255, 255, 0.22);
+  }
+}
+
+// the latest play: the bottom row's whole width, scrolling when it's long
+.live-field-play {
+  display: block;
+  width: 100%;
+  font-size: 10px;
+  font-weight: 600;
+
+  .last-play {
+    font-size: inherit;
+    opacity: 1;
+  }
+
+  // halftime: each team's win chance instead of a play, centred
+  .halftime-odds {
+    text-align: center;
+  }
 }
 
 // much fainter than a team cell's (0.65); the end zone's colour stays as it is
 .live-field-zone-logo {
   opacity: 0.2;
+}
+
+/* the home team's logo at midfield: painted on, a little faded */
+.live-field-mid-logo {
+  opacity: 0.6;
 }

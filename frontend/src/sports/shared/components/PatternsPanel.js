@@ -191,8 +191,18 @@ const DayPatterns = ({ lg, games }) => {
   );
 };
 
-const PatternsPanel = ({ lg, games }) => {
+// embedded: just its contents, for SETTINGS > PATTERNS (SettingsPanel.js)
+const PatternsPanel = ({ lg, games, embedded = false }) => {
   const [open, setOpen] = useState(false);
+  if (embedded) {
+    return (
+      <div className="patterns-panel embedded">
+        <div className="model-results-content">
+          <DayPatterns lg={lg} games={games} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="gold-box prediction-record-outer model-panel patterns-panel">
       <div className="prediction-record">

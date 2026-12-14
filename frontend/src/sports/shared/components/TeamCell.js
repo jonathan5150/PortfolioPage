@@ -225,6 +225,11 @@ const TeamCell = ({
 
   isWinner,
 
+  // a finished game's other team won: with isWinner, the cell is marked .won
+  // or .lost, and SETTINGS > WINNER STYLE (utils/winnerStyle.js,
+  // styles/WinnerStyles.scss) decides how that shows
+  isLoser = false,
+
   corner = 'top',
 
   expanded = false,
@@ -259,7 +264,7 @@ const TeamCell = ({
 
   return (
     <div
-      className={`team-cell ${expanded ? 'expanded' : ''}`}
+      className={`team-cell ${expanded ? 'expanded' : ''} ${isWinner ? 'won' : ''} ${isLoser && !isWinner ? 'lost' : ''}`}
 
       onContextMenu={(e) => e.preventDefault()}
 
@@ -340,6 +345,10 @@ const TeamCell = ({
           />
         )}
 
+        {/* the winner's light (WINNER STYLE: Shimmer): over the
+            logo, under the text */}
+        {isWinner && <span className="team-win-glow" aria-hidden="true" />}
+
         {/* name, record and score share one layer, so dimming a cell fades a
 
             single element instead of each piece of text */}
@@ -360,6 +369,9 @@ const TeamCell = ({
               className={`team-score ${isWinner ? 'winner' : ''} ${scoreIsSpread ? 'spread' : ''} ${scoreFlash ? 'm-flash' : ''}`}
             >
               {score}
+
+              {/* WINNER STYLE's arrow, W or trophy beside the winning score */}
+              {isWinner && <span className="team-win-mark" aria-hidden="true" />}
 
               {subScore && <div className="team-moneyline">{subScore}</div>}
             </div>

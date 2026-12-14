@@ -5,7 +5,7 @@ import useAsyncData from '../hooks/useAsyncData';
 import { getTeamColor, getTeamRingColors, washOut } from '../utils/teamColors';
 import { getLeagueOdds, getLeagueSummary, LEAGUES } from './leagueApi';
 import WinChanceTrace, { TRACE_FULL_WIDTH } from '../components/WinChanceTrace';
-import { useShowScoreboards } from '../utils/scoreboards';
+import { boardPinned, useShowScoreboards } from '../utils/scoreboards';
 import { peekOdds } from '../utils/preloadOdds';
 import { BoxScorePanel, LinesPanel, useLinesData } from './TeamPanels';
 import PlayerStatsPanel from '../components/PlayerStatsPanel';
@@ -147,7 +147,11 @@ const Linescore = ({ lg, game, chances = null, shown = true }) => {
 // A started game's win chances for the trace, loaded while its period rows are
 // showing: once for a finished game, every minute while it's live.
 const WIN_CHANCE_REFRESH_MS = 60 * 1000;
-const useWinChances = (lg, game, enabled) => {
+// SETTINGS > FAKE LIVE GAME: the fake game's own chances (fakeLiveSim.js;
+// none for the NHL, like a real hockey game), nothing loaded.
+const useWinChances = (lg, shownGame, enabled) => {
+  const fake = shownGame.fake || null;
+  const game = fake ? fake.real : shownGame;
   const live = game.status.state === 'in';
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -161,7 +165,7 @@ const useWinChances = (lg, game, enabled) => {
     () => getLeagueSummary(lg, game.id, { live, final: game.status.state === 'post' }),
     [lg, game.id, game.status.state, tick, game.away?.score, game.home?.score],
     {
-      enabled: enabled && game.status.state !== 'pre' && lg !== 'nhl',
+      enabled: enabled && !fake && game.status.state !== 'pre' && lg !== 'nhl',
       keepPrevious: true,
       // loaded with the page (TeamSportPage's preload, SHOW SCOREBOARDS on)
       initial: peekOdds(`summary:${lg}:${game.id}`),
@@ -169,6 +173,7 @@ const useWinChances = (lg, game, enabled) => {
   );
   // fetched with the page (or in the background after it, TeamSportPage)
   // since this card appeared: used until its own load lands
+  if (fake) return { chances: lg === 'nhl' ? null : fake.summary.winChances, settled: true };
   const ready = peekOdds(`summary:${lg}:${game.id}`);
   const data = summary.data || ready || null;
   return {
@@ -225,11 +230,12 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
     enabled: pre,
     initial: peekOdds(`${lg}:${game.id}`),
   });
-  // SETTINGS > SHOW SCOREBOARDS: a started game's score rows show even closed
+  // a live game's score rows show even closed, and a finished one's with
+  // SETTINGS > SHOW SCOREBOARDS on
   const [showBoards] = useShowScoreboards();
-  const pinned = showBoards && !pre;
+  const pinned = boardPinned(showBoards, state);
   const { chances, settled } = useWinChances(lg, game, open || pinned);
-  // an opened game shows its rows at once; one kept open by the setting waits
+  // an opened game shows its rows at once; one kept open while closed waits
   // for its win chances, so its rows never show without their fill
   const board = open || (pinned && settled);
 
@@ -246,7 +252,7 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
         isWinner={state === 'post' && game[side]?.winner}
         corner={state === 'in' ? 'top' : board ? 'top' : 'all'}
         expanded={open}
-        dimmed={state === 'post' && game[other]?.winner}
+        isLoser={state === 'post' && game[other]?.winner}
       />
     );
   });

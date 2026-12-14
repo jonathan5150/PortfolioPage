@@ -253,7 +253,7 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
 /* ---------- WIN CHANCE DRAWS ----------
-   The first time a scoreboard's win chance shows (m-draw, WinChanceTrace),
+   Each time a scoreboard's win chance comes into view (m-draw, WinChanceTrace),
    it's revealed from the left edge to the right: the fill, its line and the
    "now" mark sweep in, quick at first and slowing to a stop right where the
    game is now (--now-right, set by WinChanceTrace; the right edge once it's
@@ -269,12 +269,17 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
   }
 }
 
-/* m-draw: WinChanceTrace adds it the first time its score rows are on screen
-   (loaded with SHOW SCOREBOARDS on, or a game opened with it off), so opening
-   a game whose fill is already showing doesn't play it again */
+/* m-draw: WinChanceTrace adds it whenever its score rows come on screen (the
+   first time, and each opening after they were hidden), so opening a game
+   whose fill is already showing doesn't play it again; slow (3.4s) */
 @include motion('trace') {
   .nfl-data-container .win-chance-trace.m-draw {
-    animation: m-reveal-right 1.5s cubic-bezier(0.22, 1, 0.36, 1) backwards 0.15s;
+    animation: m-reveal-right 3.4s cubic-bezier(0.22, 1, 0.36, 1) backwards 0.15s;
+  }
+
+  /* waiting for an opening game to finish opening: kept out of sight */
+  .nfl-data-container .win-chance-trace.m-pending {
+    clip-path: inset(-4px 100% -4px 0);
   }
 }
 
@@ -312,7 +317,8 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
   .nfl-data-container .td-row:active,
   .nfl-data-container .bet-tabs button:active,
   .nfl-data-container .bet-filter-btn:active,
-  .nfl-data-container .search-team-toggle button:active,
+  /* (not BOX SCORE's filled team buttons) */
+  .nfl-data-container .search-team-toggle:not(.filled) button:active,
   .nfl-data-container .games-menu-cell:active,
   .nfl-data-container .teams-menu-cell:active,
   .nfl-data-container .sport-switcher-menu li:active {
@@ -411,7 +417,8 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
 @include motion('soon') {
-  .nfl-data-container .game-cell.soon .game-group-subtime {
+  /* a time heading while its next game is within the hour (SlotTime) */
+  .nfl-data-container .game-group-subtime.soon {
     animation: m-soon 2.4s ease-in-out infinite;
   }
 }

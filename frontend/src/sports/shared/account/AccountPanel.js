@@ -291,8 +291,10 @@ const SignedIn = ({ user }) => {
   );
 };
 
-const AccountPanel = () => {
-  const [open, setOpen] = useState(false);
+// embedded: just its contents, open, for SETTINGS > ACCOUNT (SettingsPanel.js)
+const AccountPanel = ({ embedded = false }) => {
+  const [openState, setOpen] = useState(false);
+  const open = embedded || openState;
   const account = useAccount();
 
   // opened while the server couldn't be reached: look again
@@ -317,6 +319,13 @@ const AccountPanel = () => {
     );
   }
 
+  if (embedded) {
+    return (
+      <div className="account-panel embedded">
+        <div className="model-results-content account-content">{body}</div>
+      </div>
+    );
+  }
   return (
     <div className="gold-box prediction-record-outer settings-panel account-panel">
       <div className="prediction-record">

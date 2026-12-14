@@ -20,6 +20,7 @@ import './sports/shared/league/TeamSport.scss';
 import './sports/shared/styles/SportTitles.scss';
 import './sports/ufc/styles/Ufc.scss';
 import './sports/shared/styles/Desktop.scss';
+import './sports/shared/styles/WinnerStyles.scss';
 import './sports/shared/account/Account.scss';
 import './sports/shared/styles/PullToRefresh.scss';
 import LoadingField from './sports/shared/components/LoadingField';
@@ -28,6 +29,8 @@ import LoadingField from './sports/shared/components/LoadingField';
 // before the first paint (siteLook.js applies the saved choice as it loads)
 import './components/PortfolioComponents/SiteStyle/SiteStyle.css';
 import './sports/shared/utils/siteLook';
+// SETTINGS > WINNER STYLE, also on before the first paint
+import './sports/shared/utils/winnerStyle';
 import SiteBackground from './components/PortfolioComponents/SiteBackground/SiteBackground';
 
 // Every other page is downloaded only when it's opened, so a phone opening the

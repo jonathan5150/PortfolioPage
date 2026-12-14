@@ -11,12 +11,13 @@ const teamFill = (team) => getTeamBackgroundStyle(getTeamColor(team) || 'rgba(12
 // { key: 'scoring', label: 'SCORING PLAYS' } in the box score.
 // `middle` adds an option between the two teams, the same size, e.g.
 // { key: 'all', label: 'ALL' } in TD ODDS: grey, gold while selected.
-// `filled` (BOX SCORE): every button has a plain grey border; the selected one
-// takes its colour (team-cell border and a darker team fill, or gold for the
-// `below` one).
+// `filled` (BOX SCORE, TEAM STATS, PLAYER STATS): each team's button is
+// always in its colours (its team cell's wash and border); the selected one
+// gets a gold border instead (Dec 13), as does the `below` one when it's
+// picked. They don't squish when pressed, and `below` is as tall as them.
 const TeamToggle = ({ game, teamSide, onChange, dimmed = false, below = null, middle = null, filled = false }) => {
   const row = (
-    <div className="search-team-toggle" role="tablist" aria-label="Team">
+    <div className={`search-team-toggle ${filled ? 'filled' : ''}`} role="tablist" aria-label="Team">
       {(middle ? ['away', middle.key, 'home'] : ['away', 'home']).map((side) => {
         if (middle && side === middle.key) {
           return (
@@ -42,13 +43,14 @@ const TeamToggle = ({ game, teamSide, onChange, dimmed = false, below = null, mi
             aria-selected={teamSide === side}
             className={active ? 'active' : ''}
             onClick={() => onChange(side)}
-            // only the selected button is coloured
+            // filled: always in the team's colours (gold border while selected,
+            // sports.scss); otherwise only the selected one is coloured
             style={
-              active
-                ? filled
-                  ? { borderColor: getTeamBorderColor(team), background: teamFill(team) }
-                  : { borderColor: teamAccent(team) }
-                : undefined
+              filled
+                ? { borderColor: active ? undefined : getTeamBorderColor(team), background: teamFill(team) }
+                : active
+                  ? { borderColor: teamAccent(team) }
+                  : undefined
             }
           >
             {team?.logo && <img src={team.logo} alt="" draggable={false} />}

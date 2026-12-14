@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { getTeamBackgroundStyle, getTeamBorderColor, getTeamColor } from '../../shared/utils/teamColors';
 
 // WIN CHANCE TRACE: behind a game's two team rows of the period-by-period
@@ -43,23 +43,53 @@ const edge = (team, clip) => ({
 });
 
 // shown: its score rows are on screen. motion "WIN CHANCE DRAWS" plays
-// (m-draw) only the first time a game's rows are: not when a game kept open
-// by SHOW SCOREBOARDS is opened, not when the list comes back after a game
-// closes (the other games are drawn again), and not on a second opening of
-// a game whose fill loaded with the page, hidden in its folded drawer.
-// The class comes off once it has played: a game hidden while another is
-// open and shown again after would otherwise restart it.
+// (m-draw) the first time a game's rows show on the page, and again every
+// time they open after being hidden (Dec 13: each opening of a game whose
+// rows weren't already showing); not when a game whose rows already show (a
+// live game, or a finished one with SHOW SCOREBOARDS on) is opened, and not
+// when the list comes back after a game closes (the other games are drawn
+// again). The class comes off once it has played.
+// On an opening it waits, hidden (m-pending), until the scoreboard itself
+// starts to show: the list has slid away and the game's details begin to
+// unfold (.focus-details on the scroll panel, then UNFOLD_START_MS).
 const drawnGames = new Set();
-const DRAW_MS = 1800;
+const DRAW_MS = 3800;
+const UNFOLD_START_MS = 100;
+const OPEN_WAIT_MAX_MS = 2500; // never waits longer than this
 // switching sports starts over: every scoreboard reveals again on the next
 // sport's page, and on coming back (each sports page calls this as it goes)
 export const resetWinChanceReveals = () => drawnGames.clear();
 
 const WinChanceTrace = ({ game, chances, shown = true }) => {
   const id = game?.id;
-  const [fresh] = useState(() => !drawnGames.has(id));
-  const [draw, setDraw] = useState('waiting');
-  if (fresh && shown && draw === 'waiting') setDraw('drawing');
+  const [draw, setDraw] = useState(() => (shown && !drawnGames.has(id) ? 'drawing' : 'waiting'));
+  // the rows opening after being hidden: draw it again, once the game is open
+  const [wasShown, setWasShown] = useState(shown);
+  if (shown !== wasShown) {
+    setWasShown(shown);
+    if (shown) setDraw('pending');
+  }
+  const box = useRef(null);
+  useEffect(() => {
+    if (draw !== 'pending') return undefined;
+    let unfoldTimer = null;
+    const go = () => setDraw('drawing');
+    const giveUp = setTimeout(go, OPEN_WAIT_MAX_MS);
+    const panel = box.current?.closest('.nfl-scroll-panel');
+    const unfolding = () => {
+      if (unfoldTimer === null && panel?.classList.contains('focus-details')) unfoldTimer = setTimeout(go, UNFOLD_START_MS);
+    };
+    const watch = panel ? new MutationObserver(unfolding) : null;
+    if (panel) {
+      watch.observe(panel, { attributes: true, attributeFilter: ['class'] });
+      unfolding();
+    }
+    return () => {
+      clearTimeout(giveUp);
+      if (unfoldTimer !== null) clearTimeout(unfoldTimer);
+      if (watch) watch.disconnect();
+    };
+  }, [draw]);
   useEffect(() => {
     if (draw !== 'drawing') return undefined;
     drawnGames.add(id);
@@ -85,7 +115,8 @@ const WinChanceTrace = ({ game, chances, shown = true }) => {
   const homeClip = `polygon(0% 100%, ${border}, ${nowX} 100%)`;
   return (
     <div
-      className={`win-chance-trace ${draw === 'drawing' ? 'm-draw' : ''}`}
+      ref={box}
+      className={`win-chance-trace ${draw === 'drawing' ? 'm-draw' : ''} ${draw === 'pending' ? 'm-pending' : ''}`}
       aria-hidden="true"
       // how far in from the right the game is now: the first-view reveal
       // (Motion.scss) eases to a stop exactly there

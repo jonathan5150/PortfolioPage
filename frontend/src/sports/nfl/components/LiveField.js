@@ -2,24 +2,26 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getTeamRingColors } from '../../shared/utils/teamColors';
 import './LiveField.scss';
 
-// LIVE FIELD: under a live NFL game's score bug, a
-// small football field with each team's end zone, where the ball is, the line
-// of scrimmage and the first-down line, and the latest play (the one on the
-// ticker) played out on it: a run along the ground, a pass or a kick through
-// the air. A tap goes through to the score bug, opening or closing the game.
+// LIVE FIELD: under a live NFL game's team cells, a small football field
+// with each team's end zone, the line of scrimmage, the line to gain and the
+// possession arrow (the team with the ball, pointing the way they're going,
+// its tail on the ball; it slides to each new spot). Three rows float over
+// it, each on a see-through dark chip: on top the down and distance, the
+// quarter and clock, and each team's timeouts (at its own end zone); in the
+// middle the arrow and markers; at the bottom the latest play. The words come
+// from the score bug (ScoreBugs.js: top / clock / play). A tap goes through
+// to the score bug, opening or closing the game.
 //
-// Everything comes from the scoreboard's live situation (game.situation):
-// possessionText ("KC 35"), who has the ball, down and distance, and the
-// latest play's text and type. The play is drawn from where the ball was on
-// the previous update to where it is now; on the first look, from the yards in
-// the play's text ("... for 12 yards").
+// Everything on the field comes from the scoreboard's live situation
+// (game.situation): possessionText ("KC 35"), who has the ball, down and
+// distance, and the timeouts left.
 //
 // Field coordinates: x is yards from the away team's goal line (left, 0) to
 // the home team's (right, 100); the end zones run to -ZONE and 100 + ZONE.
 //
-// The field is as tall as a team cell (sports.scss) and as wide as the card,
-// so its drawing is always 60 units tall and as many wide as the box's shape
-// asks (measured): nothing is stretched, the yards just get wider.
+// The field is 64px tall and as wide as the card, so its drawing is always
+// 60 units tall (inside its border) and as many wide as the box's shape asks
+// (measured): nothing is stretched, the yards just get wider.
 
 const H = 60; // the field fills the whole box, edge to edge
 const DEFAULT_W = 460; // until the box is measured: a phone's card
@@ -31,8 +33,7 @@ const geometry = (W) => {
 };
 const FIELD_TOP = 0;
 const FIELD_BOTTOM = H;
-const MID_Y = H * 0.66; // the ball's row (the possession arrow sits above it)
-const ARROW_Y = H * 0.3;
+const ARROW_Y = H / 2; // the middle row, between the two rows of words
 const ARROW_LEN = 36; // px
 const ARROW_H = 14;
 const ARROW_LOGO = 34; // drawn bigger than the arrow and cropped to its shape
@@ -41,7 +42,8 @@ const ZONE_TEXT_MAX = 54; // the team name's longest run along the end zone (60 
 // per-team nudges for that logo, in field px (x: + is right, on the page),
 // for logos that sit off-centre in their image
 const ZONE_LOGO_NUDGE = {};
-const PLAY_MS = 1400;
+const MID_LOGO = 26; // the home team's logo painted at midfield (its stadium)
+const TIMEOUTS = 3; // a team's timeouts each half
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
@@ -70,115 +72,10 @@ const directionOf = (game, s) => {
   return 0;
 };
 
-// what kind of play, from ESPN's type and text
-const playKind = (s) => {
-  const t = `${s?.lastPlayType || ''} ${s?.lastPlay || ''}`.toLowerCase();
-  if (/kickoff/.test(t)) return 'kickoff';
-  if (/punt/.test(t)) return 'punt';
-  if (/field goal|extra point/.test(t)) return 'fieldgoal';
-  if (/incomplet/.test(t)) return 'incomplete';
-  if (/sack/.test(t)) return 'sack';
-  if (/pass|intercept/.test(t)) return 'pass';
-  if (/rush|run|scramble|kneel|left end|right end|up the middle|left tackle|right tackle|left guard|right guard/.test(t)) {
-    return 'rush';
-  }
-  if (/penalty|timeout|end of|two-minute/.test(t)) return 'none';
-  return 'rush';
-};
-
-const yardsInText = (text) => {
-  if (/for no gain/i.test(text || '')) return 0;
-  const m = /for (-?\d+) yards?/i.exec(text || '');
-  return m ? Number(m[1]) : null;
-};
-
-// the path a play takes: from x0 to x1, with how high it flies (0 = on the
-// ground) and, for an incomplete pass, the spot it was thrown to
-const pathFor = (kind, x0, x1, dir) => {
-  if (kind === 'none') return null;
-  if (kind === 'kickoff' || kind === 'punt') return { x0, x1, lift: 34, kind };
-  if (kind === 'fieldgoal') return { x0, x1: dir >= 0 ? 100 + ZONE : -ZONE, lift: 30, kind, back: x1 };
-  if (kind === 'incomplete') return { x0, x1: x0 + dir * 12, lift: 18, kind, back: x0 };
-  if (kind === 'pass') return { x0, x1, lift: clamp(Math.abs(x1 - x0) * 0.9, 8, 26), kind };
-  return { x0, x1, lift: 0, kind };
-};
-
-const usePlay = (game, s) => {
-  const spot = spotOf(game, s);
-  const dir = directionOf(game, s);
-  const playKey = `${s?.lastPlay || ''}|${s?.possessionText || ''}|${s?.yardLine ?? ''}`;
-  const prev = useRef(null); // { key, spot }
-  const [play, setPlay] = useState(null);
-  const [run, setRun] = useState(0);
-
-  useEffect(() => {
-    if (spot === null) return;
-    const before = prev.current;
-    prev.current = { key: playKey, spot };
-    if (before && before.key === playKey) return;
-    const kind = playKind(s);
-    let x0 = before ? before.spot : null;
-    if (x0 === null) {
-      // first look: work back from the yards in the play's text
-      const yards = yardsInText(s?.lastPlay);
-      if (yards === null || !dir || kind === 'kickoff' || kind === 'punt' || kind === 'fieldgoal') {
-        setPlay(null);
-        return;
-      }
-      x0 = spot - dir * yards;
-    }
-    setPlay(pathFor(kind, clamp(x0, 2 - ZONE, 98 + ZONE), spot, dir));
-    setRun((n) => n + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playKey, spot]);
-
-  return { spot, dir, play, run };
-};
-
-// The ball, flying along a play's path once per `run`.
-const Ball = ({ spot, play, run, xOf }) => {
-  const ref = useRef(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !play) return undefined;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const place = (x, lift) => el.setAttribute('transform', `translate(${xOf(x)}, ${MID_Y - lift})`);
-    if (reduce) {
-      place(spot, 0);
-      return undefined;
-    }
-    let frame = 0;
-    const started = performance.now();
-    const back = play.back !== undefined;
-    const tick = (now) => {
-      const t = clamp((now - started) / PLAY_MS, 0, 1);
-      if (back && t > 0.72) {
-        // an incomplete pass / a kick through the posts: back to the new spot
-        const u = (t - 0.72) / 0.28;
-        place(play.x1 + (play.back - play.x1) * u, 0);
-        el.style.opacity = String(0.35 + 0.65 * u);
-      } else {
-        const u = back ? t / 0.72 : t;
-        const e = 1 - (1 - u) * (1 - u); // ease out
-        place(play.x0 + (play.x1 - play.x0) * e, play.lift * 4 * u * (1 - u));
-        el.style.opacity = '1';
-      }
-      if (t < 1) frame = requestAnimationFrame(tick);
-      else place(spot, 0);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [play, run, spot, xOf]);
-  return (
-    <g ref={ref} transform={`translate(${xOf(spot)}, ${MID_Y})`} className="live-field-ball">
-      <ellipse rx="4.6" ry="2.9" fill="#8b4a22" stroke="#3a1d0b" strokeWidth="0.7" />
-      <line x1="-1.8" y1="0" x2="1.8" y2="0" stroke="#f3eee6" strokeWidth="0.6" />
-    </g>
-  );
-};
-
 // The possession arrow: in the team's colour with its logo, its tail on the
-// line of scrimmage and pointing the way they're going.
+// line of scrimmage and pointing the way they're going. Placed with a CSS
+// transform so it slides to each new spot (and flips over on a change of
+// possession); LiveField.scss keeps it still when motion is off.
 const PossessionArrow = ({ id, x, dir, team, color, W }) => {
   const head = 7;
   const len = ARROW_LEN;
@@ -198,7 +95,7 @@ const PossessionArrow = ({ id, x, dir, team, color, W }) => {
   // keep the whole arrow on the field near either end zone
   const start = dir > 0 ? clamp(x, 0, W - len) : clamp(x, len, W);
   return (
-    <g className="live-field-arrow" transform={`translate(${start}, 0) scale(${dir > 0 ? 1 : -1}, 1)`}>
+    <g className="live-field-arrow" style={{ transform: `translate(${start}px, 0px) scale(${dir > 0 ? 1 : -1}, 1)` }}>
       <clipPath id={id}>
         <polygon points={points} />
       </clipPath>
@@ -221,13 +118,32 @@ const PossessionArrow = ({ id, x, dir, team, color, W }) => {
   );
 };
 
-const LiveField = ({ game, last = false }) => {
+// A team's timeouts left this half: three small bars, the used ones faint.
+const Timeouts = ({ left, side }) => {
+  if (!Number.isFinite(left)) return null;
+  const n = clamp(left, 0, TIMEOUTS);
+  return (
+    <span className={`live-field-chip live-field-timeouts ${side}`} title={`${n} timeout${n === 1 ? '' : 's'} left`}>
+      {Array.from({ length: TIMEOUTS }, (_, i) => (
+        <i key={i} className={i < n ? 'left' : 'used'} />
+      ))}
+    </span>
+  );
+};
+
+// top: the down and distance (or what's next) for the top left; clock: the
+// quarter and clock for the top right; play: the latest play for the bottom
+// row (all from the score bug)
+const LiveField = ({ game, last = false, top = null, clock = null, play = null }) => {
   const s = game.situation;
-  const { spot, dir, play, run } = usePlay(game, s);
+  const spot = spotOf(game, s);
+  const dir = directionOf(game, s);
   // the drawing's width for the box's shape (see above)
   const boxRef = useRef(null);
   const [W, setW] = useState(DEFAULT_W);
-  const visible = game.status?.state === 'in' && !game.status?.isHalftime && !!s;
+  // every live moment, halftime and before the first snap included: the
+  // field now carries the clock and the play
+  const visible = game.status?.state === 'in';
   useEffect(() => {
     const el = boxRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
@@ -257,8 +173,8 @@ const LiveField = ({ game, last = false }) => {
   if (!visible) return null;
 
   return (
-    <div className={`live-field ${last ? 'live-field-last' : ''}`} aria-hidden="true">
-      <svg ref={boxRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet">
+    <div className={`live-field ${last ? 'live-field-last' : ''}`}>
+      <svg ref={boxRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         {/* grass, in 10-yard stripes */}
         {Array.from({ length: 10 }, (_, i) => (
           <rect
@@ -323,6 +239,18 @@ const LiveField = ({ game, last = false }) => {
             </g>
           );
         })}
+        {/* the home team's logo at midfield, painted on the grass as in its
+            own stadium (under the yard lines; it stands in for the 50) */}
+        {game.home?.team?.logo && (
+          <image
+            className="live-field-mid-logo"
+            href={game.home.team.logo}
+            x={xOf(50) - MID_LOGO / 2}
+            y={H / 2 - MID_LOGO / 2}
+            width={MID_LOGO}
+            height={MID_LOGO}
+          />
+        )}
         {/* yard lines and numbers */}
         {lines.map((y) => (
           <line
@@ -335,8 +263,9 @@ const LiveField = ({ game, last = false }) => {
             strokeWidth={y % 10 ? 0.35 : 0.7}
           />
         ))}
-        {[10, 20, 30, 40, 50, 60, 70, 80, 90].map((y) => (
-          <text key={y} className="live-field-number" x={xOf(y)} y={FIELD_BOTTOM - 3}>
+        {[10, 20, 30, 40, ...(game.home?.team?.logo ? [] : [50]), 60, 70, 80, 90].map((y) => (
+          // in the middle row, faint, so the arrow and the markers stand out
+          <text key={y} className="live-field-number" x={xOf(y)} y={H / 2}>
             {y > 50 ? 100 - y : y}
           </text>
         ))}
@@ -360,8 +289,22 @@ const LiveField = ({ game, last = false }) => {
             W={W}
           />
         )}
-        {spot !== null && <Ball spot={spot} play={play} run={run} xOf={xOf} />}
       </svg>
+      {/* the words, floating over the field of play (not the end zones) on
+          see-through chips: away timeouts, down and distance ... clock, home
+          timeouts; then the latest play at the bottom */}
+      <div className="live-field-rows">
+        <div className="live-field-row live-field-top">
+          <Timeouts left={s?.awayTimeouts} side="away" />
+          {top && <span className="live-field-chip live-field-down ellipsis">{top}</span>}
+          <span className="live-field-gap" />
+          {clock && <span className="live-field-chip live-field-clock">{clock}</span>}
+          <Timeouts left={s?.homeTimeouts} side="home" />
+        </div>
+        <div className="live-field-row live-field-bottom">
+          {play && <div className="live-field-chip live-field-play">{play}</div>}
+        </div>
+      </div>
     </div>
   );
 };

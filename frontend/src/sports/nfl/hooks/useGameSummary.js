@@ -9,7 +9,13 @@ const LIVE_SUMMARY_POLL_MS = 15000;
 // Loads the ESPN game summary (box score) for a game while `enabled`.
 // Live games keep refreshing (every pollMs, and whenever the score or quarter
 // changes); final games are fetched once.
-const useGameSummary = (game, enabled, pollMs = LIVE_SUMMARY_POLL_MS) => {
+//
+// SETTINGS > FAKE LIVE GAME: for the fake game, the real game's summary (its
+// box score) is loaded as the real game is, with the fake game's win chances,
+// scoring plays and latest play over it (fakeLive/fakeLiveSim.js).
+const useGameSummary = (fakeOrReal, enabled, pollMs = LIVE_SUMMARY_POLL_MS) => {
+  const fake = fakeOrReal.fake || null;
+  const game = fake ? fake.real : fakeOrReal;
   const isLive = game.status.state === 'in';
   const isPre = game.status.state === 'pre';
   const isFinal = game.status.state === 'post';
@@ -59,6 +65,8 @@ const useGameSummary = (game, enabled, pollMs = LIVE_SUMMARY_POLL_MS) => {
     };
   }, [enabled, isPre, isLive, isFinal, game.id, scoreKey, pollMs]);
 
+  // the fake game: the real summary (if any) with the fake one's plays over it
+  if (fake) return { data: { ...(state.data || {}), ...fake.summary }, error: null, loading: false };
   // fetched with the page (or in the background after it, NflPage) since this
   // card appeared: shown until its own load lands
   if (!state.data && enabled) {

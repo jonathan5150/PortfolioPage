@@ -170,8 +170,8 @@ export const STAT_ROWS = {
     },
     { label: 'PT DIFF', standing: true, get: (t) => t.pointDiff, fmt: signed(0) },
     { label: 'STREAK', standing: true, get: (t) => t.streakValue, text: (t) => t.streak, rank: () => null },
-    // this game's venue: the away team's record on the road, the home team's at home
-    { label: 'ROAD · HOME', venue: true },
+    // (a ROAD · HOME row, each team's record at this game's venue, was
+    // removed Dec 13)
   ],
   nba: [
     { section: 'OFFENSE', label: 'PTS', get: own('offensive', 'avgPoints'), fmt: fixed(1) },
@@ -258,12 +258,10 @@ const recordSide = (record) => ({ value: winShare(record), text: record || '—'
 export const buildStatRows = (lg, table, awayId, homeId, records = {}, standings = null) => {
   const ids = [String(awayId), String(homeId)];
   return (STAT_ROWS[lg] || [])
-    .filter((row) => !(row.standing || row.venue) || standings)
+    .filter((row) => !row.standing || standings)
     .map((row) => {
-      if (row.record || row.venue) {
-        const [a, h] = row.record
-          ? [recordSide(records.away), recordSide(records.home)]
-          : [recordSide(standings.get(ids[0])?.road), recordSide(standings.get(ids[1])?.home)];
+      if (row.record) {
+        const [a, h] = [recordSide(records.away), recordSide(records.home)];
         return { ...row, away: a, home: h, winner: better(a.value, h.value, false) };
       }
       const source = row.standing ? standings : table;

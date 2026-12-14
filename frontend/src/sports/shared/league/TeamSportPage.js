@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { restartLiveSweep } from '../utils/syncPulse';
 import { SHOW_SCOREBOARDS_DEFAULT } from '../utils/scoreboards';
 import { resetWinChanceReveals } from '../components/WinChanceTrace';
-import StartsIn from '../components/StartsIn';
+import SlotTime from '../components/SlotTime';
+import { useFakeLiveGames } from '../fakeLive/useFakeLive';
 import { onOverlay } from '../utils/overlay';
 import FitText from '../components/FitText';
 import SportSwitcher from '../components/SportSwitcher';
 import DayCalendar from '../components/DayCalendar';
 import { relativeDay } from '../utils/relativeDay';
-import { groupByDay, startLabel } from '../utils/dayGroups';
+import { groupByDay } from '../utils/dayGroups';
 import SlideOpen from '../components/SlideOpen';
 import LastUpdated from '../components/LastUpdated';
 import usePersistentState, { readPreference } from '../hooks/usePersistentState';
@@ -113,9 +114,6 @@ const leagueBackgroundTasks = (lg, games) => {
   ];
 };
 
-// motion "STARTING SOON": an upcoming game that starts within the hour
-const startsSoon = (game) =>
-  game.status?.state === 'pre' && game.date && new Date(game.date).getTime() - Date.now() < 60 * 60 * 1000;
 const SECTIONS = [
   { key: 'post', label: 'FINISHED' },
   { key: 'in', label: 'LIVE' },
@@ -172,22 +170,28 @@ const TeamSportPage = ({ lg }) => {
                   .filter((g) => g.status?.state === 'pre')
                   .map((g) => ({ key: `${lg}:${g.id}`, load: () => getLeagueOdds(lg, g.id) })),
               );
-              // the started games' win chances too: waited for with SHOW
-              // SCOREBOARDS on (the fill is there when the games appear),
+              // the started games' win chances too: waited for on live games
+              // (their score rows always show) and, with SHOW SCOREBOARDS on,
+              // finished ones (the fill is there when the games appear);
               // fetched in the background otherwise (there when one opens)
-              const summaries = preloadOdds(
-                (data.events || [])
-                  .filter((g) => g.status?.state === 'in' || g.status?.state === 'post')
-                  .map((g) => ({
-                    key: `summary:${lg}:${g.id}`,
-                    load: () =>
-                      getLeagueSummary(lg, g.id, { live: g.status.state === 'in', final: g.status.state === 'post' }),
-                  })),
-              );
+              const summaries = (state) =>
+                preloadOdds(
+                  (data.events || [])
+                    .filter((g) => g.status?.state === state)
+                    .map((g) => ({
+                      key: `summary:${lg}:${g.id}`,
+                      load: () => getLeagueSummary(lg, g.id, { live: state === 'in', final: state === 'post' }),
+                    })),
+                );
+              const live = summaries('in');
+              const finished = summaries('post');
               // (the NHL has no win chances: its summaries are only for BOX SCORE)
-              return readPreference('showScoreboards', SHOW_SCOREBOARDS_DEFAULT) && lg !== 'nhl'
-                ? Promise.all([odds, summaries])
-                : odds;
+              if (lg === 'nhl') return odds;
+              return Promise.all([
+                odds,
+                live,
+                readPreference('showScoreboards', SHOW_SCOREBOARDS_DEFAULT) ? finished : null,
+              ]);
             })()
         ).then(() => data),
       )
@@ -229,8 +233,12 @@ const TeamSportPage = ({ lg }) => {
 
   // the old day's games stay while they fade out, even if the new ones are in
   const shownBoard = useHeld(board, swap === 'out');
-  const games = useMemo(() => shownBoard?.events || [], [shownBoard]);
-  const anyLive = games.some((g) => g.status.state === 'in');
+  const realGames = useMemo(() => shownBoard?.events || [], [shownBoard]);
+  // SETTINGS > FAKE LIVE GAME: one of the day's games played as a made-up
+  // live game (the list as it is while that's off)
+  const games = useFakeLiveGames(lg, realGames);
+  // polled fast only while a game is really live (not the fake one)
+  const anyLive = realGames.some((g) => g.status.state === 'in');
   useEffect(() => {
     const id = setInterval(
       () => {
@@ -535,7 +543,11 @@ const TeamSportPage = ({ lg }) => {
                                 : section.label}
                               <span className="gold-caret" aria-hidden="true" />
                             </span>
-                            <SectionCount shown={list.length} hidden={section.hidden} />
+                            <SectionCount
+                              shown={list.length}
+                              hidden={section.hidden}
+                              simulated={list.some((g) => g.fake)}
+                            />
                           </button>
                           <SlideOpen open={!collapsed.has(section.key)} className="game-section-body">
                             {/* one container per day (WED 11/11 ... TODAY), each start time inside it */}
@@ -546,15 +558,12 @@ const TeamSportPage = ({ lg }) => {
                                   {d.when && <span className="game-group-when">{d.when}</span>}
                                 </div>
                                 {d.slots.map((slot) => (
-                                  <React.Fragment key={slot.label || 'all'}>
+                                  <React.Fragment key={slot.key}>
+                                    {/* one gold start time over the games starting at that time */}
+                                    <SlotTime slot={slot} />
                                     {slot.games.map((game) => (
-                                      // game-cell: a game and its start time (one cell of the grid on a wide screen)
-                                      <div key={game.id} className={`game-cell ${startsSoon(game) ? 'soon' : ''}`}>
-                                        {/* every game has its own gold start time at its top left */}
-                                        <div className="game-group-subtime">
-                                          {startLabel(game, slot.label)}
-                                          <StartsIn game={game} />
-                                        </div>
+                                      // game-cell: one game (one cell of the grid on a wide screen)
+                                      <div key={game.id} className="game-cell">
                                         <TeamGameCard
                                           key={game.id}
                                           lg={lg}
@@ -577,31 +586,38 @@ const TeamSportPage = ({ lg }) => {
               )}
 
               {/* side-rail: beside the games on a wide screen, under them on a phone */}
+              {/* SETTINGS, the only box (since Dec 14): OPTIONS, PATTERNS (the
+                  longest repeating runs in the games shown), MODEL and
+                  ACCOUNT inside it */}
               <div className="side-rail">
-                {day && !showLoader && (
-                  <ModelPanel spreadLabel={SPREAD_LABEL[lg] || 'Spread'}>
-                    {({ unit, scope, filter, minOdds }) => (
-                      <>
-                        <ModelResults
-                          games={games}
-                          stake={unit}
-                          scope={scope}
-                          filter={filter}
-                          minOdds={minOdds}
-                          gradeGame={graderFor(lg)}
-                          lg={lg}
-                          loadSeason={seasonLoaderFor(lg)}
-                          period="DAY"
-                          spreadLabel={SPREAD_LABEL[lg] || 'Spread'}
-                          note={MODEL_NOTES[lg]}
-                        />
-                      </>
-                    )}
-                  </ModelPanel>
+                {!showLoader && (
+                  <SettingsPanel
+                    patterns={day ? <PatternsPanel lg={lg} games={shownGames} embedded /> : null}
+                    model={
+                      day ? (
+                        <ModelPanel spreadLabel={SPREAD_LABEL[lg] || 'Spread'} embedded>
+                          {({ unit, scope, filter, minOdds }) => (
+                            <>
+                              <ModelResults
+                                games={games}
+                                stake={unit}
+                                scope={scope}
+                                filter={filter}
+                                minOdds={minOdds}
+                                gradeGame={graderFor(lg)}
+                                lg={lg}
+                                loadSeason={seasonLoaderFor(lg)}
+                                period="DAY"
+                                spreadLabel={SPREAD_LABEL[lg] || 'Spread'}
+                                note={MODEL_NOTES[lg]}
+                              />
+                            </>
+                          )}
+                        </ModelPanel>
+                      ) : null
+                    }
+                  />
                 )}
-                {/* PATTERNS: the longest repeating runs in the games shown */}
-                {day && !showLoader && <PatternsPanel lg={lg} games={shownGames} />}
-                {!showLoader && <SettingsPanel />}
                 {!showLoader && <LastUpdated />}
               </div>
             </div>

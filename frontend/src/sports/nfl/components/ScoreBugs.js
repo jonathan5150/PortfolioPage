@@ -118,9 +118,9 @@ const KickoffBar = ({ game, label, altLabel }) => {
 };
 
 // A live game's line above its team cells (GameList), in place of the kickoff
-// bar it no longer has: its start time, then the TV network, the temperature
-// and the wind, in the kickoff bar's four columns.
-export const LiveInfoRow = ({ game, label }) => {
+// bar it no longer has: the TV network, the temperature and the wind (and its
+// start time first when given a label; the list's hour heading has it now).
+export const LiveInfoRow = ({ game, label = null }) => {
   const conditions = useAsyncData(() => getGameConditions(game), [game.id]);
   const c = conditions.data;
   const w = c?.weather;
@@ -134,8 +134,11 @@ export const LiveInfoRow = ({ game, label }) => {
   }
   return (
     <>
-      <span className="live-info-when">{label}</span>
+      {label && <span className="live-info-when">{label}</span>}
       <span className={game.broadcast ? '' : 'empty'}>{game.broadcast ? `📺 ${game.broadcast}` : ''}</span>
+      {/* no time (a live game): the second column left empty, so the
+          temperature and wind sit in the third and fourth, on the right */}
+      {!label && <span className="empty live-info-gap" />}
       <span className={temp ? '' : 'empty'}>{temp}</span>
       <span className={wind ? '' : 'empty'}>{wind}</span>
     </>
@@ -309,20 +312,20 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
   const status = game.status;
   const stoppage = isStoppage(s);
   // the summary carries the play-by-play win chances (the trace over the
-  // quarter-by-quarter rows, only loaded while they're showing, every minute)
-  // and, during a stoppage, the last real play for the ticker (every 15s);
-  // both also refresh on every score / quarter change
-  // SETTINGS > SHOW SCOREBOARDS: the score rows show even while closed
-  const [showBoards] = useShowScoreboards();
-  const summary = useGameSummary(game, stoppage || showLinescore || showBoards, stoppage ? 15000 : 60000);
-  // kept open by the setting: only once its win chances are in (an opened
-  // game shows its rows at once)
-  const board = showLinescore || (showBoards && (!!summary.data || !!summary.error));
+  // quarter-by-quarter rows, every minute) and, during a stoppage, the last
+  // real play for the ticker (every 15s); both also refresh on every score /
+  // quarter change
+  // A live game's score rows always show, even while it's closed (Dec 13;
+  // SETTINGS > SHOW SCOREBOARDS is for finished games): once its win chances
+  // are in (an opened game shows its rows at once)
+  const summary = useGameSummary(game, true, stoppage ? 15000 : 60000);
+  const board = showLinescore || !!summary.data || !!summary.error;
   const lastScore = summary.data?.scoringPlays?.[summary.data.scoringPlays.length - 1]?.text;
   const playText = stoppage ? summary.data?.latestPlay || lastScore || s?.lastPlay : s?.lastPlay;
 
-  // Top left: the down and distance (only when there's a real down), top
-  // right: quarter and clock. The play underneath gets the full width.
+  // On the field's top row: the down and distance (only when there's a real
+  // down) on the left, quarter and clock on the right. The play goes on its
+  // bottom row, the full width.
   const hasDown = !status.isHalftime && s?.down >= 1 && s?.down <= 4;
   const downText = hasDown ? situationText(s, status) : '';
   // "LAR @ SF 13": the team with the ball, then where the ball is.
@@ -350,65 +353,58 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
         />
       ))}
 
-      {/* under the team cells: the play, then the field, then (opened, or
-          kept open by SHOW SCOREBOARDS) the scoreboard */}
-      <div
-        className={`live-play-box ${status.isHalftime ? 'halftime' : ''}`}
-        // just as tall as its lines; square corners: rounded at the bottom
-        // only when it ends the card (halftime: no field, and no scoreboard)
-        style={{
-          ...infoBoxStyle('left'),
-          gridColumn: '1 / span 2',
-          minHeight: 0,
-          margin: '1px 2px',
-          borderRadius: board || !status.isHalftime ? 0 : '0 0 6px 6px',
-          padding: '5px 10px',
-        }}
-      >
-        <div className="live-play-top">
-          <span className="ellipsis">
-            {status.isHalftime ? (
-              winChance && (
-                // quiet label, then each team's chance; the team that's ahead reads brighter
-                <span className="halftime-odds">
-                  <span className="halftime-label">Win probability</span>
-                  {['away', 'home'].map((side, i) => (
-                    <React.Fragment key={side}>
-                      {i > 0 && <span className="halftime-sep">·</span>}
-                      <span className={`halftime-team ${winChance[side] >= 50 ? 'ahead' : ''}`}>
-                        {game[side]?.team?.abbreviation} <b>{winChance[side].toFixed(1)}%</b>
-                      </span>
-                    </React.Fragment>
-                  ))}
-                </span>
-              )
-            ) : (
-              <>
-                {noPlayYet && <span className="live-skeleton live-skeleton-down" aria-hidden="true" />}
-                {downText || (!status.isHalftime && betweenPlaysText(s, possessorAbbr))}
-                {hasDown && ballText ? ` · ${ballText}` : ''}
-                {hasDown && s?.isRedZone && <span className="red-zone-tag">RZ</span>}
-              </>
-            )}
-          </span>
-          <span className="live-play-clock">
-            <span className="live-indicator">●</span> {clockText}
-          </span>
-        </div>
-        {noPlayYet ? (
-          <div className="last-play">
-            <span className="live-skeleton live-skeleton-play" aria-hidden="true" />
-          </div>
-        ) : (
-          !status.isHalftime && <Marquee className="last-play" text={playText || ' '} />
-        )}
-      </div>
+      {/* under the team cells: the field, with the down, clock, timeouts and
+          the latest play floating over it (no box of its own any more), then
+          (opened, or kept open by SHOW SCOREBOARDS) the scoreboard; rounded
+          underneath when it ends the card */}
+      <LiveField
+        game={game}
+        last={!board}
+        top={
+          status.isHalftime ? null : noPlayYet ? (
+            <span className="live-skeleton live-skeleton-down" aria-hidden="true" />
+          ) : downText || betweenPlaysText(s, possessorAbbr) ? (
+            <>
+              {downText || betweenPlaysText(s, possessorAbbr)}
+              {hasDown && ballText ? ` · ${ballText}` : ''}
+              {hasDown && s?.isRedZone && <span className="red-zone-tag">RZ</span>}
+            </>
+          ) : null
+        }
+        clock={
+          <>
+            <span className="live-indicator">●</span>&nbsp;{clockText}
+          </>
+        }
+        play={
+          status.isHalftime ? (
+            winChance && (
+              // halftime: no play; the bottom row's whole width shows each
+              // team's live win chance instead, quiet label first, the team
+              // that's ahead brighter
+              <div className="last-play halftime-odds">
+                <span className="halftime-label">Win probability</span>
+                {['away', 'home'].map((side, i) => (
+                  <React.Fragment key={side}>
+                    {i > 0 && <span className="halftime-sep">·</span>}
+                    <span className={`halftime-team ${winChance[side] >= 50 ? 'ahead' : ''}`}>
+                      {game[side]?.team?.abbreviation} <b>{winChance[side].toFixed(1)}%</b>
+                    </span>
+                  </React.Fragment>
+                ))}
+              </div>
+            )
+          ) : noPlayYet ? (
+            <div className="last-play">
+              <span className="live-skeleton live-skeleton-play" aria-hidden="true" />
+            </div>
+          ) : playText ? (
+            <Marquee className="last-play" text={playText} />
+          ) : null
+        }
+      />
 
-      {/* rounded underneath when it ends the card (no scoreboard under it) */}
-      <LiveField game={game} last={!board} />
-
-
-      <InfoDrawer open={board} pinned={showBoards}>
+      <InfoDrawer open={board} pinned>
         {/* no kickoff bar: its TV network, temperature and wind are on the
             line above the team cells (LiveInfoRow) */}
         <Linescore game={game} chances={summary.data?.winChances} shown={board} />
@@ -439,6 +435,7 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
           competitor={game[side]}
           score={game[side]?.score ?? '-'}
           isWinner={side === 'away' ? awayWon : homeWon}
+          isLoser={side === 'away' ? homeWon : awayWon}
           expanded={showLinescore}
         />
       ))}

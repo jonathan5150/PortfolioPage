@@ -127,8 +127,8 @@ test('NFL overall: division and conference standing, no turnover difference', ()
   expect(division.away).toMatchObject({ text: 'AFC West', rank: 2, tone: 'bottom' });
   expect(division.home).toMatchObject({ rank: 1, tone: 'top' });
   expect(division.winner).toBe('home');
-  const venue = rows.find((r) => r.venue);
-  expect([venue.away.text, venue.home.text]).toEqual(['1-4', '4-0']);
+  // no ROAD · HOME row (removed Dec 13)
+  expect(labels).not.toContain('ROAD · HOME');
   // without standings, those rows are left out
   expect(buildStatRows('nfl', new Map(), '24', '12').map((r) => r.label)).not.toContain('DIVISION');
 });

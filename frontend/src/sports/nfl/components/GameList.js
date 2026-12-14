@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { restartLiveSweep } from '../../shared/utils/syncPulse';
 import { resetWinChanceReveals } from '../../shared/components/WinChanceTrace';
 import { LiveInfoRow } from './ScoreBugs';
-import StartsIn from '../../shared/components/StartsIn';
-import { groupByDay, startLabel } from '../../shared/utils/dayGroups';
+import { groupByDay } from '../../shared/utils/dayGroups';
+import SlotTime from '../../shared/components/SlotTime';
 import NflNavbar from './NflNavbar';
 import GameCard from './GameCard';
 import LoadingField from '../../shared/components/LoadingField';
@@ -78,10 +78,9 @@ const nflLoneLiveTasks = (game) => [
   })),
 ];
 
-const MERGE_WINDOW_MS = 30 * 60 * 1000;
-
 // The list is split into FINISHED, LIVE and UPCOMING, and each part groups its
-// games by start time.
+// games by day, then by the hour they start in (one time heading each: the
+// 3:05 and 3:25 games share one).
 const SECTIONS = [
   { key: 'post', label: 'FINISHED' },
   { key: 'in', label: 'LIVE' },
@@ -90,9 +89,6 @@ const SECTIONS = [
 
 // Which sections are collapsed only lasts while you stay on a week: every
 // week (and every visit) starts from the default view.
-// motion "STARTING SOON": an upcoming game that starts within the hour
-const startsSoon = (game) =>
-  game.status?.state === 'pre' && game.date && new Date(game.date).getTime() - Date.now() < 60 * 60 * 1000;
 const collapsedCookie = (season, seasonType, week) => `${season}-${seasonType}-${week}`;
 
 const GameList = ({
@@ -311,7 +307,7 @@ const GameList = ({
     const week = weekGames || games;
     return SECTIONS.map((section) => {
       const shown = shownGames.filter(inSection(section.key));
-      const days = groupByDay(shown, { mergeWindowMs: MERGE_WINDOW_MS });
+      const days = groupByDay(shown, { byHour: true });
       const hidden = week.filter(inSection(section.key)).length - shown.length;
       return { ...section, days, slots: days.flatMap((d) => d.slots), hidden };
     }).filter((section) => section.slots.length > 0 || section.hidden > 0);
@@ -430,10 +426,11 @@ const GameList = ({
                     <SectionCount
                       shown={section.slots.reduce((n, slot) => n + slot.games.length, 0)}
                       hidden={section.hidden}
+                      simulated={section.slots.some((slot) => slot.games.some((g) => g.fake))}
                     />
                   </button>
                   <SlideOpen open={!collapsed.has(section.key)} className="game-section-body">
-                    {/* one container per day (SUN 11/15 ... TODAY), each start time inside it */}
+                    {/* one container per day (SUN 11/15 ... TODAY), each start hour inside it */}
                     {section.days.map((day) => (
                       <div key={day.key} className="game-container game-group">
                         <div className="game-group-time">
@@ -441,20 +438,16 @@ const GameList = ({
                           {day.when && <span className="game-group-when">{day.when}</span>}
                         </div>
                         {day.slots.map((slot) => (
-                          <React.Fragment key={slot.label || 'all'}>
+                          <React.Fragment key={slot.key}>
+                            {/* one gold start time over the games starting in that hour */}
+                            <SlotTime slot={slot} />
                             {slot.games.map((game) => (
-                              // game-cell: a game and its start time (one cell of the grid on a wide screen)
-                              <div key={game.id} className={`game-cell ${startsSoon(game) ? 'soon' : ''}`}>
-                                {/* every game has its own gold start time at its top left */}
-                                {game.status?.state === 'in' ? (
-                                  // live: the start time, TV network, temperature and wind
-                                  <div className="game-group-subtime live-info">
-                                    <LiveInfoRow game={game} label={startLabel(game, slot.label)} />
-                                  </div>
-                                ) : (
-                                  <div className="game-group-subtime">
-                                    {startLabel(game, slot.label)}
-                                    <StartsIn game={game} />
+                              // game-cell: one game (one cell of the grid on a wide screen)
+                              <div key={game.id} className="game-cell">
+                                {game.status?.state === 'in' && (
+                                  // live: its TV network, temperature and wind (the time is the heading's)
+                                  <div className="game-group-subtime live-info no-when">
+                                    <LiveInfoRow game={game} />
                                   </div>
                                 )}
                                 <GameCard
@@ -483,24 +476,29 @@ const GameList = ({
           </div>
 
           {/* side-rail: beside the games on a wide screen, under them on a phone */}
+          {/* SETTINGS, the only box (since Dec 14): OPTIONS, PATTERNS (the
+              longest repeating runs in the week's games shown), MODEL and
+              ACCOUNT inside it */}
           <div className="side-rail">
             {!loading && (
-              <ModelPanel>
-                {({ unit, scope, filter, minOdds }) => (
-                  <ModelResults
-                    games={weekGames || games}
-                    stake={unit}
-                    scope={scope}
-                    filter={filter}
-                    minOdds={minOdds}
-                    note={MODEL_NOTES.nfl}
-                  />
-                )}
-              </ModelPanel>
+              <SettingsPanel
+                patterns={<PatternsPanel lg="nfl" games={patternGames} embedded />}
+                model={
+                  <ModelPanel embedded>
+                    {({ unit, scope, filter, minOdds }) => (
+                      <ModelResults
+                        games={weekGames || games}
+                        stake={unit}
+                        scope={scope}
+                        filter={filter}
+                        minOdds={minOdds}
+                        note={MODEL_NOTES.nfl}
+                      />
+                    )}
+                  </ModelPanel>
+                }
+              />
             )}
-            {/* PATTERNS: the longest repeating runs in the week's games shown */}
-            {!loading && <PatternsPanel lg="nfl" games={patternGames} />}
-            {!loading && <SettingsPanel />}
             {!loading && <LastUpdated />}
           </div>
         </div>

@@ -1,19 +1,45 @@
 // Games grouped by day, then by start time within the day:
-// [{ key, label: 'SUN 11/15', when: 'TODAY', slots: [{ label: '8:30AM', games }] }]
-// Starts within `mergeWindowMs` of the one before share a time label
-// ("3:05PM / 3:25PM"). Postponed / undated games get a group of their own.
+// [{ key, label: 'SUN 11/15', when: 'TODAY', slots: [{ key, label: '12:00PM', games }] }]
+// Games starting at the same time share one time heading. With `byHour` (the
+// NFL) every game starting in the same clock hour does: "12:00PM",
+// "3:05PM / 3:25PM", or with three or more start times "6:05PM - 6:45PM".
+// Postponed / undated games get a group of their own.
 import { relativeDay } from './relativeDay';
 
 export const clockLabel = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s+/g, '');
-// One game's own start time (7:15PM), shown in gold at its top left; a
-// postponed or undated game gets `fallback` (its group's label) instead.
-export const startLabel = (game, fallback = '') =>
-  game?.date && !game.status?.isPostponed ? clockLabel(new Date(game.date)) : fallback;
 
 export const dayHeading = (d) =>
   `${d.toLocaleDateString([], { weekday: 'short' }).toUpperCase()} ${d.getMonth() + 1}/${d.getDate()}`;
 
-export const groupByDay = (games, { mergeWindowMs = 0 } = {}) => {
+// one heading for a group's start times (see above)
+export const timesLabel = (starts) => {
+  const times = [...new Set(starts.map((d) => d.getTime()))].sort((a, b) => a - b).map((t) => clockLabel(new Date(t)));
+  if (times.length <= 2) return times.join(' / ');
+  return `${times[0]} – ${times[times.length - 1]}`;
+};
+
+// Games next to each other in `games` (in that order) that start at the same
+// time (`byHour`: in the same clock hour of the same day), as
+// [{ key, label, games }]; postponed or undated games share a slot with no
+// label.
+export const timeSlots = (games, { byHour = false } = {}) => {
+  const slots = [];
+  games.forEach((game) => {
+    const start = game?.date && !game.status?.isPostponed ? new Date(game.date) : null;
+    const key = !start ? 'none' : byHour ? `${start.toDateString()} ${start.getHours()}` : String(start.getTime());
+    let slot = slots[slots.length - 1];
+    if (!slot || slot.key !== key) {
+      slot = { key, starts: [], games: [] };
+      slots.push(slot);
+    }
+    slot.games.push(game);
+    if (start) slot.starts.push(start);
+  });
+  // keys stay unique even if an hour comes back later in an unsorted list
+  return slots.map(({ key, starts, games: list }, i) => ({ key: `${key}#${i}`, label: timesLabel(starts), games: list }));
+};
+
+export const groupByDay = (games, { byHour = false } = {}) => {
   const days = [];
   const other = new Map(); // postponed / TBD, by their status text
   [...games]
@@ -29,20 +55,14 @@ export const groupByDay = (games, { mergeWindowMs = 0 } = {}) => {
       const key = start.toDateString();
       let day = days[days.length - 1];
       if (!day || day.key !== key) {
-        day = { key, label: dayHeading(start), when: relativeDay(start), slots: [] };
+        day = { key, label: dayHeading(start), when: relativeDay(start), games: [] };
         days.push(day);
       }
-      const slot = day.slots[day.slots.length - 1];
-      if (slot && start - slot.lastStart <= mergeWindowMs) {
-        if (start.getTime() !== slot.lastStart.getTime()) slot.label = `${slot.label} / ${clockLabel(start)}`;
-        slot.games.push(game);
-        slot.lastStart = start;
-      } else {
-        day.slots.push({ label: clockLabel(start), games: [game], lastStart: start });
-      }
+      day.games.push(game);
     });
+  const out = days.map(({ games: list, ...day }) => ({ ...day, slots: timeSlots(list, { byHour }) }));
   other.forEach((list, label) =>
-    days.push({ key: `other:${label}`, label, when: null, slots: [{ label: '', games: list }] }),
+    out.push({ key: `other:${label}`, label, when: null, slots: [{ key: 'all', label: '', games: list }] }),
   );
-  return days;
+  return out;
 };
