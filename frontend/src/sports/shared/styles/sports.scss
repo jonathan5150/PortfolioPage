@@ -6344,9 +6344,26 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   align-items: flex-start;
 }
 
+.nfl-data-container .player-stats-panel .pattern-card .suggest-head:has(.pattern-verdict) {
+  position: relative;
+}
+
+/* the verdict centred on the card's width (not in the space between the name
+   and the line, which moves with their lengths); a long name stops (…)
+   before it */
 .nfl-data-container .player-stats-panel .pattern-card .suggest-head .pattern-verdict {
-  align-self: flex-start;
-  padding-top: 4px;
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  transform: translateX(-50%);
+}
+
+.nfl-data-container .player-stats-panel .pattern-card .suggest-head:has(.pattern-verdict) .suggest-who {
+  max-width: calc(50% - 88px);
+}
+
+.nfl-data-container .player-stats-panel .pattern-card .suggest-head:has(.pattern-verdict) .suggest-bet {
+  margin-left: auto;
 }
 
 /* in the game row (SETTINGS > PATTERNS): centred on the card's width */
