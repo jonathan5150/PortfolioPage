@@ -518,24 +518,46 @@ describe('kickoff conditions', () => {
   // eslint-disable-next-line global-require
   const { conditionsAtKickoff, compass, describeWeatherCode } = require('../../nfl/api/gameConditions');
 
-  test('reads the forecast hour nearest kickoff', () => {
+  test('reads kickoff temperature and wind, and the whole game for the sky and rain', () => {
     const json = {
       hourly: {
-        time: ['2026-11-08T17:00', '2026-11-08T18:00', '2026-11-08T19:00'],
-        temperature_2m: [55.1, 58.6, 60.2],
-        wind_speed_10m: [6.2, 11.7, 14],
-        wind_direction_10m: [180, 225, 270],
-        weather_code: [3, 1, 61],
+        time: ['2026-11-08T17:00', '2026-11-08T18:00', '2026-11-08T19:00', '2026-11-08T20:00', '2026-11-08T22:00'],
+        temperature_2m: [55.1, 58.6, 60.2, 59, 57],
+        wind_speed_10m: [6.2, 11.7, 14, 9, 30],
+        wind_direction_10m: [180, 225, 270, 270, 270],
+        weather_code: [65, 1, 61, 3, 95],
+        precipitation: [6, 0, 0.6, 0, 9],
       },
     };
+    // 18:00 to 21:00: rain at 19:00 only (17:00 and 22:00 are outside the game)
     expect(conditionsAtKickoff(json, '2026-11-08T18:05Z')).toEqual({
       temperature: 58.6,
       wind: 11.7,
       windFrom: 'SW',
-      sky: 'Partly cloudy',
-      icon: '⛅',
+      sky: 'Rain',
+      icon: '🌧️',
+      rain: 'light',
+      windMax: 14,
     });
     expect(conditionsAtKickoff({ hourly: { time: [] } }, '2026-11-08T18:00Z')).toBeNull();
+  });
+
+  test('rain level over the game', () => {
+    const { rainLevel } = require('../../nfl/api/gameConditions'); // eslint-disable-line global-require
+    expect(rainLevel([{ code: 3, precipitation: 0 }])).toBeNull();
+    expect(rainLevel([{ code: 61, precipitation: 0.3 }])).toBe('light');
+    expect(rainLevel([{ code: 61, precipitation: 1.4 }])).toBe('mild');
+    expect(rainLevel([{ code: 63, precipitation: 0.5 }, { code: 3, precipitation: 0 }])).toBe('mild');
+    expect(rainLevel([{ code: 61, precipitation: 3 }, { code: 61, precipitation: 3 }, { code: 61, precipitation: 3 }])).toBe('heavy');
+    expect(rainLevel([{ code: 95, precipitation: 0.2 }])).toBe('heavy');
+  });
+
+  test('wind level over the game', () => {
+    const { windLevel } = require('../../nfl/api/gameConditions'); // eslint-disable-line global-require
+    expect(windLevel({ wind: 6, windMax: 9 })).toBe('light');
+    expect(windLevel({ wind: 8, windMax: 13 })).toBe('mild');
+    expect(windLevel({ wind: 21, windMax: 18 })).toBe('heavy');
+    expect(windLevel(null)).toBeNull();
   });
 
   test('compass points and weather codes', () => {

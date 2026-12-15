@@ -6708,3 +6708,18 @@ img[src*='/teamlogos/nfl/'][src*='/lar.png'] {
 .nfl-data-container .bet-message.no-box-score {
   margin: 14px 0;
 }
+
+/* the weather line's sky / temperature and wind: how hard it rains (or
+   snows) and blows during the game (gameConditions.js rainLevel, windLevel):
+   heavy red, mild yellow, light green */
+.nfl-data-container .wx-heavy {
+  color: #ff5a4f !important;
+}
+
+.nfl-data-container .wx-mild {
+  color: #f5c84b !important;
+}
+
+.nfl-data-container .wx-light {
+  color: #4cd07d !important;
+}

@@ -7,7 +7,7 @@ import { headshotUrl } from '../../shared/api/endpoints';
 import { STOPPAGE_PLAY } from '../../shared/api/espnParsers';
 import { getEventOdds } from '../../shared/api/bettingService';
 import { peekOdds } from '../../shared/utils/preloadOdds';
-import { getGameConditions } from '../api/gameConditions';
+import { getGameConditions, windLevel } from '../api/gameConditions';
 import { getStartingQb } from '../api/nflDataService';
 import useAsyncData from '../../shared/hooks/useAsyncData';
 import { getTeamBorderColor } from '../../shared/utils/teamColors';
@@ -67,6 +67,19 @@ const InfoDrawer = ({ open, pinned = false, children }) => (
 
 // Top bar of a card, always four columns: when (or the final status), stadium,
 // sky + temperature at kickoff, and wind (left blank indoors).
+const RAIN_WORDS = {
+  heavy: 'Heavy rain or snow expected during the game: passing and footing suffer',
+  mild: 'Some rain or snow expected during the game',
+  light: 'Barely any rain or snow expected during the game',
+};
+const rainTitle = (w) => (w?.rain ? RAIN_WORDS[w.rain] : undefined);
+// the wind's colour (red / yellow / green) and words, by its strongest during the game
+const windClass = (w, indoor) => (!indoor && windLevel(w) ? `wx-${windLevel(w)}` : '');
+const windTitle = (w) => {
+  if (!w || w.windMax === null || w.windMax === undefined) return undefined;
+  return `Up to ${Math.round(Math.max(w.wind || 0, w.windMax))} mph during the game`;
+};
+
 // altLabel: a second label that cross-fades with `label` forever (finished
 // games swap "Final" with their original start time).
 const KickoffBar = ({ game, label, altLabel }) => {
@@ -78,6 +91,8 @@ const KickoffBar = ({ game, label, altLabel }) => {
 
   let sky = '—';
   let wind = '—';
+  // red / yellow / green: heavy, mild or light rain (or snow) during the game
+  const rainClass = !indoor && w?.rain ? `wx-${w.rain}` : '';
   if (indoor) {
     // no weather indoors: leave the sky column empty and say so in the last one
     sky = '';
@@ -113,8 +128,12 @@ const KickoffBar = ({ game, label, altLabel }) => {
           {c?.stadium || game.venue || '—'}
         </span>
       )}
-      <span className={`kickoff-sky ${sky ? '' : 'empty'}`}>{sky}</span>
-      <span className={`kickoff-wind ${wind ? '' : 'empty'}`}>{wind}</span>
+      <span className={`kickoff-sky ${sky ? '' : 'empty'} ${rainClass}`} title={rainTitle(w)}>
+        {sky}
+      </span>
+      <span className={`kickoff-wind ${wind ? '' : 'empty'} ${windClass(w, indoor)}`} title={windTitle(w)}>
+        {wind}
+      </span>
     </div>
   );
 };
@@ -134,6 +153,7 @@ export const LiveInfoRow = ({ game, label = null }) => {
     temp = w.temperature !== null ? `${w.icon || ''} ${Math.round(w.temperature)}°F`.trim() : '';
     wind = w.wind !== null ? `💨 ${Math.round(w.wind)} mph ${w.windFrom || ''}`.trim() : '';
   }
+  const rainClass = !indoor && w?.rain ? `wx-${w.rain}` : '';
   return (
     <>
       {label && <span className="live-info-when">{label}</span>}
@@ -141,8 +161,12 @@ export const LiveInfoRow = ({ game, label = null }) => {
       {/* no time (a live game): the second column left empty, so the
           temperature and wind sit in the third and fourth, on the right */}
       {!label && <span className="empty live-info-gap" />}
-      <span className={temp ? '' : 'empty'}>{temp}</span>
-      <span className={wind ? '' : 'empty'}>{wind}</span>
+      <span className={temp ? rainClass : 'empty'} title={rainTitle(w)}>
+        {temp}
+      </span>
+      <span className={wind ? windClass(w, indoor) : 'empty'} title={windTitle(w)}>
+        {wind}
+      </span>
     </>
   );
 };
@@ -424,8 +448,6 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
 // ---------- Final ----------
 
 export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
-  // rain, snow or wind in the team cells when the kickoff forecast is bad
-  const fx = useWeatherFx(game);
   // the whole game's win chances, for the trace over the quarter rows (loaded
   // once, when they open)
   const [showBoards] = useShowScoreboards();
@@ -450,7 +472,6 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
           isLoser={side === 'away' ? homeWon : awayWon}
           result={(side === 'away' ? awayWon : homeWon) ? mark : null}
           expanded={showLinescore}
-          overlay={<WeatherFx fx={fx} side={side} />}
         />
       ))}
       <InfoDrawer open={board} pinned={showBoards}>

@@ -6,19 +6,21 @@ import './WeatherFx.scss';
 // Bad weather drawn in an NFL game's team cells (the STORM look, chosen Dec
 // 14 out of five): heavy rain that splashes at the bottom, a darker sky and
 // now and then lightning, slanted by the wind; snow falls as drifting dots;
-// wind on its own blows gust lines across.
+// wind on its own blows gust lines across. Upcoming and live games only
+// (ScoreBugs.js: not FinalScoreBug).
 
 // Wind at or above this (mph) counts as bad weather.
 export const WINDY_MPH = 15;
 
-const PRECIP = { Drizzle: 0.45, Rain: 0.75, Showers: 0.85, Storms: 1, Snow: 0.75, 'Snow showers': 0.85 };
+// how heavy the drawing is, by how hard it rains or snows during the game
+const LEVEL = { light: 0.45, mild: 0.75, heavy: 1 };
 
-// The kickoff forecast's bad weather, or null:
+// The game's bad weather (kickoff to three hours later), or null:
 // { kind: 'rain' | 'snow' | 'wind', level: 0..1 (how heavy), slant (degrees) }
 export const badWeather = (weather) => {
   if (!weather) return null;
-  const level = PRECIP[weather.sky] || 0;
-  const wind = weather.wind || 0;
+  const level = LEVEL[weather.rain] || 0;
+  const wind = Math.max(weather.wind || 0, weather.windMax || 0);
   if (!level && wind < WINDY_MPH) return null;
   return {
     kind: level ? (/snow/i.test(weather.sky) ? 'snow' : 'rain') : 'wind',
