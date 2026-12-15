@@ -365,12 +365,19 @@ export const getPlayerHistory = async (lg, playerId, season) => {
 // A finished game as a chart's last bar when its list doesn't have it (his
 // game log hasn't caught up yet, or the list is only the games before it), from
 // the box score: stats, or nothing when there are none (he didn't play).
-// count: the bars in all (the oldest drops out to make room).
+// A live game is added the same way, marked `live` (the chart breathes it and
+// labels it LIVE; counts and averages leave it out): what he has so far,
+// one bar more, so the games before it still number `count`.
+// count: the bars in all (a finished game's: the oldest drops out to make room).
 export const withFinalGame = (list, game, count, stats, opp) => {
-  if (game.status?.state !== 'post' || !stats || list.some((g) => g.id === String(game.id))) return list;
-  const prior = list.length >= count ? list.slice(list.length - count + 1) : list;
-  return [...prior, { id: String(game.id), date: game.date, opp, stats }];
+  const state = game.status?.state;
+  if ((state !== 'post' && state !== 'in') || !stats || list.some((g) => g.id === String(game.id))) return list;
+  const prior = list.length >= count && state === 'post' ? list.slice(list.length - count + 1) : list;
+  return [...prior, { id: String(game.id), date: game.date, opp, stats, ...(state === 'in' ? { live: true } : {}) }];
 };
+
+// the games that count (not a live game's bar)
+export const doneGames = (games) => games.filter((g) => !g.live);
 
 // "vs BOS" / "@ BOS": a game from one side's point of view
 export const oppLabelOf = (game, side) =>

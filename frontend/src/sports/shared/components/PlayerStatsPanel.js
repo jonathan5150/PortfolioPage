@@ -8,6 +8,7 @@ import {
   gamesForChart,
   oppLabelOf,
   withFinalGame,
+  doneGames,
   getPlayerGames,
   getPlayerHistory,
   getPlayerProps,
@@ -103,6 +104,8 @@ const Headshot = ({ lg, player, team, size = '' }) => (
 // is drawn at that number, level with the top of a bar that just makes it,
 // rather than at the half point under it.
 // under: an UNDER bet's chart (SUGGESTED): gold where he stayed under it
+// g.live: the game going on now (withFinalGame), the last bar, breathing,
+// labelled LIVE
 export const PropChart = ({
   games,
   stat,
@@ -126,7 +129,7 @@ export const PropChart = ({
     values.some((v, i) => i >= games.length - (games.length > 16 ? 2 : 1) && Math.abs(v - drawAt) / top < 0.14);
   return (
     // more than 10 games (a long PATTERNS run): smaller numbers and labels
-    <div className={`prop-chart ${games.length > LAST ? 'dense' : ''}`}>
+    <div className={`prop-chart ${doneGames(games).length > LAST ? 'dense' : ''}`}>
       <div className="prop-chart-bars">
         {line !== null && line !== undefined && (
           <div className="prop-chart-line" style={{ bottom: pct(drawAt) }}>
@@ -139,7 +142,7 @@ export const PropChart = ({
           return (
             <div
               key={g.id}
-              className={`prop-chart-col ${g.id === currentId ? 'current' : ''}`}
+              className={`prop-chart-col ${g.id === currentId ? 'current' : ''} ${g.live ? 'live' : ''}`}
               style={{ '--i': i }} // motion "BARS GROW": one after another
             >
               <span className="prop-chart-value">{hideZero && !v ? '' : fmtLine(v)}</span>
@@ -150,9 +153,11 @@ export const PropChart = ({
       </div>
       <div className="prop-chart-labels">
         {games.map((g) => (
-          <div key={g.id} className={`prop-chart-label ${g.id === currentId ? 'current' : ''}`}>
+          <div key={g.id} className={`prop-chart-label ${g.id === currentId ? 'current' : ''} ${g.live ? 'live' : ''}`}>
             <span className="td-history-date">
-              {g.id === currentId
+              {g.live
+                ? 'LIVE'
+                : g.id === currentId
                 ? 'THIS'
                 : (g.dateLabel ??
                   (g.date
@@ -218,8 +223,10 @@ const PlayerCard = ({ lg, game, player, stat, prop, boxStats, noSeason = false }
       ),
     [log.data, game, stat.noBox, boxStats, player.teamSide],
   );
-  const values = games.map((g) => stat.value(g.stats || {}));
-  const count = overCount(games, stat, prop?.line);
+  // a live game's bar (what he has so far) isn't counted
+  const counted = doneGames(games);
+  const values = counted.map((g) => stat.value(g.stats || {}));
+  const count = overCount(counted, stat, prop?.line);
   const average = avg(values);
   const season = useMemo(
     () => (log.data ? seasonStats(lg, player.position, log.data, game) : null),
@@ -270,7 +277,7 @@ const PlayerCard = ({ lg, game, player, stat, prop, boxStats, noSeason = false }
               <span className="td-stat-value">
                 <CountUp value={average === null ? '—' : average.toFixed(1)} />
               </span>
-              <span className="td-stat-label">L{games.length} AVG</span>
+              <span className="td-stat-label">L{counted.length} AVG</span>
             </div>
             <div className="td-stat">
               <span className="td-stat-value">

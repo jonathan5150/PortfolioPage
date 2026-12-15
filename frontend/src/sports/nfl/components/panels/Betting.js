@@ -338,11 +338,12 @@ const Headshot = ({ player, team, size = '' }) => (
 // the anytime line drawn at one touchdown (gold bars made it; the price is in
 // the card's corner).
 const TD_STAT = { key: 'td', value: (st) => st.td || 0 };
-// current: a finished game's own bar, last ({ id, opp, tds }), ringed and labelled THIS
+// current: this game's own bar, last ({ id, opp, tds, live }), ringed and
+// labelled THIS once it's over, breathing and labelled LIVE while it's on
 const TdChart = ({ history, current = null }) => {
   if (!history?.length) return null;
   const games = history.map((g) => ({ id: g.id, dateLabel: g.date, opp: g.opp, stats: { td: g.tds } }));
-  if (current) games.push({ id: current.id, opp: current.opp, stats: { td: current.tds } });
+  if (current) games.push({ id: current.id, opp: current.opp, stats: { td: current.tds }, live: current.live });
   const scored = history.filter((g) => g.scored).length;
   return (
     <div aria-label={`Scored in ${scored} of ${history.length} games this season`}>
@@ -414,11 +415,12 @@ const TouchdownCard = ({ pick, game, large = false, onCollapse }) => {
       <TdChart
         history={tdHistory}
         current={
-          game.status?.state === 'post'
+          game.status?.state === 'post' || game.status?.state === 'in'
             ? {
                 id: String(game.id),
                 opp: `${side === 'home' ? 'vs' : '@'} ${game[side === 'home' ? 'away' : 'home']?.team?.abbreviation || ''}`,
                 tds: scored || 0,
+                live: game.status?.state === 'in',
               }
             : null
         }
@@ -508,8 +510,10 @@ const SearchResult = ({ player, game, deep, odds, rankings, onCollapse, loadingR
 const byPrice = (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.player.name.localeCompare(b.player.name);
 
 // His touchdowns in each game this season, oldest to newest, as small bars:
-// gold where he scored (taller for 2 or 3), a grey stub where he didn't
-const TdMiniBars = ({ history }) => {
+// gold where he scored (taller for 2 or 3), a grey stub where he didn't;
+// live: his touchdowns so far in this game (a live game), one more bar at the
+// right, breathing (not in the count)
+const TdMiniBars = ({ history, live = null }) => {
   if (!history?.length) return <span className="td-mini-bars empty" />;
   const scored = history.filter((g) => g.scored).length;
   return (
@@ -525,6 +529,13 @@ const TdMiniBars = ({ history }) => {
           style={{ height: g.scored ? `${Math.min(3, g.tds) * 5 + 4}px` : '2px' }}
         />
       ))}
+      {live !== null && (
+        <span
+          className={`td-mini-bar live ${live > 0 ? 'scored' : ''}`}
+          title={`This game so far: ${live} touchdown${live === 1 ? '' : 's'}`}
+          style={{ height: live > 0 ? `${Math.min(3, live) * 5 + 4}px` : '2px' }}
+        />
+      )}
       <span className="td-mini-count">
         {scored}/{history.length}
       </span>
@@ -562,7 +573,7 @@ const TdRow = ({ player, game, price, leg, onOpen, loading = false, history = nu
           NEW
         </span>
       )}
-      {history && <TdMiniBars history={history} />}
+      {history && <TdMiniBars history={history} live={game.status?.state === 'in' ? scored || 0 : null} />}
       <span className="td-row-odds">
         {loading ? '…' : price !== null && price !== undefined ? fmtOdds(price) : '—'}
       </span>

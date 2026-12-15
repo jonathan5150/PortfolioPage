@@ -6774,6 +6774,26 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   border-color: rgb(var(--accent-rgb));
 }
 
+/* a live game's bar (what he has so far): breathing, labelled LIVE in red */
+@keyframes prop-live-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.nfl-data-container .prop-chart-col.live,
+.nfl-data-container .td-mini-bar.live {
+  animation: prop-live-breathe 2.4s ease-in-out infinite;
+}
+
+.nfl-data-container .prop-chart-label.live.live .td-history-date {
+  color: #ff5a4f;
+}
+
 /* this game (a finished one): ringed */
 .nfl-data-container .prop-chart-col.current .margin-bar,
 .nfl-data-container .prop-chart-col.current .prop-chart-bar {
