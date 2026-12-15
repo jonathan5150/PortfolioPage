@@ -29,7 +29,7 @@ const TeamToggle = ({ game, teamSide, onChange, dimmed = false, below = null, mi
               className={`team-toggle-middle ${teamSide === side && !dimmed ? 'active' : ''}`}
               onClick={() => onChange(side)}
             >
-              {middle.label}
+              <span className="btn-word">{middle.label}</span>
             </button>
           );
         }

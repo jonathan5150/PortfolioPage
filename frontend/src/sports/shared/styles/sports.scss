@@ -6912,3 +6912,64 @@ img[src*='/teamlogos/nfl/'][src*='/lar.png'] {
 .nfl-data-container .wx-none {
   color: #ffffff !important;
 }
+
+
+/* ---------- TIE DYE (SETTINGS > OPTIONS; utils/tieDye.js) ----------
+   while a game is open: words in the accent colour run from the away team's
+   colour on the left to the home team's on the right; its borders are away
+   on the left, home on the right (the rest of the accent is set to the away
+   colour, its deep shade to the home one) */
+html[data-tie-dye] {
+  --td-grad: linear-gradient(90deg, rgb(var(--td-away)), rgb(var(--td-home)));
+  --td-mid: color-mix(in srgb, rgb(var(--td-away)), rgb(var(--td-home)));
+}
+
+html[data-tie-dye]
+  :is(
+    .title-shine-text,
+    .sport-switcher-label,
+    .sport-switcher-caret,
+    .filter-label,
+    .nfl-control-button .fit-text,
+    .game-section-name,
+    .game-section-counts,
+    .game-group-time,
+    .last-updated-ago,
+    .bet-results-toggle,
+    .default-star,
+    .bet-tabs button.active .btn-word,
+    .player-stats-modes .bet-filter-btn.active:not(.mode-hot):not(.mode-cold) .btn-word,
+    .search-team-toggle button.team-toggle-middle.active .btn-word,
+    .settings-choices .bet-filter-btn.active,
+    .model-filter-title
+  ) {
+  background-image: var(--td-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+html[data-tie-dye]
+  :is(
+    .player-stats-panel .search-team-toggle button.active,
+    .player-stats-modes .bet-filter-btn.active,
+    .settings-choices .bet-filter-btn.active
+  ) {
+  border-left-color: rgb(var(--td-away));
+  border-right-color: rgb(var(--td-home));
+  border-top-color: var(--td-mid);
+  border-bottom-color: var(--td-mid);
+}
+
+/* the title's turning frame (its ::before, drawn in the accent): the away
+   colour's arc running into the home colour's; both ends start and finish as
+   the usual colour, so it eases in and back without a jump */
+html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
+  background: conic-gradient(
+    rgb(var(--td-away)) 0deg,
+    rgb(var(--td-home)) 150deg,
+    #15120c 180deg,
+    #15120c 330deg,
+    rgb(var(--td-away)) 360deg
+  );
+}

@@ -10,7 +10,8 @@ const DefaultStar = ({ label, on }) => (
         ★
       </span>
     )}
-    {label}
+    {/* the word in its own box (TIE DYE runs its colours across the word) */}
+    <span className="btn-word">{label}</span>
   </>
 );
 

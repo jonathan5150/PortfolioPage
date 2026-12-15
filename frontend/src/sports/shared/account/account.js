@@ -25,7 +25,8 @@ export const isSyncedPreference = (key) =>
   key === 'winnerStyle' ||
   key === 'showResults' ||
   key === 'defaultGameTab' ||
-  key === 'defaultPlayerMode';
+  key === 'defaultPlayerMode' ||
+  key === 'tieDye';
 
 // status: 'checking' (first look), 'out', 'in', or 'unavailable' (no accounts
 // on this copy of the site, or the server can't be reached)

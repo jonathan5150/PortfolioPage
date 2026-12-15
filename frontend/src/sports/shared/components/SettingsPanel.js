@@ -10,6 +10,7 @@ import { WINNER_STYLES, useWinnerStyle } from '../utils/winnerStyle';
 import { useFakeLiveSetting } from '../fakeLive/useFakeLive';
 import AccountPanel from '../account/AccountPanel';
 import { useShowResults } from '../utils/showResults';
+import { useTieDye } from '../utils/tieDye';
 
 // SETTINGS, under MODEL on every sports page: a gold box that opens to the
 // site's settings, each remembered on this device:
@@ -105,6 +106,7 @@ const SettingsPanel = ({ patterns = null, model = null }) => {
   const [showBoards, setShowBoards] = useShowScoreboards();
   const [fakeLive, setFakeLive] = useFakeLiveSetting();
   const [showResults, setShowResults] = useShowResults();
+  const [tieDye, setTieDye] = useTieDye();
   const [winnerStyle, setWinnerStyle] = useWinnerStyle();
   // which drop-down is open (one at a time)
   const [menu, setMenu] = useState(null);
@@ -187,6 +189,22 @@ const SettingsPanel = ({ patterns = null, model = null }) => {
               className={`bet-filter-btn ${showResults === o.key ? 'active' : ''}`}
               aria-pressed={showResults === o.key}
               onClick={() => setShowResults(o.key)}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="settings-row">
+        <span className="model-filter-title">TIE DYE</span>
+        <div className="bet-filter settings-choices" aria-label="Tie dye: the colour in the two teams' colours">
+          {ON_OFF.map((o) => (
+            <button
+              key={o.label}
+              type="button"
+              className={`bet-filter-btn ${tieDye === o.key ? 'active' : ''}`}
+              aria-pressed={tieDye === o.key}
+              onClick={() => setTieDye(o.key)}
             >
               {o.label}
             </button>

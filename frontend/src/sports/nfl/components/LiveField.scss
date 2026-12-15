@@ -125,13 +125,13 @@ html:not([data-quality='low']) .live-field-arrow {
   gap: 3px;
   padding: 0 4px;
 
-  /* each timeout left a white dot */
+  /* each timeout left a dot in the site's accent colour (SETTINGS > COLORS) */
   i {
     display: block;
     width: 5px;
     height: 5px;
     border-radius: 50%;
-    background: #fff;
+    background: rgb(var(--accent-rgb));
   }
 
   i.used {

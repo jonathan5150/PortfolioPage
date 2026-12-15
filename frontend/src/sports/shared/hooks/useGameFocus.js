@@ -4,6 +4,7 @@ import { getTeamRingColors } from '../utils/teamColors';
 import { holdBackgroundWork } from './useBackgroundPrefetch';
 import { isLowQuality } from '../utils/graphicsQuality';
 import { DETAILS_MS } from '../utils/detailsTiming';
+import { startTieDye, stopTieDye } from '../utils/tieDye';
 import { setMoving } from '../utils/motionGate';
 
 // What happens around an open game on every sports page (NFL, NBA, MLB, UFC).
@@ -139,6 +140,11 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
   }, [isOpen, lineA, lineB]);
   // leaving the page puts them back to gold
   useEffect(() => () => document.querySelector('.site-background')?.classList.remove('team-on'), []);
+  // TIE DYE (started when a game opens, below) stops when it closes
+  useEffect(() => {
+    if (!isOpen) stopTieDye();
+  }, [isOpen]);
+  useEffect(() => () => stopTieDye(true), []);
 
   // ---- tap below the game to close ----
   // Only the empty background below the open game closes it (its own score
@@ -321,6 +327,8 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
       if (dayBox) {
         const look = getComputedStyle(openSlot);
         ['--ring-away', '--ring-home'].forEach((v) => dayBox.style.setProperty(v, look.getPropertyValue(v)));
+        // SETTINGS > TIE DYE: the accent colour in the two teams' colours
+        startTieDye(look.getPropertyValue('--ring-away'), look.getPropertyValue('--ring-home'));
       }
       // a game closed a moment ago and still settling lets go of its layer
       box.querySelectorAll('[data-focus-settling]').forEach((el) => el.removeAttribute('data-focus-settling'));

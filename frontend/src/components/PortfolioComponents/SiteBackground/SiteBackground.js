@@ -40,8 +40,10 @@ const TILE_H = 200;
 const FILES = { a: '/bg/braid-tight-a.svg', b: '/bg/braid-tight-b.svg' };
 const GOLD = '#f5d16b';
 // the lines' colour: the STYLE's accent (SiteStyle.css: --accent-rgb), gold by default
+// (with TIE DYE showing an open game's colours, the usual one: data-td-theme)
 const accentColor = () => {
-  const rgb = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim();
+  const root = document.documentElement;
+  const rgb = root.getAttribute('data-td-theme') || getComputedStyle(root).getPropertyValue('--accent-rgb').trim();
   return rgb ? `rgb(${rgb})` : GOLD;
 };
 const TEAM_FADE_MS = 900; // the team set fades out in 0.8s (SiteBackground.css)
