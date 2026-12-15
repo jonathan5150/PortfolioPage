@@ -82,14 +82,14 @@ export const rainLevel = (hours) => {
 };
 
 // How much the wind matters, from its strongest during the game (mph):
-// 'heavy' (20+: deep passes and kicks suffer), 'mild' (15+), 'light' (10+),
-// else 'none'.
-export const WIND_HEAVY_MPH = 20;
-export const WIND_MILD_MPH = 15;
-export const WIND_LIGHT_MPH = 10;
+// 'heavy' (13+: red), 'mild' (10-12: orange), 'light' (7-9: yellow), else
+// 'none' (6 or less: white). Jonathan's bands, Dec 14.
+export const WIND_HEAVY_MPH = 13;
+export const WIND_MILD_MPH = 10;
+export const WIND_LIGHT_MPH = 7;
 export const windLevel = (w) => {
   if (!w || (w.wind === null && w.windMax === null)) return null;
-  // rounded like the number shown ("10 mph" is yellow even at 9.7)
+  // rounded like the number shown ("7 mph" is yellow even at 6.6)
   const top = Math.round(Math.max(w.wind || 0, w.windMax || 0));
   if (top >= WIND_HEAVY_MPH) return 'heavy';
   if (top >= WIND_MILD_MPH) return 'mild';

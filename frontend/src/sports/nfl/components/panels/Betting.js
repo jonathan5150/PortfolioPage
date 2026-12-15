@@ -10,12 +10,20 @@ import {
   getTeamPlayers,
   TD_SHOWN,
   getRecentGames,
+  getGameSkillPlayers,
 } from '../../../shared/api/bettingService';
 import { BOOK, getBookOdds, playerMarketsFor } from '../../../shared/api/sportsbookOdds';
 import { fmtLine, fmtOdds } from '../../../shared/api/betting';
 import { picksForGame } from '../../../shared/api/modelGrading';
 import PicksStamp from '../../../shared/components/PicksStamp';
-import { gradeLinePicks, buildPlayerPicks, pickPlayer, impliedTeamPoints } from '../../../shared/api/picks';
+import {
+  gradeLinePicks,
+  buildPlayerPicks,
+  pickPlayer,
+  impliedTeamPoints,
+  newToTeam,
+  newTeamGame,
+} from '../../../shared/api/picks';
 import { headshotUrl } from '../../../shared/api/endpoints';
 import { Holdable } from '../../../shared/components/ParlayContext';
 import BoxScore from './BoxScore';
@@ -25,6 +33,7 @@ import PlayerStatsPanel, { PropChart, SeasonRow } from '../../../shared/componen
 import NoBoxScoreYet from '../../../shared/components/NoBoxScoreYet';
 import GAME_TABS from '../../../shared/components/gameTabs';
 import GameTabsBar from '../../../shared/components/GameTabsBar';
+import { openingTab } from '../../../shared/utils/defaultTab';
 import CountUp from '../../../shared/motion/CountUp';
 import { touchdownScorers } from '../../../shared/api/espnParsers';
 import { hasStarted, frozenOdds, saveOddsSnapshot } from '../../../shared/api/oddsSnapshots';
@@ -367,6 +376,8 @@ const TouchdownCard = ({ pick, game, large = false, onCollapse }) => {
   const { player, td, stats, tdHistory } = pick;
   const scored = React.useContext(TdScorersContext)[player.id];
   const side = player.teamSide;
+  // new to the team: which of his games with it this is ("1ST GAME")
+  const newGame = newTeamGame(player.games, game[side]?.team?.abbreviation);
   return (
     <Holdable className={`td-card ${CHANCE_CLASS[td.chance] || 'avoid'}`} leg={tdLeg(game, player, td)}>
       <div
@@ -383,6 +394,12 @@ const TouchdownCard = ({ pick, game, large = false, onCollapse }) => {
             <span className="td-team-abbr" style={teamTextStyle(game[side]?.team)}>
               {game[side]?.team?.abbreviation}
             </span>
+            {newGame > 0 && (
+              <span className="td-new-game" title={`New to ${game[side]?.team?.abbreviation || 'the team'}`}>
+                {' '}
+                · {['1ST', '2ND', '3RD'][newGame - 1]} GAME
+              </span>
+            )}
           </span>
         </div>
         <span className="pick-market-verdict td-chance">{td.chance}</span>
@@ -518,7 +535,8 @@ const TdMiniBars = ({ history }) => {
 // One player folded up: headshot, team, name, his season's touchdowns as small
 // bars (history) and anytime TD odds. Tap to open the full card; hold to add
 // the bet to the parlay slip.
-const TdRow = ({ player, game, price, leg, onOpen, loading = false, history = null }) => {
+// isNew: in his first three games with this team (newToTeam): a small red NEW
+const TdRow = ({ player, game, price, leg, onOpen, loading = false, history = null, isNew = false }) => {
   const scored = React.useContext(TdScorersContext)[player.id];
   const team = game[player.teamSide]?.team;
   return (
@@ -538,6 +556,12 @@ const TdRow = ({ player, game, price, leg, onOpen, loading = false, history = nu
         {player.name}
         <span className="player-pos"> {player.position}</span>
       </span>
+      {/* beside the name, not in it, so a long name cut short keeps it */}
+      {isNew && (
+        <span className="td-new" title={`New to ${team?.abbreviation || 'the team'}: one of his first 3 games with them`}>
+          NEW
+        </span>
+      )}
       {history && <TdMiniBars history={history} />}
       <span className="td-row-odds">
         {loading ? '…' : price !== null && price !== undefined ? fmtOdds(price) : '—'}
@@ -564,6 +588,7 @@ const TdPlayerList = ({ entries, game, openKey, setOpenKey, card, empty }) => {
             price={entry.price}
             leg={entry.leg}
             history={entry.history}
+            isNew={entry.isNew}
             loading={loading}
             onOpen={() => setOpenKey(entry.key)}
           />
@@ -578,18 +603,53 @@ const TdPlayerList = ({ entries, game, openKey, setOpenKey, card, empty }) => {
   );
 };
 
-// PLAYER STATS > TDs: every player loaded for the game (each team's QB, top 3
-// RBs and 7 WR/TEs) that DraftKings has an anytime TD price for, best odds
-// first, each with his season's touchdowns as small bars; tap one for his
+// PLAYER STATS > TDs: every player DraftKings has an anytime TD price for
+// (each team's QB, top 3 RBs and 7 WR/TEs loaded with the game, then anyone
+// else on the rosters with a price), best odds first, each with his season's touchdowns as small bars; tap one for his
 // card. (Before any prices: each team's QB, top 2 RBs and 5 WR/TEs.)
 const TD_FROM = ['qb', 'rb', 'wr'];
 
-const TdScorers = ({ game, deep, playerPicks, isFinal, teamSide, oddsProblem, onRetryOdds }) => {
+const TdScorers = ({ game, deep, playerPicks, odds, rankings, isFinal, teamSide, oddsProblem, onRetryOdds }) => {
   const [openKey, setOpenKey] = useState(null);
   // Once DraftKings has TD odds for the game, a player without a price isn't
   // listed, and everyone with one is. (With no TD odds at all, each team's
   // top QB, 2 RBs and 5 WR/TEs, with our chances only.)
-  const priced = Object.keys(deep.data?.bookOdds?.players || {}).length > 0;
+  const bookOdds = deep.data?.bookOdds;
+  const priced = Object.keys(bookOdds?.players || {}).length > 0;
+  // Everyone else on either roster DraftKings prices to score: the players
+  // above come from each team's season leaders, which miss anyone new to
+  // the team (J.K. Dobbins, just signed by the Jaguars, scored in his first
+  // game with them unlisted). Their game logs load once the list is shown.
+  const extras = useAsyncData(
+    async () => {
+      if (!priced || !playerPicks) return [];
+      const loaded = new Set(TD_FROM.flatMap((key) => (playerPicks[key] || []).map((p) => String(p.player.id))));
+      const roster = await getGameSkillPlayers(game);
+      const missing = roster.filter(
+        (p) =>
+          !loaded.has(String(p.id)) &&
+          playerMarketsFor(bookOdds, p.name)?.anytimeTd?.yes?.price !== undefined &&
+          playerMarketsFor(bookOdds, p.name)?.anytimeTd?.yes?.price !== null,
+      );
+      return Promise.all(
+        missing.map(async (p) => {
+          const other = p.teamSide === 'away' ? 'home' : 'away';
+          const games = await getRecentGames(p.id, game).catch(() => []);
+          return pickPlayer({
+            player: { ...p, games },
+            position: p.position,
+            season: game.season,
+            oppId: game[other]?.teamId,
+            oppAbbr: game[other]?.team?.abbreviation,
+            bookOdds,
+            rankings,
+            teamPoints: impliedTeamPoints(odds, p.teamSide),
+          });
+        }),
+      );
+    },
+    [game.id, priced, playerPicks, bookOdds],
+  );
   const entries = useMemo(() => {
     if (!playerPicks) return [];
     const seen = new Set();
@@ -601,6 +661,7 @@ const TdScorers = ({ game, deep, playerPicks, isFinal, teamSide, oddsProblem, on
           .slice(0, priced ? Infinity : (TD_SHOWN[key] ?? Infinity)),
       ),
     )
+      .concat((extras.data || []).filter(Boolean))
       .filter((p) => teamSide === 'all' || p.player.teamSide === teamSide)
       .map((p) => ({
         key: `${p.player.teamSide}-${p.player.id}`,
@@ -608,6 +669,7 @@ const TdScorers = ({ game, deep, playerPicks, isFinal, teamSide, oddsProblem, on
         price: p.td.price,
         leg: tdLeg(game, p.player, p.td),
         history: p.tdSeason,
+        isNew: newToTeam(p.player.games, game[p.player.teamSide]?.team?.abbreviation),
         pick: p,
       }))
       .filter((e) => {
@@ -616,7 +678,7 @@ const TdScorers = ({ game, deep, playerPicks, isFinal, teamSide, oddsProblem, on
         return true;
       })
       .sort(byPrice);
-  }, [playerPicks, teamSide, game, priced]);
+  }, [playerPicks, extras.data, teamSide, game, priced]);
 
   return (
     <>
@@ -647,9 +709,10 @@ const LINES_REFRESH_MS = 5 * 60 * 1000;
 const Betting = ({ game, rankings, isOpen = true }) => {
   const isFinal = game.status.state === 'post';
   const started = hasStarted(game);
-  // Live and finished games open on BOX SCORE (scoring plays); upcoming ones on
-  // LINES. The panel is rebuilt each time a game opens, so this applies to every open.
-  const [tab, setTab] = useState(game.status.state === 'pre' ? 'lines' : 'boxscore');
+  // The tab held as the default (utils/defaultTab.js), else live and finished
+  // games open on BOX SCORE (scoring plays) and upcoming ones on LINES. The
+  // panel is rebuilt each time a game opens, so this applies to every open.
+  const [tab, setTab] = useState(() => openingTab(game.status.state));
   // counts openings, so BOX SCORE starts on SCORING PLAYS each time the game opens
   const [openCount, setOpenCount] = useState(0);
   useEffect(() => {
@@ -757,7 +820,7 @@ const Betting = ({ game, rankings, isOpen = true }) => {
 
   return (
     <div className="betting-panel" ref={ref}>
-      <GameTabsBar tabs={GAME_TABS} tab={tab} onChange={setTab} />
+      <GameTabsBar tabs={GAME_TABS} tab={tab} onChange={setTab} state={game.status.state} />
       {/* keyed by tab: motion "TAB GLIDE" fades each tab in */}
       <div key={tab} className="m-tab-pane">
         {tab === 'boxscore' &&
@@ -794,6 +857,8 @@ const Betting = ({ game, rankings, isOpen = true }) => {
                     game={game}
                     deep={deep}
                     playerPicks={playerPicks}
+                    odds={odds}
+                    rankings={rankings}
                     isFinal={isFinal}
                     teamSide={teamSide}
                     oddsProblem={lines.data?.problem}

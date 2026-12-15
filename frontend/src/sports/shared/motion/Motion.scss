@@ -315,7 +315,6 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
    these already have (the hold-to-add fill) */
 @include motion('press') {
   .nfl-data-container .td-row:active,
-  .nfl-data-container .bet-tabs button:active,
   .nfl-data-container .bet-filter-btn:active,
   /* (not BOX SCORE's filled team buttons) */
   .nfl-data-container .search-team-toggle:not(.filled) button:active,
@@ -325,6 +324,7 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
     scale: 0.97;
   }
   /* not the games' team cells: opening or closing one dipped them */
+  /* nor the game tabs: their words seemed to grow back on release (Dec 14) */
 }
 
 /* ---------- LOADING SHIMMER ---------- */

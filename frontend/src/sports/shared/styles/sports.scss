@@ -199,7 +199,7 @@
   padding: 3px;
   border-radius: 10px;
   background:
-    linear-gradient(to bottom, rgba(24, 24, 24, 0) 0, rgba(24, 24, 24, 0) 20%, rgba(24, 24, 24, 0.55) 100%),
+    /* even all the way round, no darker bottom (Dec 14) */
     linear-gradient(to right, var(--ring-away, #888) 0 30%, var(--ring-home, #888) 70% 100%); /* blended across the middle */
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
@@ -304,7 +304,7 @@
   padding: 3px;
   border-radius: 10px;
   background:
-    linear-gradient(to bottom, rgba(24, 24, 24, 0) 0, rgba(24, 24, 24, 0) 20%, rgba(24, 24, 24, 0.55) 100%),
+    /* even all the way round, no darker bottom (Dec 14) */
     linear-gradient(to right, var(--ring-away, #888) 0 30%, var(--ring-home, #888) 70% 100%);
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
@@ -2166,6 +2166,36 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   color: #ffffff;
   border-bottom-color: rgb(var(--accent-deep-rgb));
   background: rgba(255, 255, 255, 0.05);
+}
+
+/* holding a tab makes it the default (GameTabsBar); no text selection or
+   phone menu while held, and the phone's text boosting can't resize the
+   words when the star moves */
+.nfl-data-container .bet-tabs button,
+.nfl-data-container .player-stats-modes .bet-filter-btn {
+  position: relative;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* the picked tab: gold words (with the glider's gold underline) */
+.nfl-data-container .bet-tabs button.active {
+  color: rgb(var(--accent-rgb));
+}
+
+/* the default (DefaultStar): a really tiny star just left of the word, level
+   with its middle, in the accent colour; star and word are centred together */
+.default-star {
+  display: inline-block;
+  margin-right: 3px;
+  font-size: 6px;
+  line-height: 1;
+  letter-spacing: 0;
+  vertical-align: 0.25em;
+  color: rgb(var(--accent-rgb));
 }
 
 .nfl-data-container .bet-subtabs {
@@ -5382,6 +5412,28 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
   font-variant-numeric: tabular-nums;
 }
 
+/* an opened TD card: "· 1ST GAME" after his team, in the NEW tag's red */
+.nfl-data-container .td-new-game {
+  color: #ff5a4f;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+/* PLAYER STATS > TDs: a player in his first three games with a new team */
+.nfl-data-container .td-new {
+  flex: none;
+  display: inline-block;
+  margin-left: -2px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #d8352a;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+}
+
 .nfl-data-container .td-row-odds {
   flex: none;
   min-width: 38px;
@@ -5405,7 +5457,7 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
 .nfl-data-container .search-team-toggle button.team-toggle-middle.active {
   color: #ffffff;
   background: rgba(var(--accent-deep-rgb), 0.22);
-  border-color: #a8800f;
+  border-color: rgb(var(--accent-rgb)); /* the same gold as every picked button (Dec 14) */
 }
 
 /* the search list no longer scrolls inside itself: opened players are full cards */
@@ -6133,10 +6185,34 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 }
 
 /* PLAYERS / STREAKS / PATTERNS, then HOT / COLD: under the team buttons */
+/* one picked look across PLAYER STATS: the team buttons, ALL and the six
+   below all get the same 1.5px border in the accent gold (Dec 14) */
+.nfl-data-container .player-stats-panel .search-team-toggle button.active,
+.nfl-data-container .player-stats-modes .bet-filter-btn.active {
+  border: 1.5px solid rgb(var(--accent-rgb));
+}
+
+/* the team buttons in their own box, then the six in theirs */
+.nfl-data-container .player-stats-teams {
+  margin: 8px 8px 0;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03); /* the same as the buttons' box below */
+}
+
+.nfl-data-container .player-stats-mode-box {
+  margin: 8px 8px 8px;
+  padding: 6px 0 0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
 .nfl-data-container .player-stats-modes {
   display: grid;
   gap: 6px;
-  margin: -2px 8px 6px;
+  margin: 0 6px 6px;
 }
 
 .nfl-data-container .player-stats-modes.three {
@@ -6154,11 +6230,10 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 
 .nfl-data-container .player-stats-modes.two {
   grid-template-columns: repeat(2, 1fr);
-  margin-top: 0;
-  margin-bottom: 8px;
 }
 
 .nfl-data-container .player-stats-modes .bet-filter-btn {
+  border-width: 1.5px; /* as thick as the team buttons', so picked ones match */
   padding: 8px 0;
   font-size: 11px;
   letter-spacing: 0.1em;
@@ -6172,6 +6247,17 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 
 .nfl-data-container .player-stats-modes .bet-filter-btn.mode-cold {
   color: #5b9bff;
+}
+
+/* ALL picked: words in the accent colour like the six below (the team
+   buttons keep white words on their colours) */
+.nfl-data-container .player-stats-panel .search-team-toggle button.team-toggle-middle.active {
+  color: rgb(var(--accent-rgb));
+}
+
+/* picked: gold border and gold words (HOT / COLD keep their red / blue) */
+.nfl-data-container .player-stats-modes .bet-filter-btn.bet-filter-btn.active:not(.mode-hot):not(.mode-cold) {
+  color: rgb(var(--accent-rgb));
 }
 
 /* PLAYERS: his season and last season, between the two pickers */

@@ -13,6 +13,7 @@ import PlayerStatsPanel from '../components/PlayerStatsPanel';
 import NoBoxScoreYet from '../components/NoBoxScoreYet';
 import GAME_TABS from '../components/gameTabs';
 import GameTabsBar from '../components/GameTabsBar';
+import { openingTab } from '../utils/defaultTab';
 import TeamStatsCompare from '../components/TeamStatsCompare';
 import { DRAWER_TRANSITION, PANEL_TRANSITION } from '../utils/detailsTiming';
 
@@ -354,11 +355,11 @@ const ScoreBug = ({ lg, game, open, onToggle }) => {
 
 const TeamGameCard = memo(({ lg, game, isOpen, onUserToggle, hideMode, hidden, onToggleHidden }) => {
   const [hasOpened, setHasOpened] = useState(false);
-  const [tab, setTab] = useState(game.status.state === 'pre' ? 'lines' : 'boxscore');
+  const [tab, setTab] = useState(() => openingTab(game.status.state));
   useEffect(() => {
     if (isOpen) {
       setHasOpened(true);
-      setTab(game.status.state === 'pre' ? 'lines' : 'boxscore');
+      setTab(openingTab(game.status.state));
       return undefined;
     }
     // the closed game's panel is let go only after the list has glided back
@@ -440,7 +441,7 @@ const TeamGameCard = memo(({ lg, game, isOpen, onUserToggle, hideMode, hidden, o
               <div className="stat-section">
                 {hasOpened && (
                   <div className="betting-panel">
-                    <GameTabsBar tabs={GAME_TABS} tab={tab} onChange={setTab} />
+                    <GameTabsBar tabs={GAME_TABS} tab={tab} onChange={setTab} state={game.status.state} />
                     {/* keyed by tab: motion "TAB GLIDE" fades each tab in */}
                     <div key={tab} className="m-tab-pane">
                       {tab === 'boxscore' &&

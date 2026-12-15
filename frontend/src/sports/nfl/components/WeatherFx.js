@@ -9,8 +9,8 @@ import './WeatherFx.scss';
 // wind on its own blows gust lines across. Upcoming and live games only
 // (ScoreBugs.js: not FinalScoreBug).
 
-// Wind at or above this (mph) counts as bad weather.
-export const WINDY_MPH = 15;
+// Wind at or above this (mph) counts as bad weather: where its text turns red.
+export const WINDY_MPH = 13;
 
 // how heavy the drawing is, by how hard it rains or snows during the game
 const LEVEL = { light: 0.45, mild: 0.75, heavy: 1 };

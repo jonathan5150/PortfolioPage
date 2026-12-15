@@ -45,6 +45,7 @@
 - Dec 14 push 8 (main only): weather is read over the whole game (kickoff to +3 h, `gameConditions.js`: worst sky, `rainLevel`, `windLevel` by the strongest wind); the weather line's sky / temperature and wind are red / yellow / green (heavy / mild / light); the storm effect follows those levels and shows on upcoming and live games only.
 - Dec 14 push 9 (main only): live field end zones like the team cells (`LiveField.js`): cell-style shading, logo as strong as an opened cell's but smaller (`ZONE_LOGO` 34), solid white name, the box's border in each team's cell border colour around its end zone (`zoneBorder` border-image, `solidCellBorder` makes the see-through cell border solid so it matches over the grass), thinner goal lines.
 - Dec 14 push 10 (main only): live and upcoming NFL games have one row above the cells (time | network left, temperature | wind right; their slot's time heading only shows STARTS IN); an opened game takes its day box along (heading, its row, the box's fill, and the breathing team ring now around the whole box: `.game-container::after`, colours copied by useGameFocus); the game slides straight to its final spot while the box fades and closes up round it (`.focus-gathering`, every sport: fixed a snap opening lower games). Weather colours white / yellow / orange / red (wind 10 / 15 / 20 mph); wind in 8 directions. NFL live polling: scoreboard 5 s, summary 8 s; ESPN proxy live edge cache 5 s.
+- Dec 14 push 11 (main only): NFL PLAYER STATS > TDs also lists anyone else on either roster with a DraftKings anytime TD price (season leaders missed new signings, e.g. J.K. Dobbins), a red NEW tag for a player's first 3 games with a new team and "1ST / 2ND / 3RD GAME" on his card (game logs carry each game's `team`; `newTeamGame` in picks.js); PLAYER STATS opens on TDs (NFL). Default tab and PLAYER STATS button: hold one (500 ms) to make it the default (`utils/defaultTab.js`, keys `defaultGameTab` / `defaultPlayerMode`, synced), marked by a tiny accent star before the word (`DefaultStar.js`); picked buttons/tabs have accent-coloured words and one gold border (HOT / COLD keep red / blue). PLAYER STATS buttons: team buttons in their own box, then TDs / PLAYERS / STREAKS over HOT / COLD / PATTERNS. Opened game's team ring even all round. Wind colours 6 or less white / 7-9 yellow / 10-12 orange / 13+ red, showing the game's strongest wind; tabs lost the press squish.
 - `scripts/backtest/season/collect.js` fails to bundle: `entry.js` still imports `../../model-results/shim` (now `model-picks/shim`).
 - Nothing known broken.
 
@@ -64,7 +65,7 @@
 - The voice session still needs `start-voice.ps1` run by hand after a reboot or a server.js change (the dev-channel prompt is Jonathan's to answer); a panel restart button was tried and removed for that reason.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-14. Pushed to main: end zones like team cells, one info row for live / upcoming NFL games, day box goes with an opened game (no snap), 4-step weather colours, faster NFL live refresh.
+Last updated: 2026-12-14. Pushed to main: TD list adds every priced rostered player with a NEW tag for new signings, hold-to-set default tab / PLAYER STATS button with a tiny star, new wind colour bands.
 
 ## Deploy workflow: test first, then main
 

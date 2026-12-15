@@ -76,10 +76,9 @@ const rainTitle = (w) => (w?.rain ? RAIN_WORDS[w.rain] : undefined);
 // the wind's colour (red / orange / yellow / white) and words, by its strongest
 // during the game
 const windClass = (w, indoor) => (!indoor && windLevel(w) ? `wx-${windLevel(w)}` : '');
-const windTitle = (w) => {
-  if (!w || w.windMax === null || w.windMax === undefined) return undefined;
-  return `Up to ${Math.round(Math.max(w.wind || 0, w.windMax))} mph during the game`;
-};
+const windTitle = (w) => (w && w.wind !== null ? `Strongest wind during the game (from kickoff's direction)` : undefined);
+// the number shown is the game's strongest wind, so it matches its colour
+const windMph = (w) => Math.round(Math.max(w.wind || 0, w.windMax || 0));
 
 // altLabel: a second label that cross-fades with `label` forever (finished
 // games swap "Final" with their original start time).
@@ -101,7 +100,7 @@ const KickoffBar = ({ game, label, altLabel }) => {
     wind = '🏟️ Indoors';
   } else if (w) {
     sky = `${w.icon || ''} ${w.temperature !== null ? `${Math.round(w.temperature)}°F` : ''} ${w.sky || ''}`.trim();
-    wind = w.wind !== null ? `💨 ${Math.round(w.wind)} mph ${w.windFrom}`.trim() : '—';
+    wind = w.wind !== null ? `💨 ${windMph(w)} mph ${w.windFrom}`.trim() : '—';
   } else if (pending) {
     sky = '…';
     wind = '…';
@@ -153,7 +152,7 @@ export const LiveInfoRow = ({ game, label = null }) => {
   if (indoor) wind = '🏟️ Indoors';
   else if (w) {
     temp = w.temperature !== null ? `${w.icon || ''} ${Math.round(w.temperature)}°F`.trim() : '';
-    wind = w.wind !== null ? `💨 ${Math.round(w.wind)} mph ${w.windFrom || ''}`.trim() : '';
+    wind = w.wind !== null ? `💨 ${windMph(w)} mph ${w.windFrom || ''}`.trim() : '';
   }
   const rainClass = !indoor && w ? `wx-${w.rain || 'none'}` : '';
   return (

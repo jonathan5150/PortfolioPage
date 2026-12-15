@@ -552,12 +552,27 @@ describe('kickoff conditions', () => {
     expect(rainLevel([{ code: 95, precipitation: 0.2 }])).toBe('heavy');
   });
 
+  test('new to the team: his first three games with it', () => {
+    const { newToTeam } = require('../../shared/api/picks'); // eslint-disable-line global-require
+    const g = (team) => ({ team });
+    expect(newToTeam([g('DEN'), g('DEN')], 'JAX')).toBe(true); // first game with JAX
+    expect(newToTeam([g('JAX'), g('JAX'), g('DEN')], 'JAX')).toBe(true); // third
+    expect(newToTeam([g('JAX'), g('JAX'), g('JAX'), g('DEN')], 'JAX')).toBe(false); // fourth
+    expect(newToTeam([g('JAX'), g('JAX')], 'JAX')).toBe(false); // never anywhere else
+    expect(newToTeam([], 'JAX')).toBe(false);
+    const { newTeamGame } = require('../../shared/api/picks'); // eslint-disable-line global-require
+    expect(newTeamGame([g('DEN')], 'JAX')).toBe(1);
+    expect(newTeamGame([g('JAX'), g('JAX'), g('DEN')], 'JAX')).toBe(3);
+    expect(newTeamGame([g('JAX'), g('JAX'), g('JAX'), g('DEN')], 'JAX')).toBe(0);
+  });
+
   test('wind level over the game', () => {
     const { windLevel } = require('../../nfl/api/gameConditions'); // eslint-disable-line global-require
-    expect(windLevel({ wind: 6, windMax: 9 })).toBe('none');
-    expect(windLevel({ wind: 8, windMax: 13 })).toBe('light');
-    expect(windLevel({ wind: 16, windMax: 12 })).toBe('mild');
-    expect(windLevel({ wind: 21, windMax: 18 })).toBe('heavy');
+    expect(windLevel({ wind: 4, windMax: 6 })).toBe('none');
+    expect(windLevel({ wind: 5, windMax: 6.6 })).toBe('light'); // shows as 7
+    expect(windLevel({ wind: 9, windMax: 8 })).toBe('light');
+    expect(windLevel({ wind: 10, windMax: 12 })).toBe('mild');
+    expect(windLevel({ wind: 13, windMax: 11 })).toBe('heavy');
     expect(windLevel(null)).toBeNull();
   });
 

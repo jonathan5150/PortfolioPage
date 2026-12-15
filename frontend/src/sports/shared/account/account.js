@@ -23,7 +23,9 @@ export const isSyncedPreference = (key) =>
   key === 'siteLook' ||
   key === 'showScoreboards' ||
   key === 'winnerStyle' ||
-  key === 'showResults';
+  key === 'showResults' ||
+  key === 'defaultGameTab' ||
+  key === 'defaultPlayerMode';
 
 // status: 'checking' (first look), 'out', 'in', or 'unavailable' (no accounts
 // on this copy of the site, or the server can't be reached)

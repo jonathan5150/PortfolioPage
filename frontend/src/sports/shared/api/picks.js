@@ -717,6 +717,20 @@ export const teamResultHistory = (schedule, teamId, game) => {
   return rows;
 };
 
+// NEW TO THE TEAM: within his first NEW_TEAM_GAMES games for `teamAbbr`
+// (this game included), having played for another team before. games: his
+// game log, newest first (getRecentGames); preseason games don't count.
+export const NEW_TEAM_GAMES = 3;
+// which of his games with the new team this one is (1, 2 or 3), or 0
+export const newTeamGame = (games, teamAbbr) => {
+  if (!teamAbbr || !games?.length) return 0;
+  const played = games.filter((g) => !g.isPreseason && g.team);
+  let withTeam = 0;
+  while (withTeam < played.length && played[withTeam].team === teamAbbr) withTeam += 1;
+  return withTeam < played.length && withTeam <= NEW_TEAM_GAMES - 1 ? withTeam + 1 : 0;
+};
+export const newToTeam = (games, teamAbbr) => newTeamGame(games, teamAbbr) > 0;
+
 // A player's pick is just their touchdown chance (and the book's anytime TD price).
 export const pickPlayer = ({ player, position, season, oppId, oppAbbr, rankings, bookOdds, teamPoints }) => {
   if (!player) return null;

@@ -35,6 +35,8 @@ import { getGamePlayers } from '../api/gamePlayers';
 import { addEvidence } from '../api/patternEvidence';
 import preloadImages from '../utils/preloadImages';
 import CountUp from '../motion/CountUp';
+import DefaultStar from './DefaultStar';
+import { openingMode, useDefaultMode, useHoldToSet } from '../utils/defaultTab';
 
 // PLAYER STATS (every sport but UFC): pick a team (or both), a stat, then a
 // player (or ALL PLAYERS) from those DraftKings has that stat for. ALL PLAYERS lists everyone DraftKings has a line for in
@@ -782,21 +784,32 @@ const byPosition = (lg) => {
     String(a.name).localeCompare(String(b.name));
 };
 
+// two rows of three (Dec 14): TDs / PLAYERS / STREAKS, then HOT / COLD /
+// PATTERNS (sports without TDs have two on top)
 const MODES_TOP = [
   { key: 'players', label: 'PLAYERS' },
   { key: 'streak', label: 'STREAKS' },
-  { key: 'patterns', label: 'PATTERNS' },
 ];
-const MODES_HEAT = [
+const MODES_BOTTOM = [
   { key: 'hot', label: 'HOT' },
   { key: 'cold', label: 'COLD' },
+  { key: 'patterns', label: 'PATTERNS' },
 ];
 
 const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   const stats = PLAYER_STATS[lg] || NO_STATS;
   const final = game.status?.state === 'post';
   const [teamSide, setTeamSide] = useState('all');
-  const [mode, setMode] = useState('players');
+  // the button held as the default (utils/defaultTab.js), else TDs on the
+  // NFL (extra.all, Betting.js) and PLAYERS on the others
+  const modeKeys = [...(extra?.all ? ['tds'] : []), 'players', 'streak', 'patterns', 'hot', 'cold'];
+  const [mode, setMode] = useState(() => openingMode(modeKeys));
+  const [savedMode, setDefaultMode] = useDefaultMode();
+  const starredMode = openingMode(modeKeys, savedMode);
+  const { holdProps } = useHoldToSet((key) => {
+    setDefaultMode(key);
+    setMode(key);
+  });
   const [playerId, setPlayerId] = useState(null);
   const [statKey, setStatKey] = useState(null);
 
@@ -1013,8 +1026,8 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   }
 
   // the NFL adds TDs (every anytime TD price, best first, each with his
-  // season's touchdowns: extra.all, Betting.js) at the right of the top row
-  const topModes = extra?.all ? [...MODES_TOP, { key: 'tds', label: 'TDs' }] : MODES_TOP;
+  // season's touchdowns: extra.all, Betting.js) at the left of the top row
+  const topModes = extra?.all ? [{ key: 'tds', label: 'TDs' }, ...MODES_TOP] : MODES_TOP;
   const modeButtons = (list, className) => (
     <div className={`bet-filter player-stats-modes ${className}`} role="tablist">
       {list.map((m) => (
@@ -1025,8 +1038,10 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
           aria-selected={mode === m.key}
           className={`bet-filter-btn mode-${m.key} ${mode === m.key ? 'active' : ''}`}
           onClick={() => setMode(m.key)}
+          {...holdProps(m.key)}
+          title={starredMode === m.key ? 'Opens on this (hold another to change)' : 'Hold to open on this'}
         >
-          {m.label}
+          <DefaultStar label={m.label} on={starredMode === m.key} />
         </button>
       ))}
     </div>
@@ -1034,11 +1049,14 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
 
   return (
     <div className="player-stats-panel">
-      <div className="td-team-toggle">
+      {/* the team buttons in a box of their own, apart from the six below */}
+      <div className="td-team-toggle player-stats-teams">
         <TeamToggle game={game} teamSide={teamSide} onChange={setTeamSide} middle={BOTH_TEAMS} filled />
       </div>
-      {modeButtons(topModes, topModes.length === 4 ? 'four' : 'three')}
-      {modeButtons(MODES_HEAT, 'two')}
+      <div className="player-stats-mode-box">
+        {modeButtons(topModes, topModes.length === 3 ? 'three' : 'two')}
+        {modeButtons(MODES_BOTTOM, 'three')}
+      </div>
       {body}
     </div>
   );

@@ -1,11 +1,21 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { openingTab, useDefaultTab, useHoldToSet } from '../utils/defaultTab';
+import DefaultStar from './DefaultStar';
 
 // The tabs under an opened game (BOX SCORE, GAME LINES, TEAM STATS, PLAYER
 // STATS). motion "TAB GLIDE": a gold underline glides from tab to tab
 // (.bet-tabs-glider, measured from the picked tab); with it off, the picked
 // tab keeps its own underline as before.
-const GameTabsBar = ({ tabs, tab, onChange }) => {
+// state: the game's ('pre' / 'in' / 'post'): the tab games open on has a tiny
+// star (DefaultStar); holding a tab makes it that default for every game.
+const GameTabsBar = ({ tabs, tab, onChange, state = null }) => {
   const barRef = useRef(null);
+  const [saved, setDefault] = useDefaultTab();
+  const starred = openingTab(state, saved);
+  const { holdProps } = useHoldToSet((key) => {
+    setDefault(key);
+    onChange(key);
+  });
   const [glider, setGlider] = useState(null);
   useLayoutEffect(() => {
     const bar = barRef.current;
@@ -31,8 +41,10 @@ const GameTabsBar = ({ tabs, tab, onChange }) => {
           aria-selected={tab === t.key}
           className={tab === t.key ? 'active' : ''}
           onClick={() => onChange(t.key)}
+          {...holdProps(t.key)}
+          title={starred === t.key ? 'Games open on this tab (hold another to change)' : 'Hold to open games on this tab'}
         >
-          {t.label}
+          <DefaultStar label={t.label} on={starred === t.key} />
         </button>
       ))}
       <span
