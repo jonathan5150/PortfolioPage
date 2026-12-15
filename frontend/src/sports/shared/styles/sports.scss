@@ -5266,8 +5266,47 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
   font-weight: 600;
 }
 
+/* PLAYER STATS > TDs: his touchdowns in each game this season, small bars */
+/* with the bars, the row's pieces sit a little closer, leaving the name room */
+.nfl-data-container .td-row:has(.td-mini-bars) {
+  gap: 6px;
+}
+
+.nfl-data-container .td-mini-bars {
+  flex: none;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: flex-end; /* lined up on the right, row to row */
+  gap: 1px;
+  width: 98px;
+  height: 19px;
+}
+
+.nfl-data-container .td-mini-bar {
+  width: 3px;
+  border-radius: 1px 1px 0 0;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.nfl-data-container .td-mini-bar.scored {
+  background: linear-gradient(180deg, #f2d06b, #c8991a);
+}
+
+.nfl-data-container .td-mini-count {
+  align-self: center;
+  min-width: 26px;
+  margin-left: 3px;
+  text-align: right;
+  font-size: 9px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.65);
+  font-variant-numeric: tabular-nums;
+}
+
 .nfl-data-container .td-row-odds {
   flex: none;
+  min-width: 38px;
+  text-align: right;
   font-size: 12px;
   font-weight: 800;
   color: rgb(var(--accent-rgb));
@@ -6023,6 +6062,15 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 
 .nfl-data-container .player-stats-modes.three {
   grid-template-columns: repeat(3, 1fr);
+}
+
+.nfl-data-container .player-stats-modes.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* (four buttons on a phone: a little less spacing in the letters) */
+.nfl-data-container .player-stats-modes.four .bet-filter-btn {
+  letter-spacing: 0.06em;
 }
 
 .nfl-data-container .player-stats-modes.two {

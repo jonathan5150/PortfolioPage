@@ -481,6 +481,7 @@ export const suggestBets = async ({ lg, game, players, lineFor, tdPrice = null, 
 // ---------- STREAKS, HOT and COLD (PLAYER STATS, Dec 14) ----------
 
 export const STREAK_MIN = 5; // games in a row on one side of the line
+export const STREAK_FALLBACK_MIN = 3; // when no one has STREAK_MIN
 export const HOT_MIN = 7; // overs in the last 10
 export const COLD_MAX = 3;
 
@@ -488,7 +489,8 @@ export const COLD_MAX = 3;
 // to `limit` (2 a player), in the same shape as a pattern (so the cards,
 // charts and evidence are the same): `pattern` is { length, next, cycle }.
 //  - streak: the same side (over or under) at least STREAK_MIN games in a
-//    row, longest first; what's due is more of it
+//    row (STREAK_FALLBACK_MIN when no one has that many), longest first;
+//    what's due is more of it
 //  - hot: at least HOT_MIN overs in his last 10, the most first; OVER due
 //  - cold: COLD_MAX or fewer overs in his last 10, the fewest first; UNDER due
 // whether a game counts for his runs: he played his real part in it, not a
@@ -539,7 +541,7 @@ export const findRuns = async ({
       if (kind === 'streak') {
         let len = 0;
         while (len < marks.length && marks[len] === marks[0]) len += 1;
-        if (!marks.length || len < STREAK_MIN || (rare && marks[0] === 'U')) return null;
+        if (!marks.length || len < STREAK_FALLBACK_MIN || (rare && marks[0] === 'U')) return null;
         pattern = { length: len, next: marks[0], cycle: marks[0] };
         rank = len;
       } else {
@@ -564,8 +566,11 @@ export const findRuns = async ({
     })
     .filter(Boolean)
     .sort((a, b) => b.rank - a.rank || b.popularity - a.popularity);
+  // streaks: 5+ in a row; only when no one has 5, the 3- and 4-game ones
+  const shown =
+    kind === 'streak' && found.some((f) => f.rank >= STREAK_MIN) ? found.filter((f) => f.rank >= STREAK_MIN) : found;
   const perPlayer = new Map();
-  const kept = found
+  const kept = shown
     .filter((f) => {
       perPlayer.set(f.player.id, (perPlayer.get(f.player.id) || 0) + 1);
       return perPlayer.get(f.player.id) <= PER_PLAYER;

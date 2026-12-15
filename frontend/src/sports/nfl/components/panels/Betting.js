@@ -490,9 +490,35 @@ const SearchResult = ({ player, game, deep, odds, rankings, onCollapse, loadingR
 // Best odds first: -150, +130, +800 ... and players with no price yet last.
 const byPrice = (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.player.name.localeCompare(b.player.name);
 
-// One player folded up: headshot, team, name and anytime TD odds. Tap to open
-// the full card; hold to add the bet to the parlay slip.
-const TdRow = ({ player, game, price, leg, onOpen, loading = false }) => {
+// His touchdowns in each game this season, oldest to newest, as small bars:
+// gold where he scored (taller for 2 or 3), a grey stub where he didn't
+const TdMiniBars = ({ history }) => {
+  if (!history?.length) return <span className="td-mini-bars empty" />;
+  const scored = history.filter((g) => g.scored).length;
+  return (
+    <span
+      className="td-mini-bars"
+      title={`Scored in ${scored} of ${history.length} games this season`}
+      aria-label={`Scored in ${scored} of ${history.length} games this season`}
+    >
+      {history.map((g) => (
+        <span
+          key={g.id}
+          className={`td-mini-bar ${g.scored ? 'scored' : ''}`}
+          style={{ height: g.scored ? `${Math.min(3, g.tds) * 5 + 4}px` : '2px' }}
+        />
+      ))}
+      <span className="td-mini-count">
+        {scored}/{history.length}
+      </span>
+    </span>
+  );
+};
+
+// One player folded up: headshot, team, name, his season's touchdowns as small
+// bars (history) and anytime TD odds. Tap to open the full card; hold to add
+// the bet to the parlay slip.
+const TdRow = ({ player, game, price, leg, onOpen, loading = false, history = null }) => {
   const scored = React.useContext(TdScorersContext)[player.id];
   const team = game[player.teamSide]?.team;
   return (
@@ -512,6 +538,7 @@ const TdRow = ({ player, game, price, leg, onOpen, loading = false }) => {
         {player.name}
         <span className="player-pos"> {player.position}</span>
       </span>
+      {history && <TdMiniBars history={history} />}
       <span className="td-row-odds">
         {loading ? '…' : price !== null && price !== undefined ? fmtOdds(price) : '—'}
       </span>
@@ -536,6 +563,7 @@ const TdPlayerList = ({ entries, game, openKey, setOpenKey, card, empty }) => {
             game={game}
             price={entry.price}
             leg={entry.leg}
+            history={entry.history}
             loading={loading}
             onOpen={() => setOpenKey(entry.key)}
           />
@@ -550,16 +578,17 @@ const TdPlayerList = ({ entries, game, openKey, setOpenKey, card, empty }) => {
   );
 };
 
-// PLAYER STATS > ANYTIME TD with ALL PLAYERS: each team's QB, top 2 RBs and
-// top 5 WR/TEs, best odds first; tap one for his card. (Any other player is
-// picked from PLAYER STATS' player list, drawn by SearchResult.)
+// PLAYER STATS > TDs: every player loaded for the game (each team's QB, top 3
+// RBs and 7 WR/TEs) that DraftKings has an anytime TD price for, best odds
+// first, each with his season's touchdowns as small bars; tap one for his
+// card. (Before any prices: each team's QB, top 2 RBs and 5 WR/TEs.)
 const TD_FROM = ['qb', 'rb', 'wr'];
 
 const TdScorers = ({ game, deep, playerPicks, isFinal, teamSide, oddsProblem, onRetryOdds }) => {
   const [openKey, setOpenKey] = useState(null);
   // Once DraftKings has TD odds for the game, a player without a price isn't
-  // listed; each team shows its top QB, 2 RBs and 5 WR/TEs that have one.
-  // (With no TD odds at all, everyone stays, with our chances only.)
+  // listed, and everyone with one is. (With no TD odds at all, each team's
+  // top QB, 2 RBs and 5 WR/TEs, with our chances only.)
   const priced = Object.keys(deep.data?.bookOdds?.players || {}).length > 0;
   const entries = useMemo(() => {
     if (!playerPicks) return [];
@@ -569,7 +598,7 @@ const TdScorers = ({ game, deep, playerPicks, isFinal, teamSide, oddsProblem, on
         (playerPicks[key] || [])
           .filter((p) => p.player.teamSide === side)
           .filter((p) => !priced || (p.td.price !== null && p.td.price !== undefined))
-          .slice(0, TD_SHOWN[key] ?? Infinity),
+          .slice(0, priced ? Infinity : (TD_SHOWN[key] ?? Infinity)),
       ),
     )
       .filter((p) => teamSide === 'all' || p.player.teamSide === teamSide)
@@ -578,6 +607,7 @@ const TdScorers = ({ game, deep, playerPicks, isFinal, teamSide, oddsProblem, on
         player: p.player,
         price: p.td.price,
         leg: tdLeg(game, p.player, p.td),
+        history: p.tdSeason,
         pick: p,
       }))
       .filter((e) => {

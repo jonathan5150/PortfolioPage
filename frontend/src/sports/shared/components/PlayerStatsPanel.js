@@ -23,7 +23,7 @@ import {
   MAX_PICKS,
   COLD_MAX,
   HOT_MIN,
-  STREAK_MIN,
+  STREAK_FALLBACK_MIN,
   findPatterns,
   findRuns,
   patternWords,
@@ -626,7 +626,7 @@ const PatternList = ({ lg, game, players, lineFor, tdPrice, linesReady, boxData,
 // ---------- STREAKS, HOT and COLD ----------
 
 const RUN_NONE = {
-  streak: `No one is ${STREAK_MIN} or more games in a row on one side of his line`,
+  streak: `No one is ${STREAK_FALLBACK_MIN} or more games in a row on one side of his line`,
   hot: `No one went over his line in ${HOT_MIN} or more of his last 10`,
   cold: `No one went over his line in only ${COLD_MAX} or fewer of his last 10`,
 };
@@ -922,7 +922,8 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
     : undefined;
 
   let body;
-  if (mode === 'patterns') {
+  if (mode === 'tds' && extra?.all) body = extra.all(teamSide);
+  else if (mode === 'patterns') {
     body = (
       <PatternList
         lg={lg}
@@ -1011,6 +1012,9 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
     );
   }
 
+  // the NFL adds TDs (every anytime TD price, best first, each with his
+  // season's touchdowns: extra.all, Betting.js) at the right of the top row
+  const topModes = extra?.all ? [...MODES_TOP, { key: 'tds', label: 'TDs' }] : MODES_TOP;
   const modeButtons = (list, className) => (
     <div className={`bet-filter player-stats-modes ${className}`} role="tablist">
       {list.map((m) => (
@@ -1033,7 +1037,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
       <div className="td-team-toggle">
         <TeamToggle game={game} teamSide={teamSide} onChange={setTeamSide} middle={BOTH_TEAMS} filled />
       </div>
-      {modeButtons(MODES_TOP, 'three')}
+      {modeButtons(topModes, topModes.length === 4 ? 'four' : 'three')}
       {modeButtons(MODES_HEAT, 'two')}
       {body}
     </div>

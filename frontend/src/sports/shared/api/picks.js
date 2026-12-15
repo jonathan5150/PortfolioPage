@@ -646,10 +646,12 @@ export const seasonStatLine = (games, position, season) => {
 // This season's games (the last 10 at most), oldest first, with whether they
 // scored. QBs count rushing touchdowns only, like the anytime TD bet.
 export const TD_HISTORY_GAMES = 10;
-export const touchdownHistory = (games, position, season) =>
+// count: how many of his latest games (the cards' charts: 10; PLAYER STATS >
+// TDs' row bars: the whole season)
+export const touchdownHistory = (games, position, season, count = TD_HISTORY_GAMES) =>
   games
     .filter((g) => g.season === season)
-    .slice(0, TD_HISTORY_GAMES)
+    .slice(0, count)
     .map((g) => {
       const tds = (g.stats?.rushingTouchdowns || 0) + (position === 'QB' ? 0 : g.stats?.receivingTouchdowns || 0);
       const date = g.date ? new Date(g.date).toLocaleDateString([], { month: 'numeric', day: 'numeric' }) : '';
@@ -735,6 +737,7 @@ export const pickPlayer = ({ player, position, season, oppId, oppAbbr, rankings,
     td,
     stats: seasonStatLine(player.games || [], position, season),
     tdHistory: touchdownHistory(player.games || [], position, season),
+    tdSeason: touchdownHistory(player.games || [], position, season, Infinity),
   };
 };
 
