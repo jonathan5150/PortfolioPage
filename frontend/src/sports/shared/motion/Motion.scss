@@ -231,9 +231,10 @@ $spring: cubic-bezier(0.3, 1.5, 0.5, 1);
 /* ---------- LIVE LOGOS BREATHE ----------
    every live game's team logos swell and settle slowly, all together
    (syncPulse.js keeps them on one beat) */
-/* through --wm-breathe in the logo's own transform (sports.scss), so it grows
-   about its centre wherever it's placed: the separate scale property grew it
-   about its box's corner, drifting it up and left */
+/* through --wm-breathe in the logo's own scale property (sports.scss), apart
+   from its transform so opening and closing a game can't freeze it and then
+   snap it (Dec 14); the logo is centred by its margins, so the scale grows it
+   about its own centre */
 @property --wm-breathe {
   syntax: '<number>';
   inherits: false;

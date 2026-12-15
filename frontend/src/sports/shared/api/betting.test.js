@@ -537,6 +537,7 @@ describe('kickoff conditions', () => {
       sky: 'Rain',
       icon: '🌧️',
       rain: 'light',
+      snow: false,
       windMax: 14,
     });
     expect(conditionsAtKickoff({ hourly: { time: [] } }, '2026-11-08T18:00Z')).toBeNull();
@@ -574,6 +575,19 @@ describe('kickoff conditions', () => {
     expect(windLevel({ wind: 15, windMax: 12 })).toBe('mild');
     expect(windLevel({ wind: 16, windMax: 11 })).toBe('heavy');
     expect(windLevel(null)).toBeNull();
+    const { pickBroadcast } = require('./espnParsers'); // eslint-disable-line global-require
+    expect(pickBroadcast([{ market: 'national', names: ['ESPN+', 'NHL Net'] }, { market: 'home', names: ['MSGB'] }])).toBe('ESPN+, NHL Net');
+    expect(pickBroadcast([{ market: 'home', names: ['KFAA-TV', 'MavsTV'] }, { market: 'away', names: ['MyMi'] }])).toBe('KFAA-TV');
+    expect(pickBroadcast([{ market: 'away', names: ['DAZN (YES)'] }])).toBe('DAZN (YES)');
+    expect(pickBroadcast([])).toBe('');
+    const { isSnow } = require('../../nfl/api/gameConditions'); // eslint-disable-line global-require
+    // 2 mm of water, 1.4 cm of snow (= 2 mm): snow
+    expect(isSnow([{ code: 73, precipitation: 1, snowfall: 0.7 }, { code: 80, precipitation: 1, snowfall: 0.7 }])).toBe(true);
+    // mostly rain with a little snow: rain
+    expect(isSnow([{ code: 63, precipitation: 3, snowfall: 0.2 }])).toBe(false);
+    // no amounts: by the codes
+    expect(isSnow([{ code: 71 }, { code: 3 }])).toBe(true);
+    expect(isSnow([{ code: 61 }, { code: 3 }])).toBe(false);
   });
 
   test('compass points and weather codes', () => {

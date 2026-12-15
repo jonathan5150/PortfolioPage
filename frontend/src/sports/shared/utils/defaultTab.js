@@ -14,10 +14,19 @@ const MODE_KEY = 'defaultPlayerMode';
 // holding a button this long makes it the default
 export const HOLD_MS = 500;
 
-// the tab a game in `state` ('pre' / 'in' / 'post') opens on: the one held,
-// else BOX SCORE for live and finished games, GAME LINES for upcoming ones
-export const openingTab = (state, saved = readPreference(KEY, null)) =>
+// the default tab (the one with the star) for a game in `state` ('pre' /
+// 'in' / 'post'): the one held, else BOX SCORE for live and finished games,
+// GAME LINES for upcoming ones
+export const starredTab = (state, saved = readPreference(KEY, null)) =>
   TABS.includes(saved) ? saved : state === 'pre' ? 'lines' : 'boxscore';
+
+// the tab it opens on: the starred one, except that an upcoming game has no
+// box score yet, so a held BOX SCORE opens it on GAME LINES (the star stays
+// on BOX SCORE; Jonathan, Dec 14)
+export const openingTab = (state, saved = readPreference(KEY, null)) => {
+  const tab = starredTab(state, saved);
+  return tab === 'boxscore' && state === 'pre' ? 'lines' : tab;
+};
 
 // the PLAYER STATS button it opens on, among `modes` (keys): the one held,
 // else TDs where there is one (the NFL), else PLAYERS

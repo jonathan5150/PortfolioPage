@@ -24,7 +24,8 @@ export const badWeather = (weather) => {
   const wind = Math.max(weather.wind || 0, weather.windMax || 0);
   if (!level && Math.round(wind) < WINDY_MPH) return null;
   return {
-    kind: level ? (/snow/i.test(weather.sky) ? 'snow' : 'rain') : 'wind',
+    // snow when what falls is mostly snow (gameConditions isSnow), else rain
+    kind: level ? ((weather.snow ?? /snow/i.test(weather.sky)) ? 'snow' : 'rain') : 'wind',
     level: level || 0.5,
     // the wind leans the rain: up to 30 degrees
     slant: Math.min(30, Math.round(wind * 1.1)),

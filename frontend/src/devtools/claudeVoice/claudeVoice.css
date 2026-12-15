@@ -691,7 +691,13 @@
 
 /* CLEAR in the title bar, and its "are you sure" row */
 .cv-clear {
-  padding: 0 7px;
+  /* centred however long the word: COLLAPSE is wider than the button's
+     padded inside, so it overflowed from the left edge, off-centre */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  white-space: nowrap;
   text-align: center;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.25);

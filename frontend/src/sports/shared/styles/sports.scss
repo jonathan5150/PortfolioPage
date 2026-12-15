@@ -284,6 +284,10 @@
   .game-container:has(.game-slot.open, [data-focus-target], [data-focus-settling])
   > .game-group-time {
   opacity: 0 !important;
+  /* gone at once, not faded while it slides up with the game (it showed as
+     a quick flash of the day's date; Dec 14); it still fades back in once
+     the box has closed up, with its usual transition */
+  transition: none !important;
 }
 
 /* (Dec 14) the open game takes its day box with it, so the ring goes around
@@ -1761,16 +1765,21 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   left: 50%;
   width: 130px;
   height: 130px;
+  /* centred by its margins, not a translate, so the breathing scale below
+     grows it about its own centre */
+  margin: -65px 0 0 -65px;
   object-fit: contain;
   /* --wm-size evens out logos that read too big or small (set per team);
      --wm-y nudges a logo that sits off-centre in its image (set per team),
      only while the game is closed. Both are in the transform, so opening and
      closing animate nothing but transform, opacity and filter: animating
      `top` laid the team cells out again on every frame. */
+  transform: translateY(var(--wm-y, 0px)) scale(calc(0.48 * var(--wm-closed-size, var(--wm-size, 1))));
   /* --wm-breathe: live games' logos swelling and settling (Motion.scss), in
-     the scale here so they grow about their own centre */
-  transform: translate(-50%, calc(-50% + var(--wm-y, 0px)))
-    scale(calc(0.48 * var(--wm-closed-size, var(--wm-size, 1)) * var(--wm-breathe, 1)));
+     its own scale property, apart from the transform: inside the transform
+     it stood still while opening or closing a game resized the logo, then
+     jumped to wherever the breathing had got to when that ended (a pop) */
+  scale: var(--wm-breathe, 1);
   opacity: var(--wm-opacity);
   z-index: 0;
   pointer-events: none;
@@ -1782,7 +1791,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 }
 
 .nfl-data-container .team-cell.expanded .team-logo-watermark {
-  transform: translate(-50%, -50%) scale(calc(0.54 * var(--wm-size, 1) * var(--wm-breathe, 1)));
+  transform: scale(calc(0.54 * var(--wm-size, 1)));
   opacity: calc(var(--wm-opacity) + 0.1);
   filter: saturate(1.3);
 }
@@ -3584,6 +3593,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   .nfl-data-container .team-logo-watermark {
     width: 110px;
     height: 110px;
+    margin: -55px 0 0 -55px;
   }
 
   .nfl-data-container .team-score {
@@ -4152,9 +4162,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 }
 
 .nfl-data-container .game-group-when {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: rgba(var(--accent-rgb), 0.6);
+  /* lettered like the day and date opposite it (Dec 14) */
   white-space: nowrap;
 }
 
@@ -4361,12 +4369,13 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
    right (no line after an empty column: before the temperature, or before
    "Indoors" with no temperature) */
 .nfl-data-container .game-group-subtime.live-info.with-when {
-  /* the temperature (58px) and wind (46px) always as wide, whatever they say,
-     so they line up game to game: the wind's just fits its widest ("88 mph"
-     and "Indoors", 46px with the padding before it) */
+  /* the temperature (58px) and wind (45px) always as wide, whatever they say,
+     so they line up game to game: the wind's just fits any two-digit wind
+     (tabular digits, 45px with the padding before it); "Indoors" spans both */
   /* on the left the same: the start time 51px ("12:00PM", 50px with the
-     padding after it) and the network 74px ("NFL Network", 73px) */
-  grid-template-columns: 51px 74px minmax(0, 1fr) 58px 46px;
+     padding after it) and the network 74px (its logo, or "NFL Network",
+     73px, when there's none) */
+  grid-template-columns: 51px 74px minmax(0, 1fr) 58px 45px;
   padding-top: 2px;
   font-weight: 700;
 }
@@ -4388,7 +4397,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
    and wind pushed to the far right (the empty column between takes the
    room), no line before the temperature */
 .nfl-data-container .game-group-subtime.live-info.no-when {
-  grid-template-columns: 74px minmax(0, 1fr) 58px 46px;
+  grid-template-columns: 74px minmax(0, 1fr) 58px 45px;
   padding-top: 2px;
   font-weight: 700;
 }
@@ -4409,6 +4418,42 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
 }
 
 .nfl-data-container .game-group-subtime.live-info:is(.with-when, .no-when) > span:nth-last-child(2) {
+  text-align: right;
+}
+
+/* the network: its logo alone (its height set per logo, networkLogos.js), or
+   its name when there's none; two networks side by side */
+.nfl-data-container .game-group-subtime.live-info .live-info-network {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* 12px tall whatever it holds, so the gold line before it is the same
+     length on every row (the logos don't add height, below) */
+  align-self: center;
+  height: 12px;
+}
+
+.nfl-data-container .game-group-subtime.live-info .live-info-network-logo {
+  display: block;
+  width: auto;
+  max-width: 62px;
+  object-fit: contain;
+  /* takes up no more height than the row's text, so a taller image (Fox's,
+     CBS's have room above and below the logo) doesn't make its row, and the
+     gold line beside it, taller than the others (Dec 14) */
+  margin: -5px 0;
+}
+
+/* the wind's digits all one width, so its column fits any two-digit wind */
+.nfl-data-container .game-group-subtime.live-info .live-info-wind {
+  font-variant-numeric: tabular-nums;
+}
+
+/* indoors: one span across both weather columns, flush right */
+.nfl-data-container .game-group-subtime.live-info:is(.with-when, .no-when) > .live-info-indoors {
+  grid-column: span 2;
+  padding-right: 0;
+  overflow: visible;
   text-align: right;
 }
 
@@ -6920,24 +6965,8 @@ img[src*='/teamlogos/nfl/'][src*='/lar.png'] {
   margin: 14px 0;
 }
 
-/* the weather line's sky / temperature and wind: how hard it rains (or
-   snows) and blows during the game (gameConditions.js rainLevel, windLevel):
-   heavy red, mild orange, light yellow, none white */
-.nfl-data-container .wx-heavy {
-  color: #ff5a4f !important;
-}
-
-.nfl-data-container .wx-mild {
-  color: #ff9a3c !important;
-}
-
-.nfl-data-container .wx-light {
-  color: #f5c84b !important;
-}
-
-.nfl-data-container .wx-none {
-  color: #ffffff !important;
-}
+/* (the weather and wind are no longer coloured by how hard it rains or
+   blows: they're in the accent like the rest of the row, Dec 14) */
 
 
 /* ---------- TIE DYE (SETTINGS > OPTIONS; utils/tieDye.js) ----------

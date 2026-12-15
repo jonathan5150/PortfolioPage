@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { openingTab, useDefaultTab, useHoldToSet } from '../utils/defaultTab';
+import { starredTab, useDefaultTab, useHoldToSet } from '../utils/defaultTab';
 import DefaultStar from './DefaultStar';
 
 // The tabs under an opened game (BOX SCORE, GAME LINES, TEAM STATS, PLAYER
@@ -11,7 +11,7 @@ import DefaultStar from './DefaultStar';
 const GameTabsBar = ({ tabs, tab, onChange, state = null }) => {
   const barRef = useRef(null);
   const [saved, setDefault] = useDefaultTab();
-  const starred = openingTab(state, saved);
+  const starred = starredTab(state, saved);
   const { holdProps } = useHoldToSet((key) => {
     setDefault(key);
     onChange(key);

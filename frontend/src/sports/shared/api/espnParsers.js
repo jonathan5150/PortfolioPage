@@ -48,6 +48,17 @@ export const parseTeamsResponse = (json) => {
 
 // ---------- Status ----------
 
+// A game's TV networks, "ESPN, ABC": its national ones; with none, the home
+// team's first local one, else the away team's (local channels and team apps
+// cluttered the row; Dec 14).
+export const pickBroadcast = (broadcasts = []) => {
+  const names = (market) =>
+    (broadcasts || []).filter((b) => String(b.market || '').toLowerCase() === market).flatMap((b) => b.names || []);
+  const national = names('national');
+  if (national.length) return [...new Set(national)].join(', ');
+  return names('home')[0] || names('away')[0] || (broadcasts || []).flatMap((b) => b.names || [])[0] || '';
+};
+
 export const parseStatus = (rawStatus) => {
   const type = rawStatus?.type || {};
   const state = type.state || 'pre';
@@ -162,7 +173,9 @@ export const parseEvent = (event) => {
     venue: comp.venue?.fullName || '',
     venueCity: comp.venue?.address?.city || '',
     venueState: comp.venue?.address?.state || '',
-    broadcast: (comp.broadcasts || []).flatMap((b) => b.names || []).join(', '),
+    // the national networks; a game with none: its home team's local ones,
+    // else the away team's (local channels and team apps cluttered the row)
+    broadcast: pickBroadcast(comp.broadcasts),
     odds: comp.odds?.[0]
       ? { details: comp.odds[0].details || '', overUnder: comp.odds[0].overUnder ?? null }
       : null,

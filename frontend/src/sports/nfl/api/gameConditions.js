@@ -97,6 +97,21 @@ export const windLevel = (w) => {
   return 'none';
 };
 
+// Whether what falls during the game is mostly snow: Open-Meteo's snowfall (cm
+// of snow; about 0.7 cm a mm of water) against all the precipitation (mm of
+// water), or, with no amounts, snow weather codes (71-77, 85-86) outnumbering
+// rain ones (51-67, 80-82, 95-99). (The sky shown is the worst code, which
+// can be rain showers on a mostly snowy day, Dec 14.)
+const SNOW_CODE = (c) => (c >= 71 && c <= 77) || c === 85 || c === 86;
+const RAIN_CODE = (c) => (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95;
+export const isSnow = (hours) => {
+  const water = hours.reduce((n, h) => n + (h.precipitation || 0), 0);
+  const snowWater = hours.reduce((n, h) => n + (h.snowfall || 0), 0) / 0.7;
+  if (water > 0.05) return snowWater >= water / 2;
+  const snowy = hours.filter((h) => SNOW_CODE(h.code)).length;
+  return snowy > 0 && snowy >= hours.filter((h) => RAIN_CODE(h.code)).length;
+};
+
 // Temperature and wind at the forecast hour closest to kickoff; the sky (the
 // worst weather code), rain level and strongest wind over the game's hours.
 export const conditionsAtKickoff = (json, kickoff) => {
@@ -115,7 +130,12 @@ export const conditionsAtKickoff = (json, kickoff) => {
   times.forEach((t, i) => {
     const at = new Date(`${t}Z`).getTime();
     if (at >= startHour && at < end) {
-      game.push({ code: h.weather_code?.[i] ?? null, precipitation: h.precipitation?.[i] ?? 0, wind: h.wind_speed_10m?.[i] });
+      game.push({
+        code: h.weather_code?.[i] ?? null,
+        precipitation: h.precipitation?.[i] ?? 0,
+        snowfall: h.snowfall?.[i] ?? 0,
+        wind: h.wind_speed_10m?.[i],
+      });
     }
   });
   const worst = Math.max(...game.map((g) => g.code ?? -1));
@@ -128,11 +148,12 @@ export const conditionsAtKickoff = (json, kickoff) => {
     sky: sky?.text || null,
     icon: sky?.icon || null,
     rain: rainLevel(game),
+    snow: isSnow(game),
     windMax: winds.length ? Math.max(...winds) : null,
   };
 };
 
-// { stadium, indoor, weather: { temperature, wind, windFrom, sky, icon, rain, windMax } | null }
+// { stadium, indoor, weather: { temperature, wind, windFrom, sky, icon, rain, snow, windMax } | null }
 export const getGameConditions = async (game) => {
   const base = { stadium: game.venue || null, indoor: Boolean(game.indoor), weather: null };
   if (base.indoor || !game.venueCity || !game.date) return base;
@@ -151,7 +172,7 @@ export const getGameConditions = async (game) => {
     const query = new URLSearchParams({
       latitude: String(place.latitude),
       longitude: String(place.longitude),
-      hourly: 'temperature_2m,wind_speed_10m,wind_direction_10m,weather_code,precipitation',
+      hourly: 'temperature_2m,wind_speed_10m,wind_direction_10m,weather_code,precipitation,snowfall',
       temperature_unit: 'fahrenheit',
       wind_speed_unit: 'mph',
       timezone: 'UTC',

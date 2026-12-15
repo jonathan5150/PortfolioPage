@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { restartLiveSweep } from '../../shared/utils/syncPulse';
 import { resetWinChanceReveals } from '../../shared/components/WinChanceTrace';
-import { LiveInfoRow } from './ScoreBugs';
-import { clockLabel, groupByDay } from '../../shared/utils/dayGroups';
+import GameInfoRow from '../../shared/components/GameInfoRow';
+import { groupByDay } from '../../shared/utils/dayGroups';
 import SlotTime from '../../shared/components/SlotTime';
 import NflNavbar from './NflNavbar';
 import GameCard from './GameCard';
@@ -440,21 +440,19 @@ const GameList = ({
                         {day.slots.map((slot) => (
                           <React.Fragment key={slot.key}>
                             {/* one gold start time over the games starting in that hour;
-                                live and upcoming games have their own time in their
-                                info row, so theirs shows only STARTS IN (within the hour) */}
+                                every game has its own time in its info row, so it
+                                shows only STARTS IN (within the hour) */}
                             <SlotTime
                               slot={slot}
-                              noTime={slot.games.every((g) => ['pre', 'in'].includes(g.status?.state) && g.date)}
+                              noTime={slot.games.every((g) => g.date)}
                             />
                             {slot.games.map((game) => (
                               // game-cell: one game (one cell of the grid on a wide screen)
                               <div key={game.id} className="game-cell">
-                                {['pre', 'in'].includes(game.status?.state) && game.date && (
-                                  // live and upcoming: start time | TV network on the
-                                  // left, temperature | wind on the right
-                                  <div className="game-group-subtime live-info with-when">
-                                    <LiveInfoRow game={game} label={clockLabel(new Date(game.date))} />
-                                  </div>
+                                {game.date && (
+                                  // every game (finished too, Dec 14): start time | TV
+                                  // network on the left, temperature | wind on the right
+                                  <GameInfoRow game={game} weather />
                                 )}
                                 <GameCard
                                   key={game.id}

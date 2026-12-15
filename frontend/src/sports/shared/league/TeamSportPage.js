@@ -3,6 +3,7 @@ import { restartLiveSweep } from '../utils/syncPulse';
 import { SHOW_SCOREBOARDS_DEFAULT } from '../utils/scoreboards';
 import { resetWinChanceReveals } from '../components/WinChanceTrace';
 import SlotTime from '../components/SlotTime';
+import GameInfoRow from '../components/GameInfoRow';
 import { useFakeLiveGames } from '../fakeLive/useFakeLive';
 import { onOverlay } from '../utils/overlay';
 import FitText from '../components/FitText';
@@ -559,11 +560,16 @@ const TeamSportPage = ({ lg }) => {
                                 </div>
                                 {d.slots.map((slot) => (
                                   <React.Fragment key={slot.key}>
-                                    {/* one gold start time over the games starting at that time */}
-                                    <SlotTime slot={slot} />
+                                    {/* one gold start time over the games starting at that
+                                        time; every game has its own time in its info row, so
+                                        it shows only STARTS IN (within the hour) */}
+                                    <SlotTime slot={slot} noTime={slot.games.every((g) => g.date)} />
                                     {slot.games.map((game) => (
                                       // game-cell: one game (one cell of the grid on a wide screen)
                                       <div key={game.id} className="game-cell">
+                                        {/* like the NFL's: start time | TV network, and the
+                                            temperature | wind for baseball (outdoors) */}
+                                        {game.date && <GameInfoRow game={game} weather={lg === 'mlb'} />}
                                         <TeamGameCard
                                           key={game.id}
                                           lg={lg}
