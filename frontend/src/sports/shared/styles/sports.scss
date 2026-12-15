@@ -2571,6 +2571,11 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   background: #d94848;
 }
 
+/* a pattern card whose player didn't play in the finished game (Dec 15) */
+.nfl-data-container .pick-result.dnp {
+  background: #8a8a8a;
+}
+
 .nfl-data-container .holdable {
   position: relative;
   cursor: pointer;
@@ -5793,32 +5798,63 @@ html[data-quality='low'] .nfl-data-container .team-info-container.shine::after {
 }
 
 .nfl-data-container .filter-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
+/* TEAMS / GAMES stacked, each like an option in the sport menu (Dec 15):
+   gold-bordered, the name then its count */
 .nfl-data-container .filter-tab {
+  box-shadow: none;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  line-height: 1.15;
-  padding: 8px 6px;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
   border: 1px solid rgba(var(--accent-rgb), 0.7);
   border-radius: 7px;
   background: rgba(41, 41, 41, 0.85);
   color: rgb(var(--accent-rgb));
   font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
+  text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background-color 0.2s ease;
 }
 
+.nfl-data-container .filter-tab:hover {
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
 .nfl-data-container .filter-tab.active {
   background: rgba(var(--accent-rgb), 0.2);
+}
+
+.nfl-data-container .filter-option-label {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgb(var(--accent-rgb));
+}
+
+.nfl-data-container .filter-option-count {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(var(--accent-rgb), 0.75);
+}
+
+/* only the two options: a narrow menu hanging from FILTER's right edge, the
+   sport menu's mirror */
+.nfl-data-container .teams-dropdown-wrapper > .nfl-dropdown-menu.filter-dropdown.choosing {
+  left: auto;
+  right: 0;
+  transform: none;
+  width: auto;
+  min-width: 180px;
+  top: calc(100% + 6px);
 }
 
 .nfl-data-container .filter-dropdown .nfl-menu.teams-menu {
@@ -5959,17 +5995,6 @@ html[data-theme] .nfl-data-container .filter-dropdown {
 }
 
 /* SETTINGS: the sport photos' credits, small at the bottom */
-.nfl-data-container .settings-credits {
-  padding: 6px 2px 0;
-  text-align: right;
-
-  a {
-    font-size: 10px;
-    color: rgba(255, 255, 255, 0.45);
-    text-decoration: none;
-  }
-}
-
 /* SETTINGS > FONT, COLORS, STYLE (SettingSelect.js): the name on the left, the
    current choice in a drop-down button on the right, its list opening under
    the row */
@@ -6473,9 +6498,14 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   margin: 0 8px 8px;
 }
 
-/* SETTINGS > PATTERNS: the cards as wide as the menu buttons above them */
+/* SETTINGS > ALL GAMES: the cards as wide as the menu buttons above them */
 .nfl-data-container .patterns-panel.embedded .suggest-list {
   margin: 0 0 4px;
+}
+
+/* its STREAKS / HOT / COLD / PATTERNS buttons, in one row (Dec 15) */
+.nfl-data-container .patterns-panel.embedded .all-games-modes {
+  margin: 0 0 8px;
 }
 
 .nfl-data-container .suggest-intro {
@@ -6664,6 +6694,10 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 
 .nfl-data-container .pattern-verdict.broken {
   color: #d94848;
+}
+
+.nfl-data-container .pattern-verdict.dnp {
+  color: #9a9a9a;
 }
 
 .nfl-data-container .pattern-game {

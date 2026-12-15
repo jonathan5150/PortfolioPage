@@ -127,6 +127,14 @@ const GameList = ({
 
   // Only one game is open at a time: opening a game closes whichever was open.
   const [openGameId, setOpenGameId] = useState(null);
+  // another week picked closes the open game, so coming back to its week
+  // shows all its games again (set while rendering: no frame with it open)
+  const weekKey = `${season}-${seasonType}-${week}`;
+  const [openWeek, setOpenWeek] = useState(weekKey);
+  if (openWeek !== weekKey) {
+    setOpenWeek(weekKey);
+    if (openGameId) setOpenGameId(null);
+  }
   // the first opened game asks the page for the data only open games use
   useEffect(() => {
     if (openGameId) onGameOpened?.();

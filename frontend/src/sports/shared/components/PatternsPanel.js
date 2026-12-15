@@ -5,11 +5,16 @@ import { EvidenceNotes, PatternCard, PatternVerdict, VerdictLabel } from './Play
 import { fmtOdds } from '../api/betting';
 import { getTeamBorderColor } from '../utils/teamColors';
 import { MARKET_LABEL, dayPatternsKey, loadDayPatterns, teamPatternWords } from '../api/dayPatterns';
+import { COLD_MAX, HOT_MIN, STREAK_FALLBACK_MIN } from '../api/suggestions';
+import usePersistentState from '../hooks/usePersistentState';
 
-// PATTERNS, the gold dropdown under MODEL: the longest repeating runs across
-// the games shown for the day (the NFL: the week), up to 25, longest first:
-// player props and each team's moneyline, spread and over/under results
-// (api/dayPatterns.js). Nothing loads until it's opened.
+// SETTINGS > ALL GAMES (Dec 15): four buttons, STREAKS / HOT / COLD /
+// PATTERNS, each the top 15 across the games shown for the day (the NFL: the
+// week), from one shared look through them (api/dayPatterns.js):
+//  - STREAKS: players on the same side of their line the most games in a row
+//  - HOT / COLD: the most / fewest overs in their last 10
+//  - PATTERNS: the longest repeating runs, player props and each team's
+//    moneyline, spread and over/under results
 
 const LAST = 10; // a chart's usual number of games
 const has = (v) => v !== null && v !== undefined;
@@ -144,7 +149,21 @@ const TeamPatternCard = ({ lg, entry }) => {
   );
 };
 
-const DayPatterns = ({ lg, games }) => {
+// what each button shows, and what it says when there's nothing
+const KINDS = [
+  { key: 'streak', label: 'STREAKS' },
+  { key: 'hot', label: 'HOT' },
+  { key: 'cold', label: 'COLD' },
+  { key: 'patterns', label: 'PATTERNS' },
+];
+const NONE = {
+  streak: `No one is ${STREAK_FALLBACK_MIN} or more games in a row on one side of his line`,
+  hot: `No one went over his line in ${HOT_MIN} or more of his last 10`,
+  cold: `No one went over his line in only ${COLD_MAX} or fewer of his last 10`,
+  patterns: 'No repeating patterns',
+};
+
+const DayPatterns = ({ lg, games, kind = 'patterns' }) => {
   const [progress, setProgress] = useState(null);
   const key = dayPatternsKey(lg, games);
   const result = useAsyncData(
@@ -157,16 +176,21 @@ const DayPatterns = ({ lg, games }) => {
     return (
       <div className="bet-message breathing">
         {progress && progress.of
-          ? `Looking for patterns in ${progress.of} games… ${progress.done} of ${progress.of}`
-          : 'Looking for patterns…'}
+          ? `Looking through ${progress.of} games… ${progress.done} of ${progress.of}`
+          : 'Looking through the games…'}
       </div>
     );
   }
   if (result.error && !result.data)
-    return <div className="bet-message small">Couldn't look for patterns right now.</div>;
-  const { found = [], games: looked = 0 } = result.data || {};
+    return <div className="bet-message small">Couldn't look through the games right now.</div>;
+  const { games: looked = 0 } = result.data || {};
+  const found = (kind === 'patterns' ? result.data?.found : result.data?.[kind]) || [];
   if (!found.length) {
-    return <div className="bet-message small">No repeating patterns in the {looked} games shown.</div>;
+    return (
+      <div className="bet-message small">
+        {NONE[kind]} in the {looked} games shown.
+      </div>
+    );
   }
   return (
     <div className="suggest-list day-patterns">
@@ -180,6 +204,7 @@ const DayPatterns = ({ lg, games }) => {
             game={f.game}
             found={f}
             boxStats={f.boxStats}
+            boxLoaded={f.boxLoaded}
             gameLabel={gameLabelOf(lg, f.game)}
           />
         ),
@@ -188,14 +213,31 @@ const DayPatterns = ({ lg, games }) => {
   );
 };
 
-// embedded: just its contents, for SETTINGS > PATTERNS (SettingsPanel.js)
+// embedded: just its contents, for SETTINGS > ALL GAMES (SettingsPanel.js):
+// the four buttons in one row, then the picked one's top 15
 const PatternsPanel = ({ lg, games, embedded = false }) => {
   const [open, setOpen] = useState(false);
+  const [kind, setKind] = usePersistentState('allGamesMode', 'streak');
+  const picked = KINDS.some((k) => k.key === kind) ? kind : 'streak';
   if (embedded) {
     return (
       // no box of its own: the cards use the menu's whole width
       <div className="patterns-panel embedded">
-        <DayPatterns lg={lg} games={games} />
+        <div className="bet-filter player-stats-modes four all-games-modes" role="tablist" aria-label="All games">
+          {KINDS.map((k) => (
+            <button
+              key={k.key}
+              type="button"
+              role="tab"
+              aria-selected={picked === k.key}
+              className={`bet-filter-btn mode-${k.key} ${picked === k.key ? 'active' : ''}`}
+              onClick={() => setKind(k.key)}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+        <DayPatterns key={picked} lg={lg} games={games} kind={picked} />
       </div>
     );
   }

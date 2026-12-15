@@ -309,6 +309,13 @@ const TeamSportPage = ({ lg }) => {
 
   // ---- open game ----
   const [openGameId, setOpenGameId] = useState(null);
+  // another day picked closes the open game, so coming back to its day shows
+  // all its games again (set while rendering: no frame with it still open)
+  const [openDay, setOpenDay] = useState(day);
+  if (openDay !== day) {
+    setOpenDay(day);
+    if (openGameId) setOpenGameId(null);
+  }
   const onUserToggle = useCallback((id, open) => setOpenGameId((prev) => (open ? id : prev === id ? null : prev)), []);
   const hasOpenGame = Boolean(openGameId) && shownGames.some((g) => g.id === openGameId);
 

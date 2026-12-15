@@ -149,7 +149,9 @@ const GamesFilter = ({
         <span className="sport-switcher-caret" aria-hidden="true" />
       </button>
       {open && (
-        <div className="nfl-dropdown-menu filter-dropdown">
+        // choosing: only the two options, stacked like the sport menu's and
+        // hanging from FILTER; a list picked widens it to the whole row (Dec 15)
+        <div className={`nfl-dropdown-menu filter-dropdown ${hasTeams && !mode ? 'choosing' : ''}`}>
           {hasTeams && (
             <div className="filter-tabs" role="tablist">
               <button
@@ -159,9 +161,9 @@ const GamesFilter = ({
                 className={`filter-tab ${mode === 'teams' ? 'active' : ''}`}
                 onClick={() => setMode('teams')}
               >
-                <span className="control-label">TEAMS</span>
+                <span className="filter-option-label">TEAMS</span>
                 {counts && (
-                  <span className="control-count">
+                  <span className="filter-option-count">
                     {counts.teamsShown}/{counts.teamsTotal}
                   </span>
                 )}
@@ -173,9 +175,9 @@ const GamesFilter = ({
                 className={`filter-tab ${mode === 'games' ? 'active' : ''}`}
                 onClick={() => setMode('games')}
               >
-                <span className="control-label">{gamesLabel}</span>
+                <span className="filter-option-label">{gamesLabel}</span>
                 {counts && (
-                  <span className="control-count">
+                  <span className="filter-option-count">
                     {counts.gamesShown}/{counts.gamesTotal}
                   </span>
                 )}

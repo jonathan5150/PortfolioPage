@@ -1,5 +1,6 @@
-// MODEL > PATTERNS: the longest repeating runs across every game shown for the
-// day (the NFL: the week), longest first, up to 25:
+// SETTINGS > ALL GAMES: the longest repeating runs across every game shown for
+// the day (the NFL: the week), longest first, up to 15 (PATTERNS), and its
+// players' STREAKS / HOT / COLD (findAllRuns), the top 15 of each:
 //   - player props, as PLAYER STATS > PATTERNS finds them (findPatterns), for
 //     each game's best-known players;
 //   - each team's moneyline (won / lost), spread (covered / didn't) and
@@ -10,7 +11,7 @@
 // (findPattern); each entry says what's due next if it keeps going, and the
 // bet that is, at today's line (the model's stored lines for the game).
 
-import { findPattern, findPatterns } from './suggestions';
+import { RUN_KINDS, findAllRuns, findPattern, findPatterns, keepRuns } from './suggestions';
 import { getGamePlayers } from './gamePlayers';
 import { getGameStats, getPlayerProps, propFor } from './playerProps';
 import { getBookOdds, playerMarketsFor } from './sportsbookOdds';
@@ -19,9 +20,12 @@ import { getTeamSchedule } from './espnService';
 import { getLeagueTeamSchedule, LEAGUES } from '../league/leagueApi';
 import { addEvidence } from './patternEvidence';
 
-export const TOP_PATTERNS = 25;
+// (Dec 15: SETTINGS > ALL GAMES shows the top 15 of each: STREAKS, HOT, COLD
+// and PATTERNS, all found in the same look through the games)
+export const TOP_PATTERNS = 15;
 const PLAYERS_PER_GAME = 8; // the best-known players looked at in each game
 const PLAYER_RUNS_PER_GAME = 8;
+const RUN_PLAYERS_PER_GAME = 12; // for STREAKS / HOT / COLD (the 8 above among them)
 const RUN_GAMES = 20; // how far back a run is followed
 
 const has = (v) => v !== null && v !== undefined;
@@ -249,6 +253,8 @@ export const teamPatternWords = (entry, lg) => {
 
 // ---------- players ----------
 
+// one game's player patterns and STREAKS / HOT / COLD:
+// { patterns: [...], streak: [...], hot: [...], cold: [...] }
 const playerRuns = async (lg, game, onPlayer) => {
   const final = game.status?.state === 'post';
   const [players, props, book, box] = await Promise.all([
@@ -258,32 +264,46 @@ const playerRuns = async (lg, game, onPlayer) => {
     // a finished game's box score: its bar on each chart, and whether the due side won
     final ? getGameStats(lg, game).catch(() => null) : null,
   ]);
-  if (!props || !players.length) return [];
+  const none = { patterns: [], streak: [], hot: [], cold: [] };
+  if (!props || !players.length) return none;
   const bookOdds = book?.odds || null;
   const tdPrice =
     lg === 'nfl' && bookOdds ? (p) => playerMarketsFor(bookOdds, p.name)?.anytimeTd?.yes?.price ?? null : null;
-  const { found } = await findPatterns({
-    lg,
-    game,
-    players,
-    lineFor: lineForOf(props, bookOdds),
-    tdPrice,
-    onProgress: onPlayer,
-    maxPlayers: PLAYERS_PER_GAME,
-    limit: PLAYER_RUNS_PER_GAME,
-  });
-  return found.map((f) => ({
+  const lineFor = lineForOf(props, bookOdds);
+  const [{ found }, runs] = await Promise.all([
+    findPatterns({
+      lg,
+      game,
+      players,
+      lineFor,
+      tdPrice,
+      onProgress: onPlayer,
+      maxPlayers: PLAYERS_PER_GAME,
+      limit: PLAYER_RUNS_PER_GAME,
+    }),
+    findAllRuns({ lg, game, players, lineFor, tdPrice, maxPlayers: RUN_PLAYERS_PER_GAME, limit: TOP_PATTERNS }).catch(
+      () => none,
+    ),
+  ]);
+  const tag = (prefix) => (f) => ({
     ...f,
     kind: 'player',
-    key: `${game.id}-${f.player.id}-${f.stat.key}`,
+    key: `${prefix}${game.id}-${f.player.id}-${f.stat.key}`,
     game,
     boxStats: box?.[f.player.id] || null,
-  }));
+    // (the box score is in: no stats of his there means he didn't play)
+    boxLoaded: Boolean(box && Object.keys(box).length),
+  });
+  return {
+    patterns: found.map(tag('')),
+    ...Object.fromEntries(RUN_KINDS.map((k) => [k, (runs[k] || []).map(tag(`${k}-`))])),
+  };
 };
 
 // ---------- all together ----------
 
-// One game's runs: both teams' and its players'.
+// One game's runs: both teams' and its players' patterns, and its players'
+// STREAKS / HOT / COLD.
 const gameRuns = async (lg, game) => {
   const stored = await picksForGame(lg, game).catch(() => null);
   const lines = stored?.lines || null;
@@ -292,19 +312,27 @@ const gameRuns = async (lg, game) => {
     teamRuns(lg, game, 'home', lines),
     playerRuns(lg, game),
   ]);
-  return [...away, ...home, ...players];
+  return { ...players, patterns: [...away, ...home, ...players.patterns] };
 };
 
-// The longest runs once every game is looked through, with their evidence.
+const emptyAll = () => ({ patterns: [], streak: [], hot: [], cold: [] });
+
+// The longest runs once every game is looked through, with their evidence:
+// { found (PATTERNS), streak, hot, cold, games, runs }.
 const finish = async (lg, list, all) => {
   const rounds = (e) => e.pattern.length / e.pattern.cycle.length;
-  all.sort(
+  const patterns = [...all.patterns].sort(
     (a, b) => b.pattern.length - a.pattern.length || rounds(b) - rounds(a) || (b.popularity || 0) - (a.popularity || 0),
   );
-  const found = all.slice(0, TOP_PATTERNS);
+  const found = patterns.slice(0, TOP_PATTERNS);
+  // the 15 longest whatever their length (STREAKS: 3 in a row and up)
+  const runs = Object.fromEntries(RUN_KINDS.map((k) => [k, keepRuns(k, all[k], TOP_PATTERNS, { fill: true })]));
   // what else backs each one up or says it'll break (every run found counts for the ones that go together)
-  await addEvidence({ lg, entries: found, pool: all }).catch(() => null);
-  return { found, games: list.length, runs: all.length };
+  await Promise.all([
+    addEvidence({ lg, entries: found, pool: patterns }).catch(() => null),
+    ...RUN_KINDS.map((k) => addEvidence({ lg, entries: runs[k] }).catch(() => null)),
+  ]);
+  return { found, ...runs, games: list.length, runs: patterns.length };
 };
 
 // One look through a day's games, shared: the page starts it in the
@@ -322,7 +350,7 @@ const startLook = (lg, list) => {
   const look = {
     at: Date.now(),
     queue: [...list],
-    all: [],
+    all: emptyAll(),
     done: 0,
     of: list.length,
     workers: 0,
@@ -332,7 +360,7 @@ const startLook = (lg, list) => {
     look.resolve = resolve;
     look.reject = reject;
   });
-  if (!list.length) finish(lg, list, []).then(look.resolve, look.reject);
+  if (!list.length) finish(lg, list, emptyAll()).then(look.resolve, look.reject);
   return look;
 };
 
@@ -341,8 +369,8 @@ const addWorkers = (lg, list, look, count) => {
     while (look.queue.length) {
       const game = look.queue.shift();
       // eslint-disable-next-line no-await-in-loop
-      const runs = await gameRuns(lg, game).catch(() => []);
-      look.all.push(...runs);
+      const runs = await gameRuns(lg, game).catch(() => emptyAll());
+      Object.keys(look.all).forEach((k) => look.all[k].push(...(runs[k] || [])));
       look.done += 1;
       look.listeners.forEach((fn) => fn(look.done, look.of));
     }

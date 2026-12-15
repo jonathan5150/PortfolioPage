@@ -479,16 +479,28 @@ export const EvidenceNotes = ({ evidence }) =>
 // BROKEN when it didn't: the corner (PatternVerdict) and the word, centred
 // in the head row between the name and the line (VerdictLabel)
 const decided = (continued) => continued !== null && continued !== undefined;
-export const PatternVerdict = ({ continued }) =>
-  decided(continued) ? <span className={`pick-result ${continued ? 'right' : 'wrong'}`} /> : null;
-export const VerdictLabel = ({ continued }) =>
-  decided(continued) ? (
+// dnp: he didn't play in the finished game (a grey corner and DID NOT PLAY)
+export const PatternVerdict = ({ continued, dnp = false }) =>
+  dnp ? (
+    <span className="pick-result dnp" />
+  ) : decided(continued) ? (
+    <span className={`pick-result ${continued ? 'right' : 'wrong'}`} />
+  ) : null;
+export const VerdictLabel = ({ continued, dnp = false }) =>
+  dnp ? (
+    <span className="pattern-verdict dnp">DID NOT PLAY</span>
+  ) : decided(continued) ? (
     <span className={`pattern-verdict ${continued ? 'continued' : 'broken'}`}>
       {continued ? 'CONTINUED' : 'BROKEN'}
     </span>
   ) : null;
 
-export const PatternCard = ({ lg, game, found, boxStats = null, onOpen = null, gameLabel = null }) => {
+// a finished game he wasn't in: its box score is in (boxLoaded) and has no
+// stats of his (Dec 15)
+export const didNotPlay = (game, boxLoaded, boxStats) =>
+  game.status?.state === 'post' && Boolean(boxLoaded) && (!boxStats || Object.keys(boxStats).length === 0);
+
+export const PatternCard = ({ lg, game, found, boxStats = null, boxLoaded = false, onOpen = null, gameLabel = null }) => {
   const { player } = found;
   const team = game[player.teamSide]?.team;
   // the chart reaches back over the whole run when it's longer than 10 games (up to 20)
@@ -510,16 +522,17 @@ export const PatternCard = ({ lg, game, found, boxStats = null, onOpen = null, g
     boxStats,
     game.status?.state === 'post',
   );
+  const dnp = didNotPlay(game, boxLoaded, boxStats);
   const HeadTag = onOpen ? 'button' : 'div';
   return (
-    <div className="td-card prop-card suggest-card pattern-card">
-      <PatternVerdict continued={continued} />
+    <div className={`td-card prop-card suggest-card pattern-card ${dnp ? 'dnp' : ''}`}>
+      <PatternVerdict continued={continued} dnp={dnp} />
       {/* with a game row (SETTINGS > PATTERNS) the verdict sits centred in
           it; otherwise in the head row */}
       {gameLabel && (
         <div className="pattern-game">
           {gameLabel}
-          <VerdictLabel continued={continued} />
+          <VerdictLabel continued={continued} dnp={dnp} />
         </div>
       )}
       <HeadTag
@@ -536,7 +549,7 @@ export const PatternCard = ({ lg, game, found, boxStats = null, onOpen = null, g
             </span>
           </span>
         </span>
-        {!gameLabel && <VerdictLabel continued={continued} />}
+        {!gameLabel && <VerdictLabel continued={continued} dnp={dnp} />}
         <span className="suggest-bet">
           <span className="suggest-side">{betText(over)}</span>
           <span className="suggest-stat">{found.stat.label}</span>
@@ -625,6 +638,7 @@ const PatternList = ({ lg, game, players, lineFor, tdPrice, linesReady, boxData,
           game={game}
           found={f}
           boxStats={boxData?.[f.player.id]}
+          boxLoaded={Boolean(boxData && Object.keys(boxData).length)}
           onOpen={() => onOpen(f)}
         />
       ))}
@@ -689,6 +703,7 @@ const RunList = ({ lg, game, players, lineFor, tdPrice, linesReady, boxData, onO
           game={game}
           found={f}
           boxStats={boxData?.[f.player.id]}
+          boxLoaded={Boolean(boxData && Object.keys(boxData).length)}
           onOpen={() => onOpen(f)}
         />
       ))}

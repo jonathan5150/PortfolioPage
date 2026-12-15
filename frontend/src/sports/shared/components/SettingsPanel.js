@@ -56,6 +56,57 @@ const ON_OFF = [
 // narrows
 const WIDTH_MS = 450;
 const FOLD_MS = 500;
+// Opening SETTINGS or one of its four menus scrolls the page along as it
+// slides open, so the whole of what opened shows; never so far that the four
+// buttons go off the top (a long menu stops with them at the top; Dec 15),
+// except SETTINGS itself and OPTIONS, which go right to the bottom.
+const MARGIN = 10;
+const scrollerOf = (el) => {
+  for (let node = el?.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    // (it may not overflow yet: SETTINGS opening is what makes it)
+    if (overflowY === 'auto' || overflowY === 'scroll') return node;
+  }
+  return document.scrollingElement || document.documentElement;
+};
+const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+// opening: the slide growing open; closing: any slides shutting meanwhile
+const revealOpening = (panel, opening, closing = [], { whole = false, head = false } = {}) => {
+  const scroller = scrollerOf(panel);
+  const page = scroller === document.scrollingElement || scroller === document.documentElement;
+  const view = page ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
+  const height = (slide) => slide.getBoundingClientRect().height;
+  const grow = opening.firstElementChild.scrollHeight - height(opening) - closing.reduce((sum, c) => sum + height(c), 0);
+  const bottom = panel.getBoundingClientRect().bottom + grow;
+  // head: stop with the SETTINGS box's own top in view instead of the buttons'
+  const grid = (!head && panel.querySelector('.settings-hub-grid')) || panel;
+  const most = grid.getBoundingClientRect().top - (view.top + MARGIN);
+  // whole: right to the end of the scrolling box (what's under the panel too)
+  const end = scroller.scrollHeight + grow - scroller.clientHeight - scroller.scrollTop;
+  const by = whole ? end : Math.min(bottom - (view.bottom - MARGIN), most);
+  if (by < 2) return () => {};
+  const from = scroller.scrollTop;
+  const start = performance.now();
+  let frame = 0;
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+  };
+  ['wheel', 'touchstart'].forEach((e) => window.addEventListener(e, stop, { passive: true, once: true }));
+  const step = (now) => {
+    if (stopped) return;
+    const t = Math.min(1, (now - start) / SLIDE_MS);
+    scroller.scrollTop = from + by * easeInOut(t);
+    if (t < 1) frame = requestAnimationFrame(step);
+  };
+  frame = requestAnimationFrame(step);
+  return () => {
+    cancelAnimationFrame(frame);
+    ['wheel', 'touchstart'].forEach((e) => window.removeEventListener(e, stop));
+  };
+};
+const SLIDE_MS = 500;
+
 const phoneWidth = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 899px)').matches;
 
 const SettingsPanel = ({ patterns = null, model = null }) => {
@@ -116,10 +167,52 @@ const SettingsPanel = ({ patterns = null, model = null }) => {
   const [tab, setTab] = useState(null);
   const tabs = [
     { key: 'options', label: 'OPTIONS' },
-    patterns && { key: 'patterns', label: 'PATTERNS', content: patterns },
+    // ALL GAMES (Dec 15; was PATTERNS): STREAKS / HOT / COLD / PATTERNS across the games shown
+    patterns && { key: 'patterns', label: 'ALL GAMES', content: patterns },
     model && { key: 'model', label: 'MODEL', content: model },
     { key: 'account', label: 'ACCOUNT', content: <AccountPanel embedded /> },
   ].filter(Boolean);
+  // scroll along as SETTINGS or a menu opens (revealOpening above)
+  const panelRef = useRef(null);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return undefined;
+    let undo = () => {};
+    // two frames: the opening slide's contents are in, not yet grown
+    const frame = requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const outer = panel.querySelector(':scope > .prediction-record > .model-results-body');
+        const bodies = [...panel.querySelectorAll('.settings-hub-body')];
+        const at = tabs.findIndex((t) => t.key === tab);
+        if (!outer) return;
+        if (!revealed.current) {
+          revealed.current = true;
+          // SETTINGS itself: all the way down too (Dec 15)
+          undo = revealOpening(panel, outer, [], { whole: true });
+        } else if (at >= 0 && bodies[at]) {
+          undo = revealOpening(
+            panel,
+            bodies[at],
+            bodies.filter((b, i) => i !== at && b.getBoundingClientRect().height > 0),
+            // OPTIONS goes all the way to its bottom (it's only a little
+            // taller than the screen; Jonathan, Dec 15)
+            // PATTERNS keeps the top of the SETTINGS box in view (Dec 15)
+            { whole: tab === 'options', head: tab === 'patterns' },
+          );
+        }
+      }),
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      undo();
+    };
+    // tabs is rebuilt every render; only what's open matters
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, tab]);
+  const revealed = useRef(false);
+  useEffect(() => {
+    if (!open) revealed.current = false;
+  }, [open]);
   const pick = (key) => {
     // each FONT choice is written in its own font: fetch them as OPTIONS opens
     if (key === 'options') loadAllFonts();
@@ -306,16 +399,10 @@ const SettingsPanel = ({ patterns = null, model = null }) => {
           </span>
         )}
       />
-      {/* the sport menu's photos (SportTexture.js): their licences ask for credit */}
-      <div className="settings-credits">
-        <a href={`${process.env.PUBLIC_URL || ''}/images/sports/credits.html`} target="_blank" rel="noreferrer">
-          Sport photo credits
-        </a>
-      </div>
     </>
   );
   return (
-    <div className={`gold-box prediction-record-outer settings-panel ${wide ? 'open' : ''}`}>
+    <div ref={panelRef} className={`gold-box prediction-record-outer settings-panel ${wide ? 'open' : ''}`}>
       <div className="prediction-record">
         <button
           type="button"

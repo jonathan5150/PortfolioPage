@@ -510,6 +510,95 @@ const realGame = (lg, position, stats) => {
   return true;
 };
 
+// one line's run of the given kind against his games (newest first), or null
+const runOf = (lg, kind, c, history, pop) => {
+  // only the games he really played (realGame)
+  const games = history.filter((g) => realGame(lg, c.player.position, g.stats));
+  // most recent first: 'O' when he cleared the line
+  const marks = games.slice(0, PATTERN_GAMES).map((g) => (madeLine(c.stat.value(g.stats || {}), c.prop) ? 'O' : 'U'));
+  let pattern = null;
+  let rank = 0;
+  // a "1+" market (anytime TD, a goal, a home run) or a 0.5 line: most
+  // players miss it most games, so a run of misses says nothing; only
+  // its overs count (no under streaks, never COLD)
+  const rare = has(c.prop.atLeast) || c.prop.line <= 0.5;
+  if (kind === 'cold' && rare) return null;
+  if (kind === 'streak') {
+    let len = 0;
+    while (len < marks.length && marks[len] === marks[0]) len += 1;
+    if (!marks.length || len < STREAK_FALLBACK_MIN || (rare && marks[0] === 'U')) return null;
+    pattern = { length: len, next: marks[0], cycle: marks[0] };
+    rank = len;
+  } else {
+    if (marks.length < LAST10) return null;
+    const overs = marks.slice(0, LAST10).filter((m) => m === 'O').length;
+    if (kind === 'hot' ? overs < HOT_MIN : overs > COLD_MAX) return null;
+    pattern = { length: LAST10, next: kind === 'hot' ? 'O' : 'U', cycle: '', overs };
+    rank = kind === 'hot' ? overs : LAST10 - overs;
+  }
+  const side = pattern.next === 'O' ? 'over' : 'under';
+  return {
+    ...c,
+    run: kind, // ('kind' is taken: MODEL > PATTERNS marks its entries player / team)
+    side,
+    price: side === 'over' ? c.prop.over : c.prop.under,
+    pattern,
+    rank,
+    seq: [...marks].reverse().join(''),
+    games,
+    popularity: pop.get(c.player.id) || 0,
+  };
+};
+
+// the runs to show, best first, up to `limit`, 2 a player (also used to
+// merge every game's runs for SETTINGS > ALL GAMES)
+export const keepRuns = (kind, found, limit = MAX_PICKS, { fill = false } = {}) => {
+  const sorted = [...found].sort((a, b) => b.rank - a.rank || b.popularity - a.popularity);
+  // streaks: 5+ in a row; only when no one has 5, the 3- and 4-game ones
+  // (fill: the longest whatever their length, up to the limit; ALL GAMES)
+  const shown =
+    !fill && kind === 'streak' && sorted.some((f) => f.rank >= STREAK_MIN)
+      ? sorted.filter((f) => f.rank >= STREAK_MIN)
+      : sorted;
+  const perPlayer = new Map();
+  return shown
+    .filter((f) => {
+      perPlayer.set(f.player.id, (perPlayer.get(f.player.id) || 0) + 1);
+      return perPlayer.get(f.player.id) <= PER_PLAYER;
+    })
+    .slice(0, limit);
+};
+
+export const RUN_KINDS = ['streak', 'hot', 'cold'];
+
+// every kind at once from one look at the players' games:
+// { streak, hot, cold, looked, lines } (SETTINGS > ALL GAMES)
+export const findAllRuns = async ({
+  lg,
+  game,
+  players,
+  lineFor,
+  tdPrice = null,
+  onProgress = null,
+  maxPlayers = 24,
+  limit = MAX_PICKS,
+}) => {
+  const cands = candidatesOf({ lg, players, lineFor, tdPrice, needPrice: false });
+  const none = { streak: [], hot: [], cold: [], looked: 0, lines: 0 };
+  if (!cands.length) return none;
+  const pop = popularityOf(cands);
+  const histories = await historiesOf({ lg, game, pop, onProgress, maxPlayers });
+  const out = { looked: histories.size, lines: cands.length };
+  RUN_KINDS.forEach((kind) => {
+    const found = cands
+      .filter((c) => histories.has(c.player.id))
+      .map((c) => runOf(lg, kind, c, histories.get(c.player.id), pop))
+      .filter(Boolean);
+    out[kind] = keepRuns(kind, found, limit, { fill: true });
+  });
+  return out;
+};
+
 export const findRuns = async ({
   lg,
   game,
@@ -526,57 +615,9 @@ export const findRuns = async ({
   const histories = await historiesOf({ lg, game, pop, onProgress, maxPlayers: 24 });
   const found = cands
     .filter((c) => histories.has(c.player.id))
-    .map((c) => {
-      // only the games he really played (realGame)
-      const games = histories.get(c.player.id).filter((g) => realGame(lg, c.player.position, g.stats));
-      // most recent first: 'O' when he cleared the line
-      const marks = games.slice(0, PATTERN_GAMES).map((g) => (madeLine(c.stat.value(g.stats || {}), c.prop) ? 'O' : 'U'));
-      let pattern = null;
-      let rank = 0;
-      // a "1+" market (anytime TD, a goal, a home run) or a 0.5 line: most
-      // players miss it most games, so a run of misses says nothing; only
-      // its overs count (no under streaks, never COLD)
-      const rare = has(c.prop.atLeast) || c.prop.line <= 0.5;
-      if (kind === 'cold' && rare) return null;
-      if (kind === 'streak') {
-        let len = 0;
-        while (len < marks.length && marks[len] === marks[0]) len += 1;
-        if (!marks.length || len < STREAK_FALLBACK_MIN || (rare && marks[0] === 'U')) return null;
-        pattern = { length: len, next: marks[0], cycle: marks[0] };
-        rank = len;
-      } else {
-        if (marks.length < LAST10) return null;
-        const overs = marks.slice(0, LAST10).filter((m) => m === 'O').length;
-        if (kind === 'hot' ? overs < HOT_MIN : overs > COLD_MAX) return null;
-        pattern = { length: LAST10, next: kind === 'hot' ? 'O' : 'U', cycle: '', overs };
-        rank = kind === 'hot' ? overs : LAST10 - overs;
-      }
-      const side = pattern.next === 'O' ? 'over' : 'under';
-      return {
-        ...c,
-        run: kind, // ('kind' is taken: MODEL > PATTERNS marks its entries player / team)
-        side,
-        price: side === 'over' ? c.prop.over : c.prop.under,
-        pattern,
-        rank,
-        seq: [...marks].reverse().join(''),
-        games,
-        popularity: pop.get(c.player.id) || 0,
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.rank - a.rank || b.popularity - a.popularity);
-  // streaks: 5+ in a row; only when no one has 5, the 3- and 4-game ones
-  const shown =
-    kind === 'streak' && found.some((f) => f.rank >= STREAK_MIN) ? found.filter((f) => f.rank >= STREAK_MIN) : found;
-  const perPlayer = new Map();
-  const kept = shown
-    .filter((f) => {
-      perPlayer.set(f.player.id, (perPlayer.get(f.player.id) || 0) + 1);
-      return perPlayer.get(f.player.id) <= PER_PLAYER;
-    })
-    .slice(0, limit);
-  return { found: kept, looked: histories.size, lines: cands.length };
+    .map((c) => runOf(lg, kind, c, histories.get(c.player.id), pop))
+    .filter(Boolean);
+  return { found: keepRuns(kind, found, limit), looked: histories.size, lines: cands.length };
 };
 
 // a run in plain words (in place of patternWords)
