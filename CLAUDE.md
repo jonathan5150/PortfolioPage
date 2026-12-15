@@ -41,6 +41,7 @@
 - Same push: pattern cards say CONTINUED (green) / BROKEN (red) centred in the head row (whether the due side came in); evidence shows one BACKS IT and one AGAINST IT sentence, no GOES WITH, no BACKED UP / LIKELY TO BREAK; result corners 14px everywhere.
 - Dec 14 push 4 (main only): on a phone SETTINGS is a small box (48%) that widens to the sections' width before opening downward, and folds up before narrowing; reopened it has no menu picked; SETTINGS > PATTERNS has no description or inner box; HOT / COLD buttons have red / blue letters. Then: CONTINUED / BROKEN on the game row (centred) in SETTINGS > PATTERNS; PLAYER STATS cards top-align photo and name, the verdict centred on the card.
 - Dec 14 push 6 (main only): NFL PLAYER STATS > TDs (4th top button): every player with an anytime TD price, best odds first, each with his season's touchdowns as small bars and a count (`TdMiniBars`, `tdSeason`); STREAKS falls back to 3+ in a row when no one has 5+.
+- Dec 14 push 7 (main only): NFL team cells show bad weather from the kickoff forecast (rain / snow / storms, or wind 15+ mph; `WeatherFx.js`): the STORM look (Jonathan picked it from five), heavy slanted rain with splashes, a darker sky and lightning; snow as drifting dots; wind alone as gust lines; off on GRAPHICS > LOW and reduced motion.
 - `scripts/backtest/season/collect.js` fails to bundle: `entry.js` still imports `../../model-results/shim` (now `model-picks/shim`).
 - Nothing known broken.
 
@@ -60,7 +61,7 @@
 - The voice session still needs `start-voice.ps1` run by hand after a reboot or a server.js change (the dev-channel prompt is Jonathan's to answer); a panel restart button was tried and removed for that reason.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-14. Pushed to main: PLAYER STATS > TDs with season TD bars; streaks fall back to 3+.
+Last updated: 2026-12-14. Pushed to main: storm weather effect in NFL team cells.
 
 ## Deploy workflow: test first, then main
 

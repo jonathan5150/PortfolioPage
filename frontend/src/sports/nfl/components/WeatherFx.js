@@ -1,0 +1,94 @@
+import React, { useMemo } from 'react';
+import useAsyncData from '../../shared/hooks/useAsyncData';
+import { getGameConditions } from '../api/gameConditions';
+import './WeatherFx.scss';
+
+// Bad weather drawn in an NFL game's team cells (the STORM look, chosen Dec
+// 14 out of five): heavy rain that splashes at the bottom, a darker sky and
+// now and then lightning, slanted by the wind; snow falls as drifting dots;
+// wind on its own blows gust lines across.
+
+// Wind at or above this (mph) counts as bad weather.
+export const WINDY_MPH = 15;
+
+const PRECIP = { Drizzle: 0.45, Rain: 0.75, Showers: 0.85, Storms: 1, Snow: 0.75, 'Snow showers': 0.85 };
+
+// The kickoff forecast's bad weather, or null:
+// { kind: 'rain' | 'snow' | 'wind', level: 0..1 (how heavy), slant (degrees) }
+export const badWeather = (weather) => {
+  if (!weather) return null;
+  const level = PRECIP[weather.sky] || 0;
+  const wind = weather.wind || 0;
+  if (!level && wind < WINDY_MPH) return null;
+  return {
+    kind: level ? (/snow/i.test(weather.sky) ? 'snow' : 'rain') : 'wind',
+    level: level || 0.5,
+    // the wind leans the rain: up to 30 degrees
+    slant: Math.min(30, Math.round(wind * 1.1)),
+  };
+};
+
+// The effect for one game's cells (null: none). Indoor games have no weather.
+export const useWeatherFx = (game) => {
+  const conditions = useAsyncData(() => getGameConditions(game), [game.id]);
+  return conditions.data?.indoor ? null : badWeather(conditions.data?.weather);
+};
+
+// steady made-up numbers 0..1, so the drops stay where they are on re-renders
+const seeded = (seed) => {
+  let s = seed;
+  return () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+};
+
+const DROPS = 30; // at the heaviest
+
+// fx: from useWeatherFx; side: 'away' / 'home' (the two cells fall differently)
+export const WeatherFx = ({ fx, side = 'away' }) => {
+  const falling = Boolean(fx) && fx.kind !== 'wind';
+  const level = fx?.level;
+  const drops = useMemo(() => {
+    if (!falling) return [];
+    const rnd = seeded(side === 'home' ? 7 : 3);
+    const n = Math.round(DROPS * (0.55 + level * 0.45));
+    return Array.from({ length: n }, (_, i) => ({
+      x: ((i + rnd() * 0.9) / n) * 100,
+      delay: -rnd() * 2,
+      speed: 0.75 + rnd() * 0.5,
+      size: 0.7 + rnd() * 0.6,
+    }));
+  }, [falling, level, side]);
+  const gusts = useMemo(() => {
+    if (fx?.kind !== 'wind') return [];
+    const rnd = seeded(side === 'home' ? 11 : 5);
+    return Array.from({ length: 4 }, () => ({ y: 10 + rnd() * 80, delay: -rnd() * 4, speed: 0.8 + rnd() * 0.6 }));
+  }, [fx?.kind, side]);
+  if (!fx) return null;
+
+  return (
+    <span
+      className={`weather-fx wfx-${fx.kind} wfx-${side}`}
+      aria-hidden="true"
+      style={{ '--wfx-slant': `${fx.slant}deg`, '--wfx-level': fx.level }}
+    >
+      {falling && (
+        <span className="wfx-sky">
+          {drops.map((d, i) => (
+            <span key={i} className="wfx-lane" style={{ left: `${d.x}%`, '--d': `${d.delay}s`, '--s': d.speed, '--z': d.size }}>
+              <span className="wfx-drop" />
+              {fx.kind === 'rain' && <span className="wfx-splash" />}
+            </span>
+          ))}
+        </span>
+      )}
+      {gusts.map((g, i) => (
+        <span key={`g${i}`} className="wfx-gust" style={{ top: `${g.y}%`, '--d': `${g.delay}s`, '--s': g.speed }} />
+      ))}
+      {fx.kind === 'rain' && <span className="wfx-flash" />}
+    </span>
+  );
+};
+
+export default WeatherFx;

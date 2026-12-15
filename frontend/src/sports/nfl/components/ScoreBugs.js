@@ -13,6 +13,7 @@ import useAsyncData from '../../shared/hooks/useAsyncData';
 import { getTeamBorderColor } from '../../shared/utils/teamColors';
 import { DRAWER_TRANSITION } from '../../shared/utils/detailsTiming';
 import LiveField from './LiveField';
+import { WeatherFx, useWeatherFx } from './WeatherFx';
 import { useShowScoreboards } from '../../shared/utils/scoreboards';
 import { useModelResultMark } from '../../shared/utils/showResults';
 
@@ -199,6 +200,8 @@ const PlayersBox = ({ rows, corner, team }) => (
 );
 
 export const PreGameScoreBug = ({ game, onToggle, showLinescore }) => {
+  // rain, snow or wind in the team cells when the kickoff forecast is bad
+  const fx = useWeatherFx(game);
   const kickoff = game.date
     ? new Date(game.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
     : 'TBD';
@@ -259,6 +262,7 @@ export const PreGameScoreBug = ({ game, onToggle, showLinescore }) => {
             moneyLine={odds.data?.[side]?.moneyLine}
             corner={showLinescore ? 'top' : 'all'}
             expanded={showLinescore}
+            overlay={<WeatherFx fx={fx} side={side} />}
           />
         );
       })}
@@ -309,6 +313,8 @@ export const betweenPlaysText = (s, possessorAbbr) => {
 export const isStoppage = (s) => Boolean(s) && STOPPAGE_PLAY.test(`${s.lastPlayType || ''} ${s.lastPlay || ''}`);
 
 export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
+  // rain, snow or wind in the team cells when the kickoff forecast is bad
+  const fx = useWeatherFx(game);
   const s = game.situation;
   const status = game.status;
   const stoppage = isStoppage(s);
@@ -351,6 +357,7 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
           competitor={game[side]}
           score={game[side]?.score ?? 0}
           expanded={showLinescore}
+          overlay={<WeatherFx fx={fx} side={side} />}
         />
       ))}
 
@@ -417,6 +424,8 @@ export const LiveScoreBug = ({ game, onToggle, showLinescore }) => {
 // ---------- Final ----------
 
 export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
+  // rain, snow or wind in the team cells when the kickoff forecast is bad
+  const fx = useWeatherFx(game);
   // the whole game's win chances, for the trace over the quarter rows (loaded
   // once, when they open)
   const [showBoards] = useShowScoreboards();
@@ -441,6 +450,7 @@ export const FinalScoreBug = ({ game, onToggle, showLinescore }) => {
           isLoser={side === 'away' ? homeWon : awayWon}
           result={(side === 'away' ? awayWon : homeWon) ? mark : null}
           expanded={showLinescore}
+          overlay={<WeatherFx fx={fx} side={side} />}
         />
       ))}
       <InfoDrawer open={board} pinned={showBoards}>

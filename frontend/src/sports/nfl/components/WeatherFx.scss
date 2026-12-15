@@ -1,0 +1,201 @@
+/* Bad weather in an NFL game's team cells (WeatherFx.js, the STORM look):
+   over the logo watermark, under the name and score.
+   Only transforms and opacity move, so the phone draws it off the main thread. */
+
+/* (sports.scss makes the cell's children position: relative; z-index 2:
+   over the logo watermark, under the name and score) */
+.weather-fx,
+.nfl-data-container .team-info-container > .weather-fx.weather-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+/* the falling part: bigger than the cell and leaned by the wind, so the
+   corners stay covered. container-type lets a drop fall the sky's height
+   (cqh) whatever size the cell is. */
+.weather-fx .wfx-sky {
+  position: absolute;
+  top: -20%;
+  bottom: -10%;
+  left: -30%;
+  right: -30%;
+  container-type: size;
+  transform: rotate(var(--wfx-slant, 0deg));
+  opacity: calc(0.5 + var(--wfx-level, 0.7) * 0.5);
+}
+
+.weather-fx .wfx-lane {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+}
+
+/* ---------- rain that splashes at the bottom ---------- */
+
+.weather-fx .wfx-drop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(1.3px * var(--z, 1));
+  height: calc(19px * var(--z, 1));
+  border-radius: 1px;
+  background: linear-gradient(180deg, rgba(200, 220, 255, 0), rgba(214, 230, 255, 0.8));
+  animation: wfx-fall calc(0.6s / var(--s, 1)) linear infinite;
+  animation-delay: var(--d, 0s);
+  will-change: transform;
+}
+
+@keyframes wfx-fall {
+  0% {
+    transform: translate3d(0, -12cqh, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 92cqh, 0);
+    opacity: 1;
+  }
+}
+
+/* where the drop lands (the cell's bottom edge is 92% down the sky) */
+.weather-fx .wfx-splash {
+  position: absolute;
+  top: 92%;
+  left: calc(-5px * var(--z, 1));
+  width: calc(11px * var(--z, 1));
+  height: calc(4px * var(--z, 1));
+  border-radius: 50%;
+  border: 1px solid rgba(214, 230, 255, 0.7);
+  border-bottom-color: transparent;
+  opacity: 0;
+  animation: wfx-splash calc(0.6s / var(--s, 1)) linear infinite;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes wfx-splash {
+  0%,
+  95% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  97% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.15);
+    opacity: 0;
+  }
+}
+
+/* ---------- a darker sky while it rains or snows, and lightning ---------- */
+
+.weather-fx.wfx-rain::before,
+.weather-fx.wfx-snow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 12, 28, 0.38), rgba(8, 12, 28, 0.12));
+}
+
+.weather-fx .wfx-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 30% 0%, rgba(235, 240, 255, 0.85), rgba(200, 215, 255, 0.25) 60%, transparent);
+  opacity: 0;
+  animation: wfx-flash 7.5s linear infinite;
+}
+
+.weather-fx.wfx-home .wfx-flash {
+  animation-delay: -0.12s; /* the same strike, a blink apart */
+}
+
+@keyframes wfx-flash {
+  0%,
+  88% {
+    opacity: 0;
+  }
+  88.6% {
+    opacity: 0.75;
+  }
+  89.4% {
+    opacity: 0.05;
+  }
+  90.2% {
+    opacity: 0.5;
+  }
+  93% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- wind on its own: gust lines across the cell ---------- */
+.weather-fx .wfx-gust {
+  position: absolute;
+  left: 0;
+  width: 45%;
+  height: 1.5px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, rgba(240, 245, 255, 0.5), transparent);
+  animation: wfx-gust calc(1.7s / var(--s, 1)) ease-in infinite;
+  animation-delay: var(--d, 0s);
+  will-change: transform;
+}
+
+@keyframes wfx-gust {
+  0% {
+    transform: translate3d(-110%, 0, 0) scaleX(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(260%, -3px, 0) scaleX(1.2);
+    opacity: 0;
+  }
+}
+
+/* ---------- snow: dots that drift ---------- */
+
+.weather-fx.wfx-snow .wfx-lane {
+  animation: wfx-sway calc(2.2s / var(--s, 1)) ease-in-out infinite alternate;
+  animation-delay: var(--d, 0s);
+}
+
+.weather-fx.wfx-snow .wfx-drop {
+  width: calc(3.5px * var(--z, 1));
+  height: calc(3.5px * var(--z, 1));
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  animation-duration: calc(3.2s / var(--s, 1));
+}
+
+@keyframes wfx-sway {
+  from {
+    transform: translate3d(-5px, 0, 0);
+  }
+  to {
+    transform: translate3d(5px, 0, 0);
+  }
+}
+
+/* no weather on GRAPHICS > LOW or when the phone asks for less motion */
+html[data-quality='low'] .weather-fx {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-fx {
+    display: none;
+  }
+}

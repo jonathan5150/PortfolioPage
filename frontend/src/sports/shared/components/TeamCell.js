@@ -236,6 +236,10 @@ const TeamCell = ({
   corner = 'top',
 
   expanded = false,
+
+  // drawn first inside the cell, under its logo, name and score (the NFL's
+  // bad weather, WeatherFx.js)
+  overlay = null,
 }) => {
   const team = competitor?.team;
   // motion "SCORE POP": the score just changed (not a spread or odds)
@@ -312,6 +316,7 @@ const TeamCell = ({
           overflow: 'hidden',
         }}
       >
+        {overlay}
         {team?.logo && (
           <img
             src={team.logo}
