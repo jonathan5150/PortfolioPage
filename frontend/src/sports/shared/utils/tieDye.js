@@ -2,19 +2,19 @@ import usePersistentState, { applyPreference, readPreference, writePreference } 
 import motionOn from '../motion/motionOn';
 
 // TIE DYE (SETTINGS > OPTIONS, Dec 14): ON, while a game is open, the site's
-// accent colour (SETTINGS > COLORS) gives way to the two teams' colours across
-// the whole page: words drawn in it (the title, the sport menu, FILTER, the
-// week, section and time headings, picked tabs and buttons) run from the away
-// team's colour on the left to the home team's on the right; its borders (the
-// title's, picked buttons') are away on the left, home on the right; anything
-// else in it takes the away colour, its deep shade the home one
-// (html[data-tie-dye], sports.scss). Still once there: it fades in slowly as
-// the game opens and back out as it closes. ON is the default (Dec 14).
+// accent colour (SETTINGS > COLORS) gives way to the two teams' colours in a
+// few places: words drawn in it (the title, the sport menu, FILTER, the week,
+// section and time headings, the game's picked tab) run from the away team's
+// colour on the left to the home team's on the right, and the title's frame
+// turns from one to the other (html[data-tie-dye], sports.scss). Everything
+// else (charts, buttons, borders, team stats) keeps the chosen colour (Dec 14:
+// the accent itself is no longer changed). Still once there: it fades in as
+// the game opens and back out as it closes. OFF is the default (Dec 14).
 // OFF: the chosen colour as usual.
 // Saved on this device and to a signed-in visitor's account (account.js).
 const KEY = 'tieDye';
 
-const isOn = () => readPreference(KEY, true) !== false; // on by default
+const isOn = () => readPreference(KEY, false) === true; // off by default (Dec 14)
 
 // "rgb(1, 2, 3)" / "rgba(1, 2, 3, 1)" / "#010203" -> [1, 2, 3]
 const parse = (color) => {
@@ -38,7 +38,7 @@ const VARS = ['--td-away', '--td-home', '--accent-rgb', '--accent-deep-rgb'];
 // The colours fade in slowly once the opened game has slid into place, and
 // fade back out as it closes: a few dozen steps over FADE_MS (custom colour
 // values can't be eased by CSS). Instant with motion off.
-const FADE_MS = 700;
+const FADE_MS = 350;
 const STEP_MS = 50;
 const START_DELAY_MS = 700; // the open / close slide first
 
@@ -141,11 +141,12 @@ export const startTieDye = (away, home) => {
   }, 1000);
   const A = lift(a);
   const H = lift(h);
-  delay = setTimeout(() => fade([A, H, A, H]), motionOn() ? START_DELAY_MS : 0);
+  // the accent and its deep shade stay the theme's (only the words' ends change)
+  delay = setTimeout(() => fade([A, H, theme[0], theme[1]]), motionOn() ? START_DELAY_MS : 0);
 };
 
 export const useTieDye = () => {
-  const [on] = usePersistentState(KEY, true);
+  const [on] = usePersistentState(KEY, false);
   const set = (value) => {
     writePreference(KEY, !!value);
     applyPreference(KEY, !!value);
@@ -157,5 +158,5 @@ export const useTieDye = () => {
       startTieDye(look.getPropertyValue('--ring-away'), look.getPropertyValue('--ring-home'));
     }
   };
-  return [on !== false, set];
+  return [on === true, set];
 };

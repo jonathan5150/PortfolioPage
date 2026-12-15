@@ -4361,7 +4361,12 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
    right (no line after an empty column: before the temperature, or before
    "Indoors" with no temperature) */
 .nfl-data-container .game-group-subtime.live-info.with-when {
-  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto auto;
+  /* the temperature (58px) and wind (46px) always as wide, whatever they say,
+     so they line up game to game: the wind's just fits its widest ("88 mph"
+     and "Indoors", 46px with the padding before it) */
+  /* on the left the same: the start time 51px ("12:00PM", 50px with the
+     padding after it) and the network 74px ("NFL Network", 73px) */
+  grid-template-columns: 51px 74px minmax(0, 1fr) 58px 46px;
   padding-top: 2px;
   font-weight: 700;
 }
@@ -4370,9 +4375,7 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   border-left: 0;
 }
 
-.nfl-data-container .game-group-subtime.live-info.with-when > span:last-child {
-  padding-right: 0;
-}
+/* (the wind keeps its padding, so it's centred like the temperature) */
 
 /* STARTS IN alone (the games under it show their own times) */
 .nfl-data-container .game-group-subtime.slot-time.starts-only .starts-in {
@@ -4385,18 +4388,41 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
    and wind pushed to the far right (the empty column between takes the
    room), no line before the temperature */
 .nfl-data-container .game-group-subtime.live-info.no-when {
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto auto;
+  grid-template-columns: 74px minmax(0, 1fr) 58px 46px;
   padding-top: 2px;
   font-weight: 700;
+}
+
+/* the start time and network never cut short either (a longer network name
+   runs on into the room in the middle) */
+.nfl-data-container .game-group-subtime.live-info:is(.with-when, .no-when) > span:not(:nth-last-child(-n + 2)) {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* the temperature and wind in their fixed columns, never cut short: the
+   temperature against the line on its right, the wind centred */
+.nfl-data-container .game-group-subtime.live-info:is(.with-when, .no-when) > span:nth-last-child(-n + 2) {
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+}
+
+.nfl-data-container .game-group-subtime.live-info:is(.with-when, .no-when) > span:nth-last-child(2) {
+  text-align: right;
+}
+
+/* the wind (2 digits at most) as far right as it goes */
+.nfl-data-container .game-group-subtime.live-info:is(.with-when, .no-when) > span:last-child {
+  padding-right: 0;
+  text-align: right;
 }
 
 .nfl-data-container .game-group-subtime.live-info.no-when > .live-info-gap + span {
   border-left: 0;
 }
 
-.nfl-data-container .game-group-subtime.live-info.no-when > span:last-child {
-  padding-right: 0;
-}
+
 
 /* the team's full name, small and in caps, between the abbreviation and the
    record. Full names run wider than the 46px abbreviation column, so the
@@ -6915,33 +6941,25 @@ img[src*='/teamlogos/nfl/'][src*='/lar.png'] {
 
 
 /* ---------- TIE DYE (SETTINGS > OPTIONS; utils/tieDye.js) ----------
-   while a game is open: words in the accent colour run from the away team's
-   colour on the left to the home team's on the right; its borders are away
-   on the left, home on the right (the rest of the accent is set to the away
-   colour, its deep shade to the home one) */
+   while a game is open: these words in the accent colour run from the away
+   team's colour on the left to the home team's on the right, and the title's
+   frame turns from one to the other; everything else (charts, PLAYER STATS
+   and settings buttons, borders, TEAM STATS) keeps the chosen colour */
 html[data-tie-dye] {
   --td-grad: linear-gradient(90deg, rgb(var(--td-away)), rgb(var(--td-home)));
-  --td-mid: color-mix(in srgb, rgb(var(--td-away)), rgb(var(--td-home)));
 }
 
 html[data-tie-dye]
   :is(
     .title-shine-text,
-    .sport-switcher-label,
-    .sport-switcher-caret,
     .filter-label,
-    .nfl-control-button .fit-text,
+    .nfl-control-button:not(.week-button) .fit-text,
     .game-section-name,
     .game-section-counts,
     .game-group-time,
     .last-updated-ago,
-    .bet-results-toggle,
-    .default-star,
-    .bet-tabs button.active .btn-word,
-    .player-stats-modes .bet-filter-btn.active:not(.mode-hot):not(.mode-cold) .btn-word,
-    .search-team-toggle button.team-toggle-middle.active .btn-word,
-    .settings-choices .bet-filter-btn.active,
-    .model-filter-title
+    .bet-tabs .default-star,
+    .bet-tabs button.active .btn-word
   ) {
   background-image: var(--td-grad);
   -webkit-background-clip: text;
@@ -6949,16 +6967,33 @@ html[data-tie-dye]
   -webkit-text-fill-color: transparent;
 }
 
-html[data-tie-dye]
-  :is(
-    .player-stats-panel .search-team-toggle button.active,
-    .player-stats-modes .bet-filter-btn.active,
-    .settings-choices .bet-filter-btn.active
-  ) {
-  border-left-color: rgb(var(--td-away));
-  border-right-color: rgb(var(--td-home));
-  border-top-color: var(--td-mid);
-  border-bottom-color: var(--td-mid);
+/* the sport menu (NFL, MLB...) the other way round: home on the left, away
+   on the right (Jonathan, Dec 14) */
+html[data-tie-dye] .sport-switcher-label {
+  background-image: linear-gradient(90deg, rgb(var(--td-home)), rgb(var(--td-away)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* the drop-down carets (a border triangle): the sport menu's in the away
+   team's colour, FILTER's in the home team's (Jonathan, Dec 14) */
+html[data-tie-dye] .sport-switcher-button .sport-switcher-caret {
+  border-top-color: rgb(var(--td-away));
+}
+
+html[data-tie-dye] .filter-button .sport-switcher-caret {
+  border-top-color: rgb(var(--td-home));
+}
+
+/* the week / day button and its arrows in the away team's colour (Jonathan,
+   Dec 14); a dimmed arrow stays dimmed */
+html[data-tie-dye] .nfl-data-container .week-control > .nfl-control-button {
+  color: rgb(var(--td-away));
+}
+
+html[data-tie-dye] .nfl-data-container .week-control > .nfl-control-button:disabled {
+  color: rgba(var(--td-away), 0.3);
 }
 
 /* the title's turning frame (its ::before, drawn in the accent): the away

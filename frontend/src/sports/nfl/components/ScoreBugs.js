@@ -76,7 +76,7 @@ const rainTitle = (w) => (w?.rain ? RAIN_WORDS[w.rain] : undefined);
 // the wind's colour (red / orange / yellow / white) and words, by its strongest
 // during the game
 const windClass = (w, indoor) => (!indoor && windLevel(w) ? `wx-${windLevel(w)}` : '');
-const windTitle = (w) => (w && w.wind !== null ? `Strongest wind during the game (from kickoff's direction)` : undefined);
+const windTitle = (w) => (w && w.wind !== null ? 'Strongest wind during the game' : undefined);
 // the number shown is the game's strongest wind, so it matches its colour
 const windMph = (w) => Math.round(Math.max(w.wind || 0, w.windMax || 0));
 
@@ -97,10 +97,10 @@ const KickoffBar = ({ game, label, altLabel }) => {
   if (indoor) {
     // no weather indoors: leave the sky column empty and say so in the last one
     sky = '';
-    wind = '🏟️ Indoors';
+    wind = 'Indoors';
   } else if (w) {
     sky = `${w.icon || ''} ${w.temperature !== null ? `${Math.round(w.temperature)}°F` : ''} ${w.sky || ''}`.trim();
-    wind = w.wind !== null ? `💨 ${windMph(w)} mph ${w.windFrom}`.trim() : '—';
+    wind = w.wind !== null ? `${windMph(w)} mph` : '—'; // no direction (Dec 14)
   } else if (pending) {
     sky = '…';
     wind = '…';
@@ -122,7 +122,7 @@ const KickoffBar = ({ game, label, altLabel }) => {
       {game.broadcast ? (
         <span className="kickoff-where kickoff-swap" title={`${c?.stadium || game.venue || ''} · ${game.broadcast}`}>
           <span className="kickoff-swap-a">{c?.stadium || game.venue || '—'}</span>
-          <span className="kickoff-swap-b">📺 {game.broadcast}</span>
+          <span className="kickoff-swap-b">{game.broadcast}</span>
         </span>
       ) : (
         <span className="kickoff-where" title={c?.stadium || game.venue}>
@@ -149,16 +149,16 @@ export const LiveInfoRow = ({ game, label = null }) => {
   const indoor = c?.indoor ?? game.indoor;
   let temp = '';
   let wind = '';
-  if (indoor) wind = '🏟️ Indoors';
+  if (indoor) wind = 'Indoors';
   else if (w) {
     temp = w.temperature !== null ? `${w.icon || ''} ${Math.round(w.temperature)}°F`.trim() : '';
-    wind = w.wind !== null ? `💨 ${windMph(w)} mph ${w.windFrom || ''}`.trim() : '';
+    wind = w.wind !== null ? `${windMph(w)} mph` : '';
   }
   const rainClass = !indoor && w ? `wx-${w.rain || 'none'}` : '';
   return (
     <>
       {label && <span className="live-info-when">{label}</span>}
-      <span className={game.broadcast ? '' : 'empty'}>{game.broadcast ? `📺 ${game.broadcast}` : ''}</span>
+      <span className={game.broadcast ? '' : 'empty'}>{game.broadcast ? game.broadcast : ''}</span>
       {/* an empty column takes the room between, so the temperature and
           wind sit on the far right */}
       <span className="empty live-info-gap" />
