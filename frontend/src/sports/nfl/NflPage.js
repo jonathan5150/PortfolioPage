@@ -34,7 +34,9 @@ const preloadWeekOdds = (events) => {
   return Promise.all([odds, live, readPreference('showScoreboards', SHOW_SCOREBOARDS_DEFAULT) ? finished : null]);
 };
 
-const LIVE_POLL_MS = 15000;
+// live: every 5 s (Dec 14; ESPN's feeds take a new play 5-10 s apart, and the
+// edge proxy keeps a copy 5 s)
+const LIVE_POLL_MS = 5000;
 const PREGAME_POLL_MS = 30000;
 const SEASONS_BACK = 6;
 

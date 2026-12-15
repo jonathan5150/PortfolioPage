@@ -4,7 +4,9 @@ import { getGameSummary } from '../api/nflDataService';
 import { peekGameSummary } from '../../shared/api/espnService';
 import { peekOdds } from '../../shared/utils/preloadOdds';
 
-const LIVE_SUMMARY_POLL_MS = 15000;
+// every 8 s while live (the summary is large; the scoreboard, every 5 s, often
+// brings the latest play first)
+const LIVE_SUMMARY_POLL_MS = 8000;
 
 // Loads the ESPN game summary (box score) for a game while `enabled`.
 // Live games keep refreshing (every pollMs, and whenever the score or quarter

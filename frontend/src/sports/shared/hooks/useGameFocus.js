@@ -218,6 +218,9 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
 
   // ---- slide up, just the game, slide back ----
   const returnTo = useRef(null);
+  // the open game's day box was gathered round it (games above it in the box
+  // were taken out): its heading, fill and ring faded meanwhile
+  const gathered = useRef(false);
   const target = useRef(null); // the open game's slot (marked data-focus-target: an attribute, as React rewrites its class list when it closes)
   const [focusSpace, setFocusSpace] = useState(false);
   // layout effect: the list is changed before the screen is drawn, so taking
@@ -311,6 +314,14 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
     };
 
     if (isOpen) {
+      // the open game's team-coloured ring is drawn around its whole day box
+      // (sports.scss): the box takes the game's two ring colours
+      const openSlot = box.querySelector('.game-slot.open');
+      const dayBox = openSlot?.closest('.game-container');
+      if (dayBox) {
+        const look = getComputedStyle(openSlot);
+        ['--ring-away', '--ring-home'].forEach((v) => dayBox.style.setProperty(v, look.getPropertyValue(v)));
+      }
       // a game closed a moment ago and still settling lets go of its layer
       box.querySelectorAll('[data-focus-settling]').forEach((el) => el.removeAttribute('data-focus-settling'));
       holdBackgroundWork(SLIDE_MS + 1000);
@@ -335,6 +346,9 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
         const cell = low ? null : sizedCell(slot);
         const narrow = cell && sizeOf(cell);
         keepingPlace(slot, () => box.classList.add('focus-only'));
+        // the day box, now closed up round the game, fades its heading, fill
+        // and ring back in (they were faded while games above it went)
+        box.classList.remove('focus-gathering');
         // a wide screen: the game grows from its spot in the grid to the
         // whole width, and its details unfold once it's there
         const wide = cell && sizeOf(cell);
@@ -364,9 +378,35 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
       later(() => {
         const slot = box.querySelector('.game-slot.open');
         if (!slot) return;
+        // The game's day box comes with it: its heading and the game's info
+        // row stay above it. The game slides straight to where it will sit
+        // once the rest is taken out (measured that way for a moment, before
+        // anything is drawn). With other games above it in the box, the box
+        // closes up round it at the top: its heading, fill and ring fade out
+        // meanwhile and back in once it has (.focus-gathering), so nothing
+        // snaps into place.
+        const dayBox = slot.closest('.game-container');
+        // where the game sits below the box's top once it's alone in the list
+        // (scrolled to the top; taking the rest out drops the scroll position,
+        // so it's put back after measuring)
+        let spot = GAP;
+        if (dayBox) {
+          const keep = box.scrollTop;
+          const now = slot.getBoundingClientRect().top - dayBox.getBoundingClientRect().top;
+          slot.setAttribute('data-focus-target', '');
+          box.classList.add('focus-only');
+          box.scrollTop = 0;
+          const above = slot.getBoundingClientRect().top - dayBox.getBoundingClientRect().top;
+          spot = slot.getBoundingClientRect().top - box.getBoundingClientRect().top;
+          box.classList.remove('focus-only');
+          slot.removeAttribute('data-focus-target');
+          box.scrollTop = keep;
+          gathered.current = now - above > 2;
+          if (gathered.current) box.classList.add('focus-gathering');
+        }
         const top = Math.max(
           0,
-          Math.round(box.scrollTop + slot.getBoundingClientRect().top - box.getBoundingClientRect().top - GAP),
+          Math.round(box.scrollTop + slot.getBoundingClientRect().top - box.getBoundingClientRect().top - spot),
         );
         if (Math.abs(top - box.scrollTop) < 2) {
           settle();
@@ -394,6 +434,10 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
     lock();
     const wasFocused = Boolean(target.current) && box.classList.contains('focus-details');
     box.classList.remove('focus-details');
+    // a day box gathered round the game: its heading, fill and ring fade out
+    // while the details fold, so the games coming back above it don't push
+    // them away with a snap; they fade back in with everything else
+    if (gathered.current) box.classList.add('focus-gathering');
     const restore = () => {
       const slot = target.current;
       // the game keeps its own layer (sports.scss) through everything coming
@@ -404,7 +448,8 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
         // measuring (in keepingPlace) settles the faded look before it's let go
         keepingPlace(slot, () => box.classList.remove('focus-only'));
       }
-      box.classList.remove('focus-only', 'focus-fading');
+      box.classList.remove('focus-only', 'focus-fading', 'focus-gathering');
+      gathered.current = false;
       if (slot) slot.removeAttribute('data-focus-target');
       target.current = null;
       returnTo.current = null;

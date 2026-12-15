@@ -33,9 +33,10 @@ export const describeWeatherCode = (code) => {
   return { text: 'Storms', icon: '⛈️' };
 };
 
-const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+// the eight main points only (no "ENE")
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const compass = (degrees) =>
-  degrees === null || degrees === undefined ? '' : COMPASS[Math.round((((degrees % 360) + 360) % 360) / 22.5) % 16];
+  degrees === null || degrees === undefined ? '' : COMPASS[Math.round((((degrees % 360) + 360) % 360) / 45) % 8];
 
 const geocodeCache = new Map();
 
@@ -81,15 +82,19 @@ export const rainLevel = (hours) => {
 };
 
 // How much the wind matters, from its strongest during the game (mph):
-// 'heavy' (20+: deep passes and kicks suffer), 'mild' (12+), else 'light'.
+// 'heavy' (20+: deep passes and kicks suffer), 'mild' (15+), 'light' (10+),
+// else 'none'.
 export const WIND_HEAVY_MPH = 20;
-export const WIND_MILD_MPH = 12;
+export const WIND_MILD_MPH = 15;
+export const WIND_LIGHT_MPH = 10;
 export const windLevel = (w) => {
   if (!w || (w.wind === null && w.windMax === null)) return null;
-  const top = Math.max(w.wind || 0, w.windMax || 0);
+  // rounded like the number shown ("10 mph" is yellow even at 9.7)
+  const top = Math.round(Math.max(w.wind || 0, w.windMax || 0));
   if (top >= WIND_HEAVY_MPH) return 'heavy';
   if (top >= WIND_MILD_MPH) return 'mild';
-  return 'light';
+  if (top >= WIND_LIGHT_MPH) return 'light';
+  return 'none';
 };
 
 // Temperature and wind at the forecast hour closest to kickoff; the sky (the

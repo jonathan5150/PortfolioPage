@@ -73,7 +73,8 @@ const RAIN_WORDS = {
   light: 'Barely any rain or snow expected during the game',
 };
 const rainTitle = (w) => (w?.rain ? RAIN_WORDS[w.rain] : undefined);
-// the wind's colour (red / yellow / green) and words, by its strongest during the game
+// the wind's colour (red / orange / yellow / white) and words, by its strongest
+// during the game
 const windClass = (w, indoor) => (!indoor && windLevel(w) ? `wx-${windLevel(w)}` : '');
 const windTitle = (w) => {
   if (!w || w.windMax === null || w.windMax === undefined) return undefined;
@@ -91,8 +92,9 @@ const KickoffBar = ({ game, label, altLabel }) => {
 
   let sky = '—';
   let wind = '—';
-  // red / yellow / green: heavy, mild or light rain (or snow) during the game
-  const rainClass = !indoor && w?.rain ? `wx-${w.rain}` : '';
+  // red / orange / yellow / white: heavy, some, a little or no rain (or snow)
+  // during the game
+  const rainClass = !indoor && w ? `wx-${w.rain || 'none'}` : '';
   if (indoor) {
     // no weather indoors: leave the sky column empty and say so in the last one
     sky = '';
@@ -153,14 +155,14 @@ export const LiveInfoRow = ({ game, label = null }) => {
     temp = w.temperature !== null ? `${w.icon || ''} ${Math.round(w.temperature)}°F`.trim() : '';
     wind = w.wind !== null ? `💨 ${Math.round(w.wind)} mph ${w.windFrom || ''}`.trim() : '';
   }
-  const rainClass = !indoor && w?.rain ? `wx-${w.rain}` : '';
+  const rainClass = !indoor && w ? `wx-${w.rain || 'none'}` : '';
   return (
     <>
       {label && <span className="live-info-when">{label}</span>}
       <span className={game.broadcast ? '' : 'empty'}>{game.broadcast ? `📺 ${game.broadcast}` : ''}</span>
-      {/* no time (a live game): the second column left empty, so the
-          temperature and wind sit in the third and fourth, on the right */}
-      {!label && <span className="empty live-info-gap" />}
+      {/* an empty column takes the room between, so the temperature and
+          wind sit on the far right */}
+      <span className="empty live-info-gap" />
       <span className={temp ? rainClass : 'empty'} title={rainTitle(w)}>
         {temp}
       </span>

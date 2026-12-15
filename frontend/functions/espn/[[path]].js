@@ -19,8 +19,9 @@ const PATH_PATTERNS = {
   core: /^v2\/sports\/football\/[\w\-/.]+$/,
 };
 
-// Live endpoints get a short edge cache; everything else can be cached longer.
-const ttlFor = (path) => (/\/(scoreboard|summary|odds|predictor)\b/.test(path) ? 10 : 300);
+// Live endpoints get a short edge cache (5 s: the NFL page polls the
+// scoreboard every 5 s); everything else can be cached longer.
+const ttlFor = (path) => (/\/(scoreboard|summary|odds|predictor)\b/.test(path) ? 5 : 300);
 
 export async function onRequestGet({ request, params }) {
   const parts = Array.isArray(params.path) ? params.path : [params.path];

@@ -140,7 +140,7 @@ describe('live polling', () => {
   const ev = (state, date) => ({ status: { state }, date });
   test('fast when live, slower near kickoff, off otherwise', () => {
     const now = Date.parse('2026-11-08T17:50:00Z');
-    expect(getPollInterval([ev('in')], now)).toBe(15000);
+    expect(getPollInterval([ev('in')], now)).toBe(5000);
     expect(getPollInterval([ev('pre', '2026-11-08T18:00:00Z')], now)).toBe(30000);
     expect(getPollInterval([ev('pre', '2026-11-09T18:00:00Z')], now)).toBeNull();
     expect(getPollInterval([ev('post')], now)).toBeNull();

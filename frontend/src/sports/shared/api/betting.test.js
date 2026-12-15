@@ -554,8 +554,9 @@ describe('kickoff conditions', () => {
 
   test('wind level over the game', () => {
     const { windLevel } = require('../../nfl/api/gameConditions'); // eslint-disable-line global-require
-    expect(windLevel({ wind: 6, windMax: 9 })).toBe('light');
-    expect(windLevel({ wind: 8, windMax: 13 })).toBe('mild');
+    expect(windLevel({ wind: 6, windMax: 9 })).toBe('none');
+    expect(windLevel({ wind: 8, windMax: 13 })).toBe('light');
+    expect(windLevel({ wind: 16, windMax: 12 })).toBe('mild');
     expect(windLevel({ wind: 21, windMax: 18 })).toBe('heavy');
     expect(windLevel(null)).toBeNull();
   });
@@ -564,6 +565,8 @@ describe('kickoff conditions', () => {
     expect(compass(0)).toBe('N');
     expect(compass(350)).toBe('N');
     expect(compass(90)).toBe('E');
+    expect(compass(67)).toBe('NE'); // no ENE
+    expect(compass(250)).toBe('W');
     expect(describeWeatherCode(71).text).toBe('Snow');
     expect(describeWeatherCode(95).text).toBe('Storms');
     expect(describeWeatherCode(null)).toBeNull();

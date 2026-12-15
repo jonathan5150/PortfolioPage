@@ -13,10 +13,19 @@ const nextStart = (games) =>
     .filter((g) => g.status?.state === 'pre' && g.date)
     .reduce((best, g) => (!best || new Date(g.date) < new Date(best.date) ? g : best), null);
 
-const SlotTime = ({ slot }) => {
+// noTime: the games show their own start times (the NFL's live and upcoming
+// info rows), so only STARTS IN is shown, and only within the hour
+const SlotTime = ({ slot, noTime = false }) => {
   if (!slot?.label) return null;
   const next = nextStart(slot.games);
   const soon = !!next && new Date(next.date).getTime() - Date.now() < HOUR_MS;
+  if (noTime) {
+    return soon ? (
+      <div className="game-group-subtime slot-time soon starts-only">
+        <StartsIn game={next} />
+      </div>
+    ) : null;
+  }
   return (
     <div className={`game-group-subtime slot-time ${soon ? 'soon' : ''}`}>
       {slot.label}

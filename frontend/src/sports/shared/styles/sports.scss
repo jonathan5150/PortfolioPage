@@ -274,9 +274,63 @@
   animation: nflGlowBreathe 3.6s ease-in-out infinite;
 }
 
+/* (useGameFocus) while the open game's day box closes up round it (games
+   above it in the box going or coming back), its heading, fill and ring are
+   faded out, then fade back in */
+.nfl-data-container .nfl-scroll-panel.focus-gathering .game-container:has(.game-slot.open, [data-focus-target], [data-focus-settling])::before,
+.nfl-data-container .nfl-scroll-panel.focus-gathering .game-container:has(.game-slot.open, [data-focus-target], [data-focus-settling])::after,
+.nfl-data-container
+  .nfl-scroll-panel.focus-gathering
+  .game-container:has(.game-slot.open, [data-focus-target], [data-focus-settling])
+  > .game-group-time {
+  opacity: 0 !important;
+}
+
+/* (Dec 14) the open game takes its day box with it, so the ring goes around
+   the whole box instead (its day heading, the game's info row and the game):
+   the box's ::after, in the colours useGameFocus copies onto the box. The
+   game's own ring and glow stay off. */
+.nfl-data-container .game-container .game-slot .game-ring,
+.nfl-data-container .game-container .game-slot::after {
+  display: none;
+}
+
+.nfl-data-container .nfl-scroll-panel .game-container::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: 5;
+  box-sizing: border-box;
+  padding: 3px;
+  border-radius: 10px;
+  background:
+    linear-gradient(to bottom, rgba(24, 24, 24, 0) 0, rgba(24, 24, 24, 0) 20%, rgba(24, 24, 24, 0.55) 100%),
+    linear-gradient(to right, var(--ring-away, #888) 0 30%, var(--ring-home, #888) 70% 100%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: 0;
+  filter: opacity(0.45);
+  pointer-events: none;
+  transition:
+    opacity 0.35s ease,
+    filter 0.35s ease;
+}
+
+.nfl-data-container .nfl-scroll-panel .game-container:has(.game-slot.open)::after {
+  opacity: 1;
+  animation: nflRingBreathe 3.6s ease-in-out infinite;
+  will-change: opacity, filter;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nfl-data-container .game-slot.open .game-ring,
-  .nfl-data-container .game-slot.open::after {
+  .nfl-data-container .game-slot.open::after,
+  .nfl-data-container .nfl-scroll-panel .game-container:has(.game-slot.open)::after {
     animation: none;
     filter: none;
   }
@@ -4272,6 +4326,29 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   display: none;
 }
 
+/* a live or upcoming NFL game's row (Dec 14): start time | TV network on
+   the left, the empty column taking the room, temperature | wind on the
+   right (no line after an empty column: before the temperature, or before
+   "Indoors" with no temperature) */
+.nfl-data-container .game-group-subtime.live-info.with-when {
+  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto auto;
+  padding-top: 2px;
+  font-weight: 700;
+}
+
+.nfl-data-container .game-group-subtime.live-info.with-when > .empty + span {
+  border-left: 0;
+}
+
+.nfl-data-container .game-group-subtime.live-info.with-when > span:last-child {
+  padding-right: 0;
+}
+
+/* STARTS IN alone (the games under it show their own times) */
+.nfl-data-container .game-group-subtime.slot-time.starts-only .starts-in {
+  margin-left: 0;
+}
+
 /* a live NFL game's line under its time heading: no start time of its own,
    so just the TV network, temperature and wind */
 /* a live game's row (no time): the network on the left, the temperature
@@ -4493,8 +4570,10 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   .matchup-card.game-focus
   .game-section:has(.game-slot.open)
   .game-container:not(:has(.game-slot.open)),
-.nfl-data-container .matchup-card.game-focus .game-container:has(.game-slot.open) .game-group-time,
-.nfl-data-container .matchup-card.game-focus .game-container:has(.game-slot.open) .game-group-subtime,
+.nfl-data-container
+  .matchup-card.game-focus
+  .game-container:has(.game-slot.open)
+  .game-group-subtime:not(:has(+ .game-slot.open)),
 .nfl-data-container .matchup-card.game-focus .game-container:has(.game-slot.open) .game-slot:not(.open),
 .nfl-data-container .matchup-card.game-focus .model-panel,
 .nfl-data-container .matchup-card.game-focus .last-updated-timer,
@@ -4504,8 +4583,10 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   .nfl-scroll-panel.focus-fading
   .game-section:has([data-focus-target])
   .game-container:not(:has([data-focus-target])),
-.nfl-data-container .nfl-scroll-panel.focus-fading .game-container:has([data-focus-target]) .game-group-time,
-.nfl-data-container .nfl-scroll-panel.focus-fading .game-container:has([data-focus-target]) .game-group-subtime,
+.nfl-data-container
+  .nfl-scroll-panel.focus-fading
+  .game-container:has([data-focus-target])
+  .game-group-subtime:not(:has(+ [data-focus-target])),
 .nfl-data-container
   .nfl-scroll-panel.focus-fading
   .game-container:has([data-focus-target])
@@ -4550,11 +4631,11 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   background-color: var(--pv-card, rgba(41, 41, 41, 0.85));
 }
 
-/* the boxes holding the open game: still there, but see-through */
+/* the section box holding the open game: still there, but see-through. Its
+   day box stays as it is (Dec 14): it goes with the open game, its day
+   heading and the game's own info row in it, the other games faded out */
 .nfl-data-container .matchup-card.game-focus .game-section:has(.game-slot.open)::before,
-.nfl-data-container .matchup-card.game-focus .game-container:has(.game-slot.open)::before,
-.nfl-data-container .nfl-scroll-panel.focus-fading .game-section:has([data-focus-target])::before,
-.nfl-data-container .nfl-scroll-panel.focus-fading .game-container:has([data-focus-target])::before {
+.nfl-data-container .nfl-scroll-panel.focus-fading .game-section:has([data-focus-target])::before {
   opacity: 0;
 }
 
@@ -4879,8 +4960,7 @@ html[data-theme] .nfl-data-container .kickoff-bar {
 .nfl-data-container .nfl-scroll-panel.focus-only .game-container:not(:has([data-focus-target])),
 .nfl-data-container .nfl-scroll-panel.focus-only .game-slot:not([data-focus-target]),
 .nfl-data-container .nfl-scroll-panel.focus-only .game-section-label,
-.nfl-data-container .nfl-scroll-panel.focus-only .game-group-time,
-.nfl-data-container .nfl-scroll-panel.focus-only .game-group-subtime,
+.nfl-data-container .nfl-scroll-panel.focus-only .game-group-subtime:not(:has(+ [data-focus-target])),
 .nfl-data-container .nfl-scroll-panel.focus-only .model-panel,
 .nfl-data-container .nfl-scroll-panel.focus-only .settings-panel,
 .nfl-data-container .nfl-scroll-panel.focus-only .last-updated-timer,
@@ -4890,11 +4970,10 @@ html[data-theme] .nfl-data-container .kickoff-bar {
   display: none !important;
 }
 
-/* the open game's section and day boxes stay see-through until everything is
-   back (otherwise, as a game closes, its box would show around it alone and
-   then jump to its full size when the rest comes back) */
-.nfl-data-container .nfl-scroll-panel.focus-only .game-section:has([data-focus-target])::before,
-.nfl-data-container .nfl-scroll-panel.focus-only .game-container:has([data-focus-target])::before {
+/* the open game's section box stays see-through until everything is back
+   (otherwise, as a game closes, its box would show around it alone and then
+   jump to its full size when the rest comes back) */
+.nfl-data-container .nfl-scroll-panel.focus-only .game-section:has([data-focus-target])::before {
   opacity: 0;
 }
 
@@ -6711,15 +6790,19 @@ img[src*='/teamlogos/nfl/'][src*='/lar.png'] {
 
 /* the weather line's sky / temperature and wind: how hard it rains (or
    snows) and blows during the game (gameConditions.js rainLevel, windLevel):
-   heavy red, mild yellow, light green */
+   heavy red, mild orange, light yellow, none white */
 .nfl-data-container .wx-heavy {
   color: #ff5a4f !important;
 }
 
 .nfl-data-container .wx-mild {
-  color: #f5c84b !important;
+  color: #ff9a3c !important;
 }
 
 .nfl-data-container .wx-light {
-  color: #4cd07d !important;
+  color: #f5c84b !important;
+}
+
+.nfl-data-container .wx-none {
+  color: #ffffff !important;
 }

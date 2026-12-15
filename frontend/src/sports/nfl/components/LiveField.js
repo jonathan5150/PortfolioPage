@@ -1,6 +1,46 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getTeamRingColors } from '../../shared/utils/teamColors';
+import { getTeamBorderColor, getTeamColor, getTeamRingColors, washOut } from '../../shared/utils/teamColors';
 import './LiveField.scss';
+
+// An end zone's two gradients, as a team cell's (getTeamBackgroundStyle with
+// bothSides): a grey base fading to a faint team colour at both ends, and the
+// washed team colour brightest in the middle, at the cells' 150-degree slant.
+const zoneShades = (team) => {
+  const color = getTeamColor(team);
+  if (!color) return null;
+  const washed = washOut(color, 0.1);
+  return { washed, faint: washed.replace(/[\d.]+\)$/, '0.2)') };
+};
+
+// The field box's border as one gradient (border-image: its left edge takes
+// the gradient's first colour, its right edge the last, top and bottom all of
+// it): each team's cell border colour along its end zone, grey between.
+// zoneFrac: an end zone's share of the field's width.
+const FIELD_BORDER = '#555';
+
+// A team cell's border is see-through, drawn over the cell's own team colour;
+// over the field's green it came out greener. This is the colour it shows on
+// an opened cell, made solid: the border over the cell's colour about where
+// the border runs (its washed team colour at ~68%, measured on PIT and JAX).
+const CELL_EDGE_SHADE = 0.68;
+const solidCellBorder = (team) => {
+  const border = getTeamBorderColor(team);
+  const color = getTeamColor(team);
+  const [r, g, b, a = 1] = (border.match(/[\d.]+/g) || []).map(Number);
+  if (!color || a >= 1) return border;
+  const under = (washOut(color, 0.1).match(/[\d.]+/g) || []).slice(0, 3).map((v) => Number(v) * CELL_EDGE_SHADE);
+  const mix = (top, i) => Math.round(top * a + under[i] * (1 - a));
+  return `rgb(${mix(r, 0)}, ${mix(g, 1)}, ${mix(b, 2)})`;
+};
+
+const zoneBorder = (game, zoneFrac) => {
+  const away = solidCellBorder(game.away?.team);
+  const home = solidCellBorder(game.home?.team);
+  // the end zone's edge, measured across the box's 2px borders
+  const at = `calc(2px + ${(zoneFrac * 100).toFixed(3)}% - ${(zoneFrac * 4).toFixed(3)}px)`;
+  const back = `calc(100% - 2px - ${(zoneFrac * 100).toFixed(3)}% + ${(zoneFrac * 4).toFixed(3)}px)`;
+  return `linear-gradient(90deg, ${away} 0, ${away} ${at}, ${FIELD_BORDER} ${at}, ${FIELD_BORDER} ${back}, ${home} ${back}, ${home} 100%) 1`;
+};
 
 // LIVE FIELD: under a live NFL game's team cells, a small football field
 // with each team's end zone, the line of scrimmage, the line to gain and the
@@ -37,7 +77,7 @@ const ARROW_Y = H / 2; // the middle row, between the two rows of words
 const ARROW_LEN = 36; // px
 const ARROW_H = 14;
 const ARROW_LOGO = 34; // drawn bigger than the arrow and cropped to its shape
-const ZONE_LOGO = 80; // each end zone's faded logo: on its side, bigger than the end zone and cropped
+const ZONE_LOGO = 34; // each end zone's logo: on its side, about half the field's height (cropped to the end zone)
 const ZONE_TEXT_MAX = 54; // the team name's longest run along the end zone (60 units)
 // per-team nudges for that logo, in field px (x: + is right, on the page),
 // for logos that sit off-centre in their image
@@ -173,7 +213,12 @@ const LiveField = ({ game, last = false, top = null, clock = null, play = null }
   if (!visible) return null;
 
   return (
-    <div className={`live-field ${last ? 'live-field-last' : ''}`}>
+    <div
+      className={`live-field ${last ? 'live-field-last' : ''}`}
+      // the box's border around each end zone (its back and its top and
+      // bottom edges) in that team cell's border colour, grey along the field
+      style={{ borderImage: zoneBorder(game, (ZONE * PX) / W) }}
+    >
       <svg ref={boxRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         {/* grass, in 10-yard stripes */}
         {Array.from({ length: 10 }, (_, i) => (
@@ -186,11 +231,47 @@ const LiveField = ({ game, last = false, top = null, clock = null, play = null }
             fill={i % 2 ? '#1f5a2c' : '#246533'}
           />
         ))}
-        {/* end zones in each team's colour */}
-        <rect x={0} y={FIELD_TOP} width={ZONE * PX} height={FIELD_BOTTOM - FIELD_TOP} fill={awayColor} opacity="0.85" />
-        <rect x={xOf(100)} y={FIELD_TOP} width={ZONE * PX} height={FIELD_BOTTOM - FIELD_TOP} fill={homeColor} opacity="0.85" />
-        {/* each end zone: the team's logo, on its side, very faint, and its
-            name over it in faint capitals, running along the end zone with
+        {/* end zones shaded like each team's cell: dark at both ends, the
+            team colour brightest in the middle */}
+        {[
+          ['away', 0],
+          ['home', xOf(100)],
+        ].map(([side, x]) => {
+          const shades = zoneShades(game[side]?.team);
+          const id = `${clip}-zone-${side}`;
+          const w = ZONE * PX;
+          const top = FIELD_TOP;
+          const h = FIELD_BOTTOM - FIELD_TOP;
+          // the cells' 150deg: down the end zone, leaning right
+          const vector = { x1: x, y1: top, x2: x + h * 0.577, y2: top + h, gradientUnits: 'userSpaceOnUse' };
+          if (!shades) {
+            const fallback = side === 'away' ? awayColor : homeColor;
+            return <rect key={side} x={x} y={top} width={w} height={h} fill={fallback} opacity="0.85" />;
+          }
+          return (
+            <g key={side}>
+              <defs>
+                <linearGradient id={`${id}-base`} {...vector}>
+                  <stop offset="0" stopColor={shades.faint} />
+                  <stop offset="0.5" stopColor="rgb(70,70,70)" />
+                  <stop offset="1" stopColor={shades.faint} />
+                </linearGradient>
+                <linearGradient id={`${id}-glow`} {...vector}>
+                  <stop offset="0.06" stopColor={shades.washed} stopOpacity="0" />
+                  <stop offset="0.5" stopColor={shades.washed} />
+                  <stop offset="0.94" stopColor={shades.washed} stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {/* the cell's dark card under its see-through ends, not grass */}
+              <rect x={x} y={top} width={w} height={h} fill="#1e1e1e" />
+              <rect x={x} y={top} width={w} height={h} fill={`url(#${id}-base)`} />
+              <rect x={x} y={top} width={w} height={h} fill={`url(#${id}-glow)`} />
+            </g>
+          );
+        })}
+        {/* each end zone: the team's logo, on its side, as strong as an
+            opened team cell's, and its name over it in solid white
+            capitals, running along the end zone with
             its bottom toward midfield, as painted on a real field */}
         {[
           ['away', (ZONE * PX) / 2, -90],
@@ -203,7 +284,7 @@ const LiveField = ({ game, last = false, top = null, clock = null, play = null }
           const size = Math.min(12, ZONE_TEXT_MAX / Math.max(1, name.length * 0.72));
           return (
             <g key={side}>
-              {/* the team's logo, super-sized and much fainter than a team
+              {/* the team's logo, as strong as an opened team
                   cell's, on its side, cropped to the end zone */}
               {logo && (
                 <>
@@ -269,8 +350,8 @@ const LiveField = ({ game, last = false, top = null, clock = null, play = null }
             {y > 50 ? 100 - y : y}
           </text>
         ))}
-        <line x1={xOf(0)} x2={xOf(0)} y1={FIELD_TOP} y2={FIELD_BOTTOM} stroke="#fff" strokeWidth="1" />
-        <line x1={xOf(100)} x2={xOf(100)} y1={FIELD_TOP} y2={FIELD_BOTTOM} stroke="#fff" strokeWidth="1" />
+        <line x1={xOf(0)} x2={xOf(0)} y1={FIELD_TOP} y2={FIELD_BOTTOM} stroke="#fff" strokeWidth="0.5" />
+        <line x1={xOf(100)} x2={xOf(100)} y1={FIELD_TOP} y2={FIELD_BOTTOM} stroke="#fff" strokeWidth="0.5" />
         {/* line of scrimmage (blue) and the line to gain (yellow) */}
         {spot !== null && hasDown && (
           <line x1={xOf(spot)} x2={xOf(spot)} y1={FIELD_TOP} y2={FIELD_BOTTOM} stroke="#3d8bff" strokeWidth="1.4" />

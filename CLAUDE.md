@@ -43,6 +43,8 @@
 - Dec 14 push 6 (main only): NFL PLAYER STATS > TDs (4th top button): every player with an anytime TD price, best odds first, each with his season's touchdowns as small bars and a count (`TdMiniBars`, `tdSeason`); STREAKS falls back to 3+ in a row when no one has 5+.
 - Dec 14 push 7 (main only): NFL team cells show bad weather from the kickoff forecast (rain / snow / storms, or wind 15+ mph; `WeatherFx.js`): the STORM look (Jonathan picked it from five), heavy slanted rain with splashes, a darker sky and lightning; snow as drifting dots; wind alone as gust lines; off on GRAPHICS > LOW and reduced motion.
 - Dec 14 push 8 (main only): weather is read over the whole game (kickoff to +3 h, `gameConditions.js`: worst sky, `rainLevel`, `windLevel` by the strongest wind); the weather line's sky / temperature and wind are red / yellow / green (heavy / mild / light); the storm effect follows those levels and shows on upcoming and live games only.
+- Dec 14 push 9 (main only): live field end zones like the team cells (`LiveField.js`): cell-style shading, logo as strong as an opened cell's but smaller (`ZONE_LOGO` 34), solid white name, the box's border in each team's cell border colour around its end zone (`zoneBorder` border-image, `solidCellBorder` makes the see-through cell border solid so it matches over the grass), thinner goal lines.
+- Dec 14 push 10 (main only): live and upcoming NFL games have one row above the cells (time | network left, temperature | wind right; their slot's time heading only shows STARTS IN); an opened game takes its day box along (heading, its row, the box's fill, and the breathing team ring now around the whole box: `.game-container::after`, colours copied by useGameFocus); the game slides straight to its final spot while the box fades and closes up round it (`.focus-gathering`, every sport: fixed a snap opening lower games). Weather colours white / yellow / orange / red (wind 10 / 15 / 20 mph); wind in 8 directions. NFL live polling: scoreboard 5 s, summary 8 s; ESPN proxy live edge cache 5 s.
 - `scripts/backtest/season/collect.js` fails to bundle: `entry.js` still imports `../../model-results/shim` (now `model-picks/shim`).
 - Nothing known broken.
 
@@ -62,7 +64,7 @@
 - The voice session still needs `start-voice.ps1` run by hand after a reboot or a server.js change (the dev-channel prompt is Jonathan's to answer); a panel restart button was tried and removed for that reason.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-14. Pushed to main: whole-game weather with red / yellow / green rain and wind; storm effect only before and during games.
+Last updated: 2026-12-14. Pushed to main: end zones like team cells, one info row for live / upcoming NFL games, day box goes with an opened game (no snap), 4-step weather colours, faster NFL live refresh.
 
 ## Deploy workflow: test first, then main
 
