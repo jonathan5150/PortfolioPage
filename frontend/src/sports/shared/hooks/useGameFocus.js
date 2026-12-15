@@ -401,15 +401,20 @@ const useGameFocus = ({ openKey, lineA, lineB, onClose, panelRef }) => {
         if (dayBox) {
           const keep = box.scrollTop;
           const now = slot.getBoundingClientRect().top - dayBox.getBoundingClientRect().top;
+          const tall = dayBox.getBoundingClientRect().height;
           slot.setAttribute('data-focus-target', '');
           box.classList.add('focus-only');
           box.scrollTop = 0;
           const above = slot.getBoundingClientRect().top - dayBox.getBoundingClientRect().top;
+          const alone = dayBox.getBoundingClientRect().height;
           spot = slot.getBoundingClientRect().top - box.getBoundingClientRect().top;
           box.classList.remove('focus-only');
           slot.removeAttribute('data-focus-target');
           box.scrollTop = keep;
-          gathered.current = now - above > 2;
+          // games above it in the box, or below it (the top game of a day:
+          // the box's fill and ring otherwise stayed as long as the whole day
+          // while it slid, then snapped short; Dec 14)
+          gathered.current = now - above > 2 || tall - alone > 2;
           if (gathered.current) box.classList.add('focus-gathering');
         }
         const top = Math.max(

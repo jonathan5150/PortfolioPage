@@ -66,3 +66,13 @@ export const groupByDay = (games, { byHour = false } = {}) => {
   );
   return out;
 };
+
+// The day heading's right-hand word: TODAY / N DAYS FROM NOW..., but LIVE or
+// FINAL while one of its games is open and live or over (Dec 14).
+export const dayWhen = (day, openGameId) => {
+  const open = openGameId ? day.slots.flatMap((slot) => slot.games).find((g) => g.id === openGameId) : null;
+  const state = open?.status?.state;
+  if (state === 'in') return 'LIVE';
+  if (state === 'post') return 'FINAL';
+  return day.when;
+};

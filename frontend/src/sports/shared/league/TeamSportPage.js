@@ -3,6 +3,7 @@ import { restartLiveSweep } from '../utils/syncPulse';
 import { SHOW_SCOREBOARDS_DEFAULT } from '../utils/scoreboards';
 import { resetWinChanceReveals } from '../components/WinChanceTrace';
 import SlotTime from '../components/SlotTime';
+import DayWhen from '../components/DayWhen';
 import GameInfoRow from '../components/GameInfoRow';
 import { useFakeLiveGames } from '../fakeLive/useFakeLive';
 import { onOverlay } from '../utils/overlay';
@@ -10,7 +11,7 @@ import FitText from '../components/FitText';
 import SportSwitcher from '../components/SportSwitcher';
 import DayCalendar from '../components/DayCalendar';
 import { relativeDay } from '../utils/relativeDay';
-import { groupByDay } from '../utils/dayGroups';
+import { dayWhen, groupByDay } from '../utils/dayGroups';
 import SlideOpen from '../components/SlideOpen';
 import LastUpdated from '../components/LastUpdated';
 import usePersistentState, { readPreference } from '../hooks/usePersistentState';
@@ -556,7 +557,7 @@ const TeamSportPage = ({ lg }) => {
                               <div key={d.key} className="game-container game-group">
                                 <div className="game-group-time">
                                   <span>{d.label}</span>
-                                  {d.when && <span className="game-group-when">{d.when}</span>}
+                                  <DayWhen word={dayWhen(d, openGameId)} />
                                 </div>
                                 {d.slots.map((slot) => (
                                   <React.Fragment key={slot.key}>

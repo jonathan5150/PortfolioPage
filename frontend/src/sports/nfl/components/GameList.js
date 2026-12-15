@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { restartLiveSweep } from '../../shared/utils/syncPulse';
 import { resetWinChanceReveals } from '../../shared/components/WinChanceTrace';
+import DayWhen from '../../shared/components/DayWhen';
 import GameInfoRow from '../../shared/components/GameInfoRow';
-import { groupByDay } from '../../shared/utils/dayGroups';
+import { dayWhen, groupByDay } from '../../shared/utils/dayGroups';
 import SlotTime from '../../shared/components/SlotTime';
 import NflNavbar from './NflNavbar';
 import GameCard from './GameCard';
@@ -435,7 +436,7 @@ const GameList = ({
                       <div key={day.key} className="game-container game-group">
                         <div className="game-group-time">
                           <span>{day.label}</span>
-                          {day.when && <span className="game-group-when">{day.when}</span>}
+                          <DayWhen word={dayWhen(day, openGameId)} />
                         </div>
                         {day.slots.map((slot) => (
                           <React.Fragment key={slot.key}>
