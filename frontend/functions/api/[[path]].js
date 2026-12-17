@@ -10,6 +10,8 @@
 //   PUT  /api/prefs          { prefs: { key: value | null } }   save (null removes)
 //   GET  /api/model-results/<league>?key=<grades key>   every stored graded game
 //   GET  /api/model-picks/<league>?key=<grades key>&ids=<id,id,...>   stored picks (up to 50 games)
+//   GET  /api/prop-lines/<league>                     what's stored of the league's player prop lines
+//   GET  /api/prop-lines/<league>?athlete=<id>&limit=<n>   one player's stored lines, newest first
 //
 // Road trips (/roadtrip), in the trips database with their own sign-in cookie:
 //   GET  /api/trips/auth/me, POST /api/trips/auth/signup | login | logout
@@ -497,6 +499,78 @@ const modelPicks = async (db, request, waitUntil, lg) => {
   });
 };
 
+// ---------- player prop lines ----------
+//
+// DraftKings' player prop lines for every NFL, NBA, MLB and NHL game, stored
+// by the hourly job (scripts/model-picks/propLines.js, schema
+// migrations/0005_prop_lines.sql) in the live database, so a player's past
+// games can be checked against the line he had in each. PROPS_DB is the live
+// database on the test site; the live site uses DB.
+
+const PROP_LEAGUES = new Set(['nfl', 'nba', 'mlb', 'nhl']);
+const ATHLETE_ID = /^\d{1,12}$/;
+const MAX_PROP_GAMES = 400;
+
+// { league, athlete, games: [{ gameId, date, final, lines }] }, newest first.
+// lines: { typeId: [[target, price], ...] } (a third value 1: the line it
+// opened at, where the closing line wasn't kept, then ESPN's last line and
+// price), read with propsFromPairs;
+// final: false while it's only a pregame snapshot. With no athlete, how much
+// is stored: games looked at, games with lines, final ones, ones with prices,
+// player rows, markets and how many of them are opening lines, the first and
+// last game, and how far back the fill of past games has got.
+const propLines = async (db, request, waitUntil, lg) => {
+  if (!PROP_LEAGUES.has(lg)) return fail(400, 'Unknown league.');
+  const url = new URL(request.url);
+  const athlete = url.searchParams.get('athlete');
+  if (athlete === null) {
+    return edgeCached(request, waitUntil, 600, async () => {
+      const [games, backfill] = await db.batch([
+        db
+          .prepare(
+            `SELECT COUNT(*) AS games, SUM(players > 0) AS withLines, SUM(final) AS final, SUM(priced) AS priced,
+             SUM(players) AS rows, SUM(markets) AS markets, SUM(opening) AS opening,
+             MIN(game_date) AS first, MAX(game_date) AS last FROM prop_games WHERE league = ?`,
+          )
+          .bind(lg),
+        db.prepare('SELECT day, done FROM prop_backfill WHERE league = ?').bind(lg),
+      ]);
+      const g = games.results?.[0] || {};
+      const b = backfill.results?.[0];
+      const n = (v) => Number(v) || 0;
+      return JSON.stringify({
+        league: lg,
+        games: n(g.games),
+        withLines: n(g.withLines),
+        final: n(g.final),
+        priced: n(g.priced),
+        rows: n(g.rows),
+        markets: n(g.markets),
+        opening: n(g.opening),
+        first: g.first || null,
+        last: g.last || null,
+        backfill: b ? (n(b.done) ? 'done' : `next day ${b.day}`) : 'not started',
+      });
+    });
+  }
+  if (!ATHLETE_ID.test(athlete)) return fail(400, 'Unknown player.');
+  const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 60, 1), MAX_PROP_GAMES);
+  return edgeCached(request, waitUntil, 300, async () => {
+    const { results } = await db
+      .prepare(
+        'SELECT game_id, game_date, lines, final FROM prop_lines WHERE league = ? AND athlete_id = ? ORDER BY game_date DESC LIMIT ?',
+      )
+      .bind(lg, athlete, limit)
+      .all();
+    // the stored JSON goes out as it is
+    const parts = (results || []).map(
+      (r) =>
+        `{"gameId":${JSON.stringify(r.game_id)},"date":${JSON.stringify(r.game_date || null)},"final":${Number(r.final) === 1},"lines":${r.lines}}`,
+    );
+    return `{"league":"${lg}","athlete":${JSON.stringify(athlete)},"games":[${parts.join(',')}]}`;
+  });
+};
+
 // ---------- road trips ----------
 //
 // A trip is saved whole (data is the trip as JSON). version is the version the
@@ -620,6 +694,18 @@ export async function onRequest({ request, params, env, waitUntil }) {
       return await read(env.DB, request, waitUntil || (() => {}), parts[1]);
     } catch (error) {
       console.error('model picks error', error);
+      return fail(500, 'Something went wrong. Try again.');
+    }
+  }
+  if (parts[0] === 'prop-lines' && parts.length === 2) {
+    if (request.method !== 'GET') return fail(405, 'Not allowed.');
+    const db = env.PROPS_DB || env.DB;
+    if (!db) return fail(503, 'Prop lines are not set up on this copy of the site yet.');
+    try {
+      return await propLines(db, request, waitUntil || (() => {}), parts[1]);
+    } catch (error) {
+      if (/no such table/i.test(String(error?.message))) return fail(503, 'No prop lines stored yet.');
+      console.error('prop lines error', error);
       return fail(500, 'Something went wrong. Try again.');
     }
   }

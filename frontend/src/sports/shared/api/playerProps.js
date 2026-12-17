@@ -28,45 +28,112 @@ const price = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 const athleteOf = (item) => String(item?.athlete?.$ref || '').match(/athletes\/(\d+)/)?.[1] || null;
-const targetOf = (item) => {
-  const t = item?.current?.target?.value ?? item?.odds?.total?.value;
+// "2+" -> 2; missing -> null
+const numberOf = (t) => {
   const n = Number(String(t ?? '').replace('+', ''));
   return t === undefined || t === null || t === '' || !Number.isFinite(n) ? null : n;
 };
+const targetOf = (item) => numberOf(item?.current?.target?.value ?? item?.odds?.total?.value);
 
-// items -> { athleteId: { typeId: { line, over, under, atLeast? } } }
-// atLeast: a "1+" (or "2+") market's number: the chart draws its line there,
-// at the height of a bar that just makes it, rather than half a point under
-export const parsePropBets = (items) => {
-  const groups = new Map();
-  (items || []).forEach((item) => {
-    const id = athleteOf(item);
-    const type = item?.type?.id;
-    if (!id || !type) return;
-    const key = `${id}|${type}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push({ target: targetOf(item), price: price(item?.odds?.american?.value) });
-  });
+// one feed entry -> { athlete, type, target, price, openTarget, openPrice,
+// updated (ms) }, or null. ESPN keeps updating a game's entries while it's
+// played (DraftKings' in-game lines), so on a finished game only an entry not
+// updated after the start still holds its pregame line; open is the line it
+// opened at.
+export const propEntry = (item) => {
+  const athlete = athleteOf(item);
+  const type = item?.type?.id;
+  if (!athlete || !type) return null;
+  return {
+    athlete,
+    type: String(type),
+    target: targetOf(item),
+    price: price(item?.odds?.american?.value),
+    openTarget: numberOf(item?.open?.target?.value ?? item?.odds?.total?.open),
+    openPrice: price(item?.odds?.american?.open),
+    updated: Date.parse(item?.lastUpdated || '') || null,
+  };
+};
+
+// items -> { athleteId: { typeId: [[target, price], ...] } }, in the feed's
+// order (an over/under's over first). This is also the form the hourly job
+// stores each game's lines in (scripts/model-picks/propLines.js, table
+// prop_lines), so they can be read back the same way (propsFromPairs).
+export const groupPropBets = (items) => {
   const out = {};
-  groups.forEach((list, key) => {
-    const [id, type] = key.split('|');
-    let prop = null;
-    const targets = [...new Set(list.map((x) => x.target))];
-    if (list.length === 2 && targets.length === 1 && targets[0] !== null) {
-      // an over/under: over first
-      prop = { line: targets[0], over: list[0].price, under: list[1].price };
-    } else if (targets.every((t) => t === null)) {
-      // a yes/no "to score" market: an over half a point (1+ on the chart)
-      prop = { line: 0.5, atLeast: 1, over: list[0].price, under: null };
-    } else {
-      // milestones: the lowest target, as an over just under it
-      const lowest = list.filter((x) => x.target !== null).sort((a, b) => a.target - b.target)[0];
-      prop = { line: lowest.target - 0.5, atLeast: lowest.target, over: lowest.price, under: null, milestone: true };
-    }
-    if (!out[id]) out[id] = {};
-    out[id][type] = prop;
+  (items || []).forEach((item) => {
+    const e = propEntry(item);
+    if (!e) return;
+    if (!out[e.athlete]) out[e.athlete] = {};
+    if (!out[e.athlete][e.type]) out[e.athlete][e.type] = [];
+    out[e.athlete][e.type].push([e.target, e.price]);
   });
   return out;
+};
+
+// one athlete's [[target, price], ...] for one type -> { line, over, under, atLeast? }
+// (a stored pair's third value, 1, marks an opening line: opening: true; any
+// values after it are ignored)
+// atLeast: a "1+" (or "2+") market's number: the chart draws its line there,
+// at the height of a bar that just makes it, rather than half a point under
+export const propOfPairs = (pairs) => {
+  const list = (pairs || []).map(([target, p]) => ({ target, price: p }));
+  if (!list.length) return null;
+  const opening = (pairs || []).some((x) => x[2] === 1) ? { opening: true } : {};
+  const targets = [...new Set(list.map((x) => x.target))];
+  if (list.length === 2 && targets.length === 1 && targets[0] !== null) {
+    // an over/under: over first
+    return { line: targets[0], over: list[0].price, under: list[1].price, ...opening };
+  }
+  if (targets.every((t) => t === null)) {
+    // a yes/no "to score" market: an over half a point (1+ on the chart)
+    return { line: 0.5, atLeast: 1, over: list[0].price, under: null, ...opening };
+  }
+  // milestones: the lowest target, as an over just under it
+  const lowest = list.filter((x) => x.target !== null).sort((a, b) => a.target - b.target)[0];
+  return { line: lowest.target - 0.5, atLeast: lowest.target, over: lowest.price, under: null, milestone: true, ...opening };
+};
+
+// one athlete's stored lines ({ typeId: pairs }) -> { typeId: prop }, the
+// shape propFor reads
+export const propsFromPairs = (byType) => {
+  const out = {};
+  Object.entries(byType || {}).forEach(([type, pairs]) => {
+    const prop = propOfPairs(pairs);
+    if (prop) out[type] = prop;
+  });
+  return out;
+};
+
+// items -> { athleteId: { typeId: { line, over, under, atLeast? } } }
+export const parsePropBets = (items) => {
+  const out = {};
+  Object.entries(groupPropBets(items)).forEach(([id, byType]) => {
+    out[id] = propsFromPairs(byType);
+  });
+  return out;
+};
+
+export const PROP_LEAGUES = Object.keys(PATHS);
+
+// every DraftKings prop entry ESPN lists for a game (pages of 1,000), raw;
+// throws when ESPN can't be reached (a game it has none for is an empty list)
+export const fetchPropItems = async (lg, eventId, { maxPages = 4, timeoutMs = 20000 } = {}) => {
+  const base = `https://sports.core.api.espn.com/v2/sports/${PATHS[lg]}/events/${eventId}/competitions/${eventId}/odds/100/propBets`;
+  let first;
+  try {
+    first = await fetchJson(`${base}?limit=1000`, { ttlMs: 0, timeoutMs });
+  } catch (error) {
+    if (error?.status === 404) return [];
+    throw error;
+  }
+  const pages = Math.min(Number(first?.pageCount) || 1, maxPages);
+  const rest = await Promise.all(
+    Array.from({ length: pages - 1 }, (_, i) =>
+      fetchJson(`${base}?limit=1000&page=${i + 2}`, { ttlMs: 0, timeoutMs }).then((j) => j?.items || []),
+    ),
+  );
+  return [...(first?.items || []), ...rest.flat()];
 };
 
 // one game's lines, kept parsed (the raw feed is up to ~1 MB for an NFL game)

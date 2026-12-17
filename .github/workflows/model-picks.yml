@@ -65,3 +65,34 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           D1_DATABASE_ID: ${{ matrix.database }}
         run: node scripts/model-picks/run.js --minutes=40 ${{ inputs.backfill && '--backfill' || '' }}
+
+  # Player prop lines: every NFL / NBA / MLB / NHL game's DraftKings lines (a
+  # pregame snapshot, then the final lines once it's over), and past games as
+  # far back as ESPN keeps them, newest first, into the live database only
+  # (the test site reads them from there). See
+  # frontend/scripts/model-picks/propLines.js.
+  prop-lines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: prop-lines
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Record player prop lines (live)
+        working-directory: frontend
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          D1_DATABASE_ID: 38414b3a-bc74-4195-8a3a-2494c2c2969f
+        run: node scripts/model-picks/run.js --props --minutes=20

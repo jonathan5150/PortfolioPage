@@ -6,6 +6,12 @@
 // src/sports/shared/api/modelGrading.js).
 //
 //   node scripts/model-picks/run.js [--leagues=nfl,nba,mlb,nhl,ufc] [--minutes=40] [--backfill] [--dry]
+//   node scripts/model-picks/run.js --props [--leagues=...] [--minutes=20] [--past=100] [--dry]
+//
+// --props records player prop lines instead (propLines.js; the live database
+// only): every game's DraftKings lines (a pregame snapshot, then the final
+// lines), and past games as far back as ESPN keeps them, up to --past of them
+// a league a run.
 //
 // Needs CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (a token with D1 edit) and
 // D1_DATABASE_ID (the database to fill: the live or the test one). --dry (or
@@ -63,6 +69,9 @@ const turn = async () => {
 };
 const d1 = {
   calls: 0,
+  rowsRead: 0,
+  rowsWritten: 0,
+  size: null, // the database's size in bytes after the last write
   async query(sql, params = []) {
     const url = `https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${database}/query`;
     for (let attempt = 1; ; attempt += 1) {
@@ -79,7 +88,13 @@ const d1 = {
         });
         // eslint-disable-next-line no-await-in-loop
         const json = await response.json().catch(() => null);
-        if (json?.success) return json.result?.[0]?.results || [];
+        if (json?.success) {
+          const meta = json.result?.[0]?.meta || {};
+          d1.rowsRead += Number(meta.rows_read) || 0;
+          d1.rowsWritten += Number(meta.rows_written) || 0;
+          if (Number(meta.size_after)) d1.size = Number(meta.size_after);
+          return json.result?.[0]?.results || [];
+        }
         const why = JSON.stringify(json?.errors || response.status);
         limited = response.status === 429;
         if (attempt >= 5 || (response.status >= 400 && response.status < 500 && !limited)) {
@@ -106,6 +121,19 @@ const main = async () => {
   // eslint-disable-next-line global-require, import/no-dynamic-require
   const app = require(process.env.MODEL_PICKS_BUNDLE || (await bundle()));
   const deadline = started + minutes * 60 * 1000;
+  const d1Stats = () => ({
+    d1: d1.calls,
+    rowsRead: d1.rowsRead,
+    rowsWritten: d1.rowsWritten,
+    ...(d1.size ? { dbMB: Math.round(d1.size / 1e5) / 10 } : {}),
+  });
+  if (flag('props')) {
+    const past = Number(opt('past', '')) || undefined;
+    const out = await app.recordPropLines({ db: dry ? null : d1, leagues, deadline, backfillGames: past, log });
+    log(`done in ${Math.round((Date.now() - started) / 1000)}s`, JSON.stringify({ ...app.stats(), ...d1Stats() }));
+    if (Object.values(out).every((r) => r.error)) process.exitCode = 1;
+    return;
+  }
   let failed = 0;
   for (const lg of leagues) {
     try {
@@ -116,7 +144,7 @@ const main = async () => {
       log(`${lg}: failed (${error.message})`);
     }
   }
-  log(`done in ${Math.round((Date.now() - started) / 1000)}s`, JSON.stringify({ ...app.stats(), d1: d1.calls }));
+  log(`done in ${Math.round((Date.now() - started) / 1000)}s`, JSON.stringify({ ...app.stats(), ...d1Stats() }));
   if (failed === leagues.length) process.exitCode = 1;
 };
 

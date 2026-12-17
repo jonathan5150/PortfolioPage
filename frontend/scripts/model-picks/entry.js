@@ -247,3 +247,6 @@ export const runLeague = async (lg, { db = null, dry = false, backfill = false, 
 
 export const LEAGUES = Object.keys(GRADES_KEYS);
 export const stats = () => globalThis.__precomputeStats;
+
+// player prop lines (run.js --props): see propLines.js
+export { recordPropLines } from './propLines';
