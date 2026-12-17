@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useAsyncData from '../hooks/useAsyncData';
 import TeamToggle from './TeamToggle';
 import { fmtOdds } from '../api/betting';
@@ -992,7 +992,10 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   else if (!player) body = <div className="bet-message small">No players listed for this game yet.</div>;
   else {
     let card = null;
-    if (stat?.extra) card = extra.player(player);
+    // the NFL's TD card comes keyed by the player's id: kept in a fragment of
+    // its own, so it can't clash with the season rows' key beside it (two
+    // siblings with one key left every earlier player's season rows behind)
+    if (stat?.extra) card = <Fragment key={`${player.id}-${stat.key}`}>{extra.player(player)}</Fragment>;
     else if (stat) {
       card = (
         <PlayerCard
@@ -1022,7 +1025,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
             <span className="prop-select-caret" aria-hidden="true" />
           </div>
         </div>
-        <PlayerSeasons key={player.id} lg={lg} game={game} player={player} />
+        <PlayerSeasons key={`seasons-${player.id}`} lg={lg} game={game} player={player} />
         {statOptions.length > 0 && (
           <div className="prop-pickers">
             <div className="prop-select-wrap">
