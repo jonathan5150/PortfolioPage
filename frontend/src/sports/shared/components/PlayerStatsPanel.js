@@ -94,6 +94,22 @@ const Headshot = ({ lg, player, team, size = '' }) => (
 
 // ---------- the chart ----------
 
+// A chart's box. Up to 10 games share its width; more (a live game's bar
+// after the last 10, a long PATTERNS run) keep the usual 10-game width each
+// and slide sideways, like each team's win / loss blocks: the bars and their
+// labels move as one piece, and it opens on the newest games at the right
+// (see .prop-chart.scrolls in sports.scss).
+export const ChartFrame = ({ count, className = '', children }) =>
+  count > LAST ? (
+    <div className={`prop-chart scrolls ${className}`}>
+      <div className="prop-chart-scroll">
+        <div className="prop-chart-track">{children}</div>
+      </div>
+    </div>
+  ) : (
+    <div className={`prop-chart ${className}`}>{children}</div>
+  );
+
 // The last games as bars, oldest on the left: the number over each bar, the
 // date and opponent under it; gold above the line, grey under it (gold for
 // all with no line). The line runs dotted across at its height.
@@ -120,16 +136,13 @@ export const PropChart = ({
   const drawAt = has(atLeast) ? atLeast : line;
   const top = Math.max(1, drawAt ?? 0, ...values) * 1.18;
   const pct = (v) => `${Math.max(0, Math.min(100, (v / top) * 100))}%`;
-  // the line's number sits at its right end, over the last bar (the last two
-  // when the chart has 17 or more): when a value there ends near the line the
-  // number would hide it, so the number fades out and back now and then
+  // the line's number sits at its right end, over the last bar: when a value
+  // there ends near the line the number would hide it, so the number fades
+  // out and back now and then
   const covers =
-    line !== null &&
-    line !== undefined &&
-    values.some((v, i) => i >= games.length - (games.length > 16 ? 2 : 1) && Math.abs(v - drawAt) / top < 0.14);
+    line !== null && line !== undefined && values.length > 0 && Math.abs(values[values.length - 1] - drawAt) / top < 0.14;
   return (
-    // more than 10 games (a long PATTERNS run): smaller numbers and labels
-    <div className={`prop-chart ${doneGames(games).length > LAST ? 'dense' : ''}`}>
+    <ChartFrame count={games.length}>
       <div className="prop-chart-bars">
         {line !== null && line !== undefined && (
           <div className="prop-chart-line" style={{ bottom: pct(drawAt) }}>
@@ -171,7 +184,7 @@ export const PropChart = ({
           </div>
         ))}
       </div>
-    </div>
+    </ChartFrame>
   );
 };
 

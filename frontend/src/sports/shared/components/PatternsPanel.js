@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import SlideOpen from './SlideOpen';
 import useAsyncData from '../hooks/useAsyncData';
-import { EvidenceNotes, PatternCard, PatternVerdict, VerdictLabel } from './PlayerStatsPanel';
+import { ChartFrame, EvidenceNotes, PatternCard, PatternVerdict, VerdictLabel } from './PlayerStatsPanel';
 import { fmtOdds } from '../api/betting';
 import { getTeamBorderColor } from '../utils/teamColors';
 import { MARKET_LABEL, dayPatternsKey, loadDayPatterns, teamPatternWords } from '../api/dayPatterns';
@@ -51,7 +51,7 @@ const MarginChart = ({ games, market, currentId = null }) => {
   const most = Math.max(1, ...values.map((v) => Math.abs(v)));
   const height = (v) => (yesNo ? SPREAD_BAR : (Math.abs(v) / most) * 36); // % of the chart, from the middle
   return (
-    <div className={`prop-chart margin-chart ${games.length > LAST ? 'dense' : ''}`}>
+    <ChartFrame count={games.length} className="margin-chart">
       <div className="prop-chart-bars margin-bars">
         <div className="margin-mid" />
         {games.map((g, i) => {
@@ -90,7 +90,7 @@ const MarginChart = ({ games, market, currentId = null }) => {
           </div>
         ))}
       </div>
-    </div>
+    </ChartFrame>
   );
 };
 

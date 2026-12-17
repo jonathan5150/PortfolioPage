@@ -6784,10 +6784,6 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   color: #15130f;
 }
 
-.nfl-data-container .margin-chart.dense .margin-mark {
-  font-size: 9px;
-}
-
 .nfl-data-container .margin-value {
   position: absolute;
   left: 0;
@@ -6940,21 +6936,35 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   text-align: center;
 }
 
-/* a chart of more than 10 games (a long PATTERNS run, up to 20) */
-.nfl-data-container .prop-chart.dense .prop-chart-bars,
-.nfl-data-container .prop-chart.dense .prop-chart-labels {
-  gap: 2px;
+/* a chart of more than 10 games (a live game's bar after the last 10, a long
+   PATTERNS run): every column keeps the width it has when 10 fill the box
+   (the scroller measures itself: container units) and the rest slide
+   sideways, bars and labels together, like each team's win / loss blocks.
+   The scroller runs right to left, so it opens on the newest games flush
+   against its right edge; the track inside reads left to right. */
+.nfl-data-container .prop-chart-scroll {
+  container-type: inline-size;
+  direction: rtl;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
 
-.nfl-data-container .prop-chart.dense .prop-chart-value {
-  font-size: 8px;
+.nfl-data-container .prop-chart-scroll::-webkit-scrollbar {
+  display: none;
 }
 
-.nfl-data-container .prop-chart.dense .prop-chart-label span {
-  overflow: hidden;
-  font-size: 6.5px;
-  letter-spacing: 0;
-  white-space: nowrap;
+.nfl-data-container .prop-chart-track {
+  direction: ltr;
+  width: max-content;
+  min-width: 100%;
+}
+
+.nfl-data-container .prop-chart.scrolls .prop-chart-col,
+.nfl-data-container .prop-chart.scrolls .prop-chart-label {
+  flex: 0 0 calc((100cqw - 9 * 3px) / 10);
 }
 
 .nfl-data-container .prop-chart-label.current .td-history-date {
