@@ -79,7 +79,7 @@
 - The voice session still needs `start-voice.ps1` run by hand after a reboot or a server.js change (the dev-channel prompt is Jonathan's to answer); a panel restart button was tried and removed for that reason.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-18. Pushed: TDs' ALL / TD PARLAY / LONGSHOTS boxed like CHARTS; CHARTS' menu as one row of four; grey result corner for a pushed line pick (grade P) on LINES, every sport (Betting.js `GRADE_CORNER`, TeamPanels.js); before that YOURS / MODEL, RESET TO MODEL, dev-only DEV tag.
+Last updated: 2026-12-18. Pushed: no explanation paragraphs under PARLAY / TD PARLAY / LONGSHOTS (the short picks note stays); TDs' ALL / TD PARLAY / LONGSHOTS boxed like CHARTS; CHARTS' menu as one row of four; grey result corner for a pushed line pick (grade P) on LINES, every sport (Betting.js `GRADE_CORNER`, TeamPanels.js); before that YOURS / MODEL, RESET TO MODEL, dev-only DEV tag.
 
 ## Deploy workflow: work on `staging`, push to main
 

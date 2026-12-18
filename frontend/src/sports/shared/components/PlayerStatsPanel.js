@@ -909,14 +909,6 @@ const ParlayPicks = ({ lg, game, boxData, boxLoaded, teamSide }) => {
           )
         }
       />
-      <div className="suggest-intro">
-        Built from DraftKings' lines and the game's moneyline, spread and total, weighed against each player's
-        games: the season and the last two years first, then this matchup, their role and the lines' team totals.
-        Mostly overs: one under at most, and only a very likely one. A hot streak isn't a reason; a player overdue for
-        his own rate (DUE) is. It opens at 4 legs and +1000 or longer, one leg a player, spread over both teams
-        {lg === 'nfl' ? ', with one anytime touchdown scorer' : ''}; then it's yours to swap, add to or cut down. Tap a
-        leg for its chart and reasons. Once the game is final the slip is sealed. Not betting advice.
-      </div>
     </div>
   );
 };

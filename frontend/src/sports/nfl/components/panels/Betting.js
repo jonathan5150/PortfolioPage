@@ -28,7 +28,7 @@ import useGameSummary from '../../hooks/useGameSummary';
 import TeamStatsCompare from '../../../shared/components/TeamStatsCompare';
 import PlayerStatsPanel, { PropChart, SeasonRow, didNotPlay } from '../../../shared/components/PlayerStatsPanel';
 import Parlay, { FactRows } from '../../../shared/components/Parlay';
-import { LONGSHOTS, LONGSHOT_MIN, TD_PARLAY_MIN } from '../../../shared/api/parlay';
+import { LONGSHOTS, TD_PARLAY_MIN } from '../../../shared/api/parlay';
 import { loadParlaySet, setNote } from '../../../shared/api/parlaySets';
 import { loadTdExtras, tdEntriesOf } from '../../../shared/api/tdEntries';
 import NoBoxScoreYet from '../../../shared/components/NoBoxScoreYet';
@@ -756,13 +756,6 @@ const TdParlay = ({ game, teamSide, boxData, boxLoaded }) => {
           />
         )}
       />
-      <div className="suggest-intro">
-        Realistic anytime touchdown legs, +600 or shorter, we're surest of for good reasons: his touchdown rate this
-        season and last, his workload, a revenge game, a proven scorer gone quiet, the points the lines expect his team
-        to score and the defense he faces. Spread out: two a team at most, never two at one position from the same team.
-        It opens at 3 legs and +1000 or longer; then it's yours to swap, add to or cut down. Tap a leg for his
-        touchdowns and the reasons. Once the game is final the slip is sealed. Not betting advice.
-      </div>
     </div>
   );
 };
@@ -809,12 +802,6 @@ const TdLongshots = ({ game, teamSide, boxData, boxLoaded }) => {
         />
       ))}
       <div className="parlay-note">{setNote(set, game)}</div>
-      <div className="suggest-intro">
-        Separate bets, not a parlay: each is priced long (+{LONGSHOT_MIN} or longer) and picked for value and for a
-        reason he could score this week (a revenge game, a big scorer last season gone quiet, no touchdown yet though his
-        price says he should, yards without touchdowns, his workload, his games against this defense). Most longshots
-        miss; the value is in the price. Tap one for his touchdowns and the reasons. Not betting advice.
-      </div>
     </div>
   );
 };
