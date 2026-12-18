@@ -216,7 +216,8 @@ const teamPillStyle = (team) => {
   return { background: fill, color: '#ffffff' };
 };
 
-const GRADE_TITLE = { W: 'The pick was right', L: 'The pick was wrong' };
+const GRADE_TITLE = { W: 'The pick was right', L: 'The pick was wrong', P: 'A push: the bet comes back' };
+const GRADE_CORNER = { W: 'right', L: 'wrong', P: 'dnp' };
 
 const PickLine = ({ pick, leg, game, grade }) => {
   if (!pick) return null;
@@ -236,10 +237,9 @@ const PickLine = ({ pick, leg, game, grade }) => {
           {pick.odds}
         </span>
       )}
-      {/* finished games: green corner when the pick was right, red when wrong */}
-      {(grade === 'W' || grade === 'L') && (
-        <span className={`pick-result ${grade === 'W' ? 'right' : 'wrong'}`} title={GRADE_TITLE[grade]} />
-      )}
+      {/* finished games: green corner when the pick was right, red when
+          wrong, grey for a push (as for a player who didn't play) */}
+      {GRADE_CORNER[grade] && <span className={`pick-result ${GRADE_CORNER[grade]}`} title={GRADE_TITLE[grade]} />}
     </Holdable>
   );
 };

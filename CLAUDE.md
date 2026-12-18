@@ -79,7 +79,7 @@
 - The voice session still needs `start-voice.ps1` run by hand after a reboot or a server.js change (the dev-channel prompt is Jonathan's to answer); a panel restart button was tried and removed for that reason.
 - Try the voice rework on the phone (it was tested in the PC browser).
 
-Last updated: 2026-12-18. Pushed: YOURS / MODEL whenever a slip is edited (MODEL read only), RESET TO MODEL; a small DEV after STATS GUIDE on the dev server only (`TitleText.js`).
+Last updated: 2026-12-18. Pushed: grey result corner for a pushed line pick (grade P) on LINES, every sport (Betting.js `GRADE_CORNER`, TeamPanels.js); before that YOURS / MODEL, RESET TO MODEL, dev-only DEV tag.
 
 ## Deploy workflow: work on `staging`, push to main
 

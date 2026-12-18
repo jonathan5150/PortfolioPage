@@ -156,7 +156,10 @@ const PickCard = ({ pick, game, grade, leg }) => {
       </span>
       <span className="pick-because">{pick.summary}</span>
       {pick.odds && <span className="pick-odds">{pick.odds}</span>}
-      {(grade === 'W' || grade === 'L') && <span className={`pick-result ${grade === 'W' ? 'right' : 'wrong'}`} />}
+      {/* a push: grey, as for a player who didn't play */}
+      {(grade === 'W' || grade === 'L' || grade === 'P') && (
+        <span className={`pick-result ${grade === 'W' ? 'right' : grade === 'L' ? 'wrong' : 'dnp'}`} />
+      )}
     </Holdable>
   );
 };
