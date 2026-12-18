@@ -7,7 +7,7 @@
 **How to run it:**
 - `npm --prefix frontend start` → dev server on 127.0.0.1:3000 (or the `frontend` entry in `.claude/launch.json`). `npm test`, `npm run build` as usual.
 - Phone preview: Tailscale Serve (tailnet only) → dev gateway on 127.0.0.1:3099 → dev server. The gateway (`tools/dev-gateway/`, `install.ps1` / `-Uninstall`) starts the dev server when the page is opened and it isn't running; it starts at Windows logon. `frontend/scripts/phone-preview.ps1` prints the phone address.
-- Voice panel: `tools\claude-voice\start-voice.ps1` in a terminal (Serve path `/__claude-voice` → 127.0.0.1:8790). Token and settings in `tools/claude-voice/config.json` and `frontend/.env.development.local`, both git-ignored.
+- Voice panel: `tools\claude-voice\start-voice.ps1` in a terminal (Serve path `/__claude-voice` → 127.0.0.1:8790). Token and settings in `tools/claude-voice/config.json` and `frontend/.env.development.local`, both git-ignored. The panel shows only over Tailscale, not when the dev server is opened as localhost / 127.0.0.1 on the PC (`src/index.js`).
 - Optional local API: `wrangler pages dev` on 8788.
 
 **Current state:**
@@ -54,6 +54,7 @@
 - Dec 15 push 2 (main only): SETTINGS > PATTERNS is now ALL GAMES: STREAKS / HOT / COLD / PATTERNS buttons in one row, each the top 15 across the day's / week's games shown (`PatternsPanel.js`; one shared look, `loadDayPatterns`, also runs `findAllRuns` per game, 12 best-known players; `keepRuns` merges; `TOP_PATTERNS` 15). Pattern cards (there and in PLAYER STATS) mark a player who didn't play in the finished game: grey corner, DID NOT PLAY (`didNotPlay`: box score in, no stats of his). Sport menu: emoji, short name, full name in gold-bordered rows (photos, `SportTexture.js`, `public/images/sports/` and their credits removed); FILTER opens as a narrow menu under its button with TEAMS / GAMES stacked the same way, widening when one is picked; both cascade in. SETTINGS scrolls along as it opens (`revealOpening`: SETTINGS / OPTIONS to the bottom, ALL GAMES keeps the box's top in view, MODEL / ACCOUNT the four buttons). Another day / week picked closes the open game.
 - Dec 17 push (main only): player prop lines are stored for the later TODAY'S LINE / GAME LINES toggle on STREAKS / HOT / COLD / PATTERNS (feature not built yet; Jonathan turns it on once there are 10-20 games). A `prop-lines` job in `model-picks.yml` (`run.js --props`, `scripts/model-picks/propLines.js`) writes every NFL / NBA / MLB / NHL game's DraftKings lines from ESPN into the live database only (`prop_lines` one row per player and game, `prop_games`, `prop_backfill`; migration 0005, tables created by the job): a pregame snapshot from any run in the 24 h before the start, then once final each market's closing line, else the snapshot's, else its opening line (marked `[open, price, 1, ESPN's last, price]`). ESPN keeps updating lines during games (probe Dec 17: 69% of finished NBA markets, 48% NFL, 19% NHL, 2% MLB updated after the start), so a finished game's `current` line is often in-game; that also affects PATTERNS / STREAKS checks on finished games (not changed). ESPN keeps lines about 7 months (to ~May 2026; older games 404); the job fills past games newest first, 100 games a league a run and 10,000 rows a league a day, stopping after 7 game days with nothing. ~7-12 KB a game, ~145k rows and ~70 MB a year. Read: `GET /api/prop-lines/<league>` (coverage) and `?athlete=<id>` (lines, read with `propsFromPairs`); the test site has the live database as `PROPS_DB`. GitHub runs the "hourly" schedule only every ~6-18 hours (Dec 14-17), so model picks also freeze from older looks.
 - Dec 17 push 2 (main, from `staging`): every PLAYER STATS / PATTERNS / TD / team run bar chart slides sideways (`ChartFrame` in `PlayerStatsPanel.js`, `.prop-chart.scrolls` / `.prop-chart-scroll` in sports.scss, rtl scroller): columns keep the 10-game width, it opens on the newest 10 (plus a live bar), and older games the card already has sit to the left, up to `CHART_MOST` 30 (`olderGames` in playerProps.js; TD cards from `tdSeason`; team runs up to their 20; pattern / STREAKS / HOT / COLD cards reach into last season). Only the shown games count (L10 AVG, x/10 OVER); the bar scale includes the older games. Slid back and left untouched 7 s, a chart glides home (1-2 s); a touch stops the glide where it is and restarts the wait (`hooks/useGlideBack.js`). Snowflakes fall all the way through the team cells (`wfx-snowfall`, per-lane `--wfx-lift` undoes the wind tilt; they used to vanish part way down) and start spread evenly along their falls (`SNOW_FALL_S`), so the snow is steady with no waves and no visible restarts.
+- Dec 17 (on `staging`, not pushed): live field end zones show only the team logo, smaller (`ZONE_LOGO` 26, was 34; no team name). Dev console fixes. FitText refits a frame after a resize (its ResizeObserver used to change the box it watched, so Chrome raised "ResizeObserver loop completed with undelivered notifications" and the dev server showed it full screen when DevTools' device mode resized the page); both route lists in App.js end in a catch-all (`path="*"`, draws nothing) so React Router no longer warns "No routes matched location"; the dev server answers `/api/auth/me` itself (200, `unavailable: true`, read by account.js) when the local accounts server isn't running, instead of a 503 (needs a dev server restart).
 - `scripts/backtest/season/collect.js` fails to bundle: `entry.js` still imports `../../model-results/shim` (now `model-picks/shim`).
 - Nothing known broken.
 
@@ -75,21 +76,22 @@
 
 Last updated: 2026-12-17. Pushed to main from the new `staging` branch: sliding bar charts with older games and glide-back, snow falling through the whole cell.
 
-## Deploy workflow: test first, then main
+## Deploy workflow: work on `staging`, push to main
 
-The site deploys from Cloudflare Pages:
+All work happens on one local branch, `staging`, in this checkout. It's the step right before live: the dev server (and the phone preview over Tailscale) shows whatever `staging` has, so that's where changes get tested.
 
 | Branch | Address | Purpose |
 |---|---|---|
-| `main` | https://jonathanrainey.dev | Live site |
-| `test` | https://test.jonathanrainey.dev (also https://test.portfoliopage2.pages.dev) | Test copy for checking changes on a phone before they go live |
+| `staging` | local only (dev server, phone preview) | The working branch: every change lands here first |
+| `main` | https://jonathanrainey.dev | Live site, built by Cloudflare Pages on every push |
+| `test` | https://test.jonathanrainey.dev | Old test copy, kept but unused since Dec 9 |
 
 Rules:
 
-- **"Push to test"** means: commit the changes to the `test` branch and push it. Before committing, bring `test` up to date with `main` (merge `origin/main` into `test`) so the test site matches live plus the new changes. After pushing, wait for the Cloudflare Pages check on the commit to finish and report the result and the test address.
-- **"Push to main"** means: merge `test` into `main` (fast-forward when possible) and push `main`. Only do this when Jonathan explicitly says so.
-- Never push directly to `main` without that instruction, even for small fixes.
-- Feature branches are fine for work in progress, but changes reach `main` only through `test`.
+- Work on `staging`. If the checkout is on another branch, switch back (and bring `staging` up to date with `origin/main` first if main has moved). No feature branches for ordinary work.
+- **"Push to main"** (or "push it live") means: commit on `staging`, check that `origin/main` is an ancestor (fast-forward), then `git push origin staging:main`. Wait for the Cloudflare Pages check on the commit and the live `/build-info.json`, and report the result. Only push when Jonathan says so in that message; finished changes otherwise stay local.
+- Don't push `staging` itself: a pushed branch makes Cloudflare build a preview first, and the free plan builds one at a time, which delays the live build.
+- Never push to `test` unless Jonathan brings the test site back.
 
 ## Project layout
 

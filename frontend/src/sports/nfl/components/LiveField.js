@@ -77,8 +77,7 @@ const ARROW_Y = H / 2; // the middle row, between the two rows of words
 const ARROW_LEN = 36; // px
 const ARROW_H = 14;
 const ARROW_LOGO = 34; // drawn bigger than the arrow and cropped to its shape
-const ZONE_LOGO = 34; // each end zone's logo: on its side, about half the field's height (cropped to the end zone)
-const ZONE_TEXT_MAX = 54; // the team name's longest run along the end zone (60 units)
+const ZONE_LOGO = 26; // each end zone's logo, on its side (was 34 until Dec 17)
 // per-team nudges for that logo, in field px (x: + is right, on the page),
 // for logos that sit off-centre in their image
 const ZONE_LOGO_NUDGE = {};
@@ -270,18 +269,13 @@ const LiveField = ({ game, last = false, top = null, clock = null, play = null }
           );
         })}
         {/* each end zone: the team's logo, on its side, as strong as an
-            opened team cell's, and its name over it in solid white
-            capitals, running along the end zone with
-            its bottom toward midfield, as painted on a real field */}
+            opened team cell's (no team name since Dec 17) */}
         {[
           ['away', (ZONE * PX) / 2, -90],
           ['home', xOf(100) + (ZONE * PX) / 2, 90],
         ].map(([side, cx, turn]) => {
           const left = cx - (ZONE * PX) / 2;
           const logo = game[side]?.team?.logo;
-          const name = (game[side]?.team?.name || game[side]?.team?.abbreviation || '').toUpperCase();
-          // as big as the narrow end zone allows, smaller for a long name
-          const size = Math.min(12, ZONE_TEXT_MAX / Math.max(1, name.length * 0.72));
           return (
             <g key={side}>
               {/* the team's logo, as strong as an opened team
@@ -291,7 +285,7 @@ const LiveField = ({ game, last = false, top = null, clock = null, play = null }
                   <clipPath id={`${clip}-${side}`}>
                     <rect x={left} y={FIELD_TOP} width={ZONE * PX} height={FIELD_BOTTOM - FIELD_TOP} />
                   </clipPath>
-                  {/* on its side like the name; cropped by the end zone (the clip
+                  {/* on its side; cropped by the end zone (the clip
                       sits on a group so the rotation doesn't turn it too) */}
                   <g clipPath={`url(#${clip}-${side})`}>
                     <image
@@ -307,15 +301,6 @@ const LiveField = ({ game, last = false, top = null, clock = null, play = null }
                     />
                   </g>
                 </>
-              )}
-              {name && (
-                <text
-                  className="live-field-zone"
-                  style={{ fontSize: `${size}px` }}
-                  transform={`translate(${cx}, ${H / 2}) rotate(${turn})`}
-                >
-                  {name}
-                </text>
               )}
             </g>
           );

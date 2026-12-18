@@ -118,6 +118,10 @@ function Main() {
             <Route path="/herbicidecalculatorparentpage" element={<HerbicideCalculatorParentPage />} />
             <Route path="/sportsdataproject" element={<SportsDataProject />} />
             <Route path="/contact" element={<Contact />} />
+            {/* the sports pages and the road trip planner are drawn by the
+                routes below; a catch-all here (and there) keeps React Router
+                from warning "No routes matched location" for the other's pages */}
+            <Route path="*" element={null} />
           </Routes>
         </Suspense>
       </div>
@@ -170,6 +174,8 @@ function Main() {
           {/* old addresses: the visitor's last sport */}
           <Route path="/nfldata" element={<SportsHub />} />
           <Route path="/mlbdata" element={<SportsHub />} />
+          {/* the portfolio pages: drawn by the routes above */}
+          <Route path="*" element={null} />
         </Routes>
       </Suspense>
     </div>

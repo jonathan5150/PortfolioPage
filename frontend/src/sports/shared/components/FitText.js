@@ -30,9 +30,23 @@ const FitText = ({ children, min = 8, className = '' }) => {
     document.fonts?.addEventListener?.('loadingdone', fit);
     const fontObserver = new MutationObserver(fit);
     fontObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-font', 'style'] });
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    // A resize refits a frame later: refitting inside the observer changes the
+    // box it watches while the browser is still delivering resizes, which
+    // Chrome reports as "ResizeObserver loop completed with undelivered
+    // notifications" (Dec 17: the dev server showed it full screen when
+    // DevTools' device mode resized the page).
+    let frame = null;
+    const fitSoon = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        fit();
+      });
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fitSoon);
     observer?.observe(box);
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       observer?.disconnect();
       fontObserver.disconnect();
       document.fonts?.removeEventListener?.('loadingdone', fit);

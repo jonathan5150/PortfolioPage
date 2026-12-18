@@ -158,7 +158,10 @@ export const refreshAccount = () => {
   checking = request('GET', 'auth/me')
     .then((data) => {
       if (data.user) adopt(data);
-      else setState({ status: 'out', user: null });
+      // the dev server without the accounts server (setupProxy.js)
+      else if (data.unavailable) {
+        if (state.status !== 'in') setState({ status: 'unavailable', user: null });
+      } else setState({ status: 'out', user: null });
     })
     .catch((error) => {
       // 503: this copy of the site has no accounts database; 404: the dev

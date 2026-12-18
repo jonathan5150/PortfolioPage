@@ -87,6 +87,14 @@ const accountsApi = (req, res) => {
     },
   );
   upstream.on('error', () => {
+    // the sign-in check every page makes: answered here, so the console
+    // doesn't show a failed request on every load (account.js reads
+    // `unavailable` the same way it reads a 503)
+    if (req.method === 'GET' && req.url.split('?')[0] === '/auth/me') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ user: null, unavailable: true }));
+      return;
+    }
     res.writeHead(503, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ error: 'The accounts server is not running (see setupProxy.js).' }));
   });
