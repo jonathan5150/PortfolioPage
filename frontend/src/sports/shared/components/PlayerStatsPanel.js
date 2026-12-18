@@ -14,6 +14,7 @@ import {
   getPlayerGames,
   getPlayerHistory,
   getPlayerProps,
+  getPregameProps,
   getGameStats,
   madeLine,
   propFor,
@@ -36,6 +37,8 @@ import {
 } from '../api/suggestions';
 import { getGamePlayers } from '../api/gamePlayers';
 import { addEvidence } from '../api/patternEvidence';
+import { legReasons, nflConflict, rankParlayLegs } from '../api/parlay';
+import Parlay, { FactRows } from './Parlay';
 import preloadImages from '../utils/preloadImages';
 import CountUp from '../motion/CountUp';
 import DefaultStar from './DefaultStar';
@@ -685,6 +688,162 @@ const PatternList = ({ lg, game, players, lineFor, tdPrice, linesReady, boxData,
   );
 };
 
+// ---------- PARLAY: the game's most likely legs, as one bet ----------
+
+const LEG_CORNER = { won: 'right', lost: 'wrong', dnp: 'dnp' };
+const LEG_WORD = { won: 'HIT', lost: 'MISSED', dnp: 'DID NOT PLAY' };
+
+// how a leg did: 'won' / 'lost' once it's settled (an over the moment he
+// gets there, an under at the final), 'dnp' when he didn't play, else null
+const legResult = (leg, game, boxData, boxLoaded) => {
+  const stats = boxData?.[leg.player.id];
+  if (didNotPlay(game, boxLoaded, stats)) return 'dnp';
+  const won = outcome(leg, stats, game.status?.state === 'post');
+  return won === null ? null : won ? 'won' : 'lost';
+};
+
+// one leg: who and what, his chart against the line (a live game's bar at
+// the end), the case for it, then SWAP and ✕ (actions)
+const ParlayLegCard = ({ lg, game, leg, n, actions, result, boxStats, onOpen }) => {
+  const { player } = leg;
+  const team = game[player.teamSide]?.team;
+  const games = useMemo(
+    () => withFinalGame(gamesForChart(leg.games, game, LAST), game, LAST, boxStats, oppLabelOf(game, player.teamSide)),
+    [leg.games, game, boxStats, player.teamSide],
+  );
+  const older = useMemo(() => olderGames(leg.games, game, games), [leg.games, game, games]);
+  const why = useMemo(() => legReasons(leg), [leg]);
+  return (
+    <div className={`td-card prop-card suggest-card parlay-leg ${result === 'dnp' ? 'dnp' : ''}`}>
+      {result && <span className={`pick-result ${LEG_CORNER[result]}`} />}
+      <div className="parlay-leg-strip">
+        <span className="parlay-leg-n">LEG {n}</span>
+        {result && <span className={`parlay-leg-result ${result}`}>{LEG_WORD[result]}</span>}
+        <span className="parlay-leg-chance">{Math.round(leg.p * 100)}% CHANCE</span>
+      </div>
+      <button type="button" className="suggest-head" onClick={onOpen} title="Open his chart in this stat">
+        <Headshot lg={lg} player={player} team={team} size="small" />
+        <span className="suggest-who">
+          <span className="player-name">{player.name}</span>
+          <span className="player-pos">
+            {player.position} ·{' '}
+            <span className="td-team-abbr" style={teamTextStyle(team)}>
+              {team?.abbreviation}
+            </span>
+          </span>
+        </span>
+        <span className="suggest-bet">
+          <span className="suggest-side">{betText(leg)}</span>
+          <span className="suggest-stat">{leg.stat.label}</span>
+          <span className="suggest-price">{has(leg.price) ? fmtOdds(leg.price) : 'no price'}</span>
+        </span>
+      </button>
+      {games.length > 0 && (
+        <PropChart
+          games={games}
+          older={older}
+          stat={leg.stat}
+          line={leg.prop.line}
+          atLeast={leg.prop.atLeast}
+          lineLabel={lineNumber(leg.prop)}
+          under={leg.side === 'under'}
+          currentId={String(game.id)}
+        />
+      )}
+      <FactRows rows={why.rows} />
+      {actions}
+    </div>
+  );
+};
+
+// spread out: 3 legs a team at most (both teams shown), and for the NFL no
+// legs that pull against each other (a QB's under with his receiver's over)
+const PARLAY_RULES = { perTeam: 3 };
+const NFL_PARLAY_RULES = { perTeam: 3, conflict: nflConflict };
+const ONE_TEAM_RULES = {};
+const NFL_ONE_TEAM_RULES = { conflict: nflConflict };
+
+const ParlayPicks = ({ lg, game, players, lineFor, tdPrice, linesReady, linesFailed, boxData, boxLoaded, teamSide, onOpen }) => {
+  const [progress, setProgress] = useState(null);
+  const ids = players.map((p) => p.id).join(',');
+  const result = useAsyncData(
+    () => rankParlayLegs({ lg, game, players, lineFor, tdPrice, onProgress: (done, of) => setProgress({ done, of }) }),
+    [lg, game.id, ids, lineFor, tdPrice],
+    { enabled: linesReady && players.length > 0 },
+  );
+  if (linesFailed) return <div className="bet-message small">Couldn't load this game's lines right now.</div>;
+  if (!linesReady || (result.loading && !result.data)) {
+    return (
+      <div className="bet-message breathing">
+        {progress && progress.of
+          ? `Building the parlay from ${progress.of} players' games… ${progress.done} of ${progress.of}`
+          : 'Looking through the player lines…'}
+      </div>
+    );
+  }
+  if (result.error && !result.data) return <div className="bet-message small">Couldn't build the parlay right now.</div>;
+  const { legs = [], lines = 0, looked = 0 } = result.data || {};
+  if (!lines) {
+    return (
+      <div className="bet-message small">
+        DraftKings has no player lines for {teamSide === 'all' ? 'this game' : 'this team'}
+        {game.status?.state === 'post' ? '' : ' yet'}, so there's no parlay to build.
+      </div>
+    );
+  }
+  if (!legs.length) {
+    return (
+      <div className="bet-message small">
+        No leg is likely enough: none of the {lines} lines came out at 52% or better after weighing {looked} players'
+        games.
+      </div>
+    );
+  }
+  const state = game.status?.state;
+  return (
+    <div className="suggest-list parlay-list">
+      <Parlay
+        key={`${game.id}:${teamSide}`}
+        storeKey={`${lg}:${game.id}:${teamSide}:props`}
+        ranked={legs}
+        rules={
+          lg === 'nfl'
+            ? teamSide === 'all'
+              ? NFL_PARLAY_RULES
+              : NFL_ONE_TEAM_RULES
+            : teamSide === 'all'
+              ? PARLAY_RULES
+              : ONE_TEAM_RULES
+        }
+        tdSlot={lg === 'nfl' && legs.some((l) => l.kind === 'td')}
+        final={state === 'post'}
+        live={state === 'in'}
+        result={(leg) => legResult(leg, game, boxData, boxLoaded)}
+        renderLeg={(leg, { n, actions }) => (
+          <ParlayLegCard
+            key={leg.key}
+            lg={lg}
+            game={game}
+            leg={leg}
+            n={n}
+            actions={actions}
+            result={legResult(leg, game, boxData, boxLoaded)}
+            boxStats={boxData?.[leg.player.id]}
+            onOpen={() => onOpen(leg)}
+          />
+        )}
+      />
+      <div className="suggest-intro">
+        Built from {lines} DraftKings lines, weighed against {looked} players' games: the season and the last two years
+        first, then this matchup, their role and the lines' team totals{state !== 'pre' ? ', at the lines before the start' : ''}.
+        Overs first: an under only when no over is left. A hot streak isn't a reason; a player overdue for his own rate
+        (DUE) is. Always 4 legs and +1000 or longer, one leg a player, spread over both teams
+        {lg === 'nfl' ? ', with one anytime touchdown scorer' : ''}. Not betting advice.
+      </div>
+    </div>
+  );
+};
+
 // ---------- STREAKS, HOT and COLD ----------
 
 const RUN_NONE = {
@@ -845,17 +1004,29 @@ const byPosition = (lg) => {
     String(a.name).localeCompare(String(b.name));
 };
 
-// two rows of three (Dec 14): TDs / PLAYERS / STREAKS, then HOT / COLD /
+// two rows (Dec 17): TDs / PLAYERS / PARLAY, then HOT / COLD / STREAKS /
 // PATTERNS (sports without TDs have two on top)
 const MODES_TOP = [
   { key: 'players', label: 'PLAYERS' },
-  { key: 'streak', label: 'STREAKS' },
+  { key: 'parlay', label: 'PARLAY' },
 ];
 const MODES_BOTTOM = [
   { key: 'hot', label: 'HOT' },
   { key: 'cold', label: 'COLD' },
+  { key: 'streak', label: 'STREAKS' },
   { key: 'patterns', label: 'PATTERNS' },
 ];
+
+// a line with DraftKings' prices: ESPN's, priced from the SportsGameOdds
+// slate (the NFL, whose lines ESPN gives without prices) when it has the same
+// line; the slate's own when ESPN has none
+const withBookPrice = (espn, bookOdds, p, s) => {
+  const book = s?.sgo ? playerMarketsFor(bookOdds, p.name)?.props?.[s.sgo] : null;
+  if (!book) return espn;
+  if (!espn) return book;
+  if (has(espn.over)) return espn;
+  return book.line === espn.line ? { ...espn, over: book.over, under: book.under } : espn;
+};
 
 const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   const stats = PLAYER_STATS[lg] || NO_STATS;
@@ -863,7 +1034,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   const [teamSide, setTeamSide] = useState('all');
   // the button held as the default (utils/defaultTab.js), else TDs on the
   // NFL (extra.all, Betting.js) and PLAYERS on the others
-  const modeKeys = [...(extra?.all ? ['tds'] : []), 'players', 'streak', 'patterns', 'hot', 'cold'];
+  const modeKeys = [...(extra?.all ? ['tds'] : []), 'players', 'parlay', 'hot', 'cold', 'streak', 'patterns'];
   const [mode, setMode] = useState(() => openingMode(modeKeys));
   const [savedMode, setDefaultMode] = useDefaultMode();
   const starredMode = openingMode(modeKeys, savedMode);
@@ -895,16 +1066,16 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   // a player's line in a stat, with DraftKings' prices: ESPN's, priced from
   // the SportsGameOdds slate (NFL) when it has the same line; the slate's own
   // when ESPN has none
-  const lineFor = useCallback(
-    (p, s) => {
-      const espn = propFor(props.data, p.id, s);
-      const book = s?.sgo ? playerMarketsFor(bookOdds, p.name)?.props?.[s.sgo] : null;
-      if (!book) return espn;
-      if (!espn) return book;
-      if (has(espn.over)) return espn;
-      return book.line === espn.line ? { ...espn, over: book.over, under: book.under } : espn;
-    },
-    [props.data, bookOdds],
+  const lineFor = useCallback((p, s) => withBookPrice(propFor(props.data, p.id, s), bookOdds, p, s), [props.data, bookOdds]);
+  // PARLAY's lines: once the game is on, the ones it had before the start
+  // (ESPN's move with DraftKings' in-game lines)
+  const pregame = useAsyncData(() => getPregameProps(lg, game), [lg, game.id, state === 'pre'], {
+    enabled: mode === 'parlay' && state !== 'pre',
+  });
+  const parlayLines = state === 'pre' ? props.data : pregame.data;
+  const parlayLineFor = useCallback(
+    (p, s) => withBookPrice(propFor(parlayLines, p.id, s), bookOdds, p, s),
+    [parlayLines, bookOdds],
   );
 
   const players = useMemo(
@@ -995,9 +1166,26 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
       }
     : undefined;
 
+  const boxLoaded = Boolean(box.data && Object.keys(box.data).length);
   let body;
-  if (mode === 'tds' && extra?.all) body = extra.all(teamSide);
-  else if (mode === 'patterns') {
+  if (mode === 'tds' && extra?.all) body = extra.all(teamSide, { boxData: box.data, boxLoaded });
+  else if (mode === 'parlay') {
+    body = (
+      <ParlayPicks
+        lg={lg}
+        game={game}
+        players={players}
+        lineFor={parlayLineFor}
+        tdPrice={tdPrice}
+        linesReady={Boolean(parlayLines) && Boolean(roster.data)}
+        linesFailed={state !== 'pre' && Boolean(pregame.error) && !pregame.data}
+        boxData={box.data}
+        boxLoaded={boxLoaded}
+        teamSide={teamSide}
+        onOpen={openPlayer}
+      />
+    );
+  } else if (mode === 'patterns') {
     body = (
       <PatternList
         lg={lg}
@@ -1110,13 +1298,13 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
 
   return (
     <div className="player-stats-panel">
-      {/* the team buttons in a box of their own, apart from the six below */}
+      {/* the team buttons in a box of their own, apart from the buttons below */}
       <div className="td-team-toggle player-stats-teams">
         <TeamToggle game={game} teamSide={teamSide} onChange={setTeamSide} middle={BOTH_TEAMS} filled />
       </div>
       <div className="player-stats-mode-box">
         {modeButtons(topModes, topModes.length === 3 ? 'three' : 'two')}
-        {modeButtons(MODES_BOTTOM, 'three')}
+        {modeButtons(MODES_BOTTOM, 'four')}
       </div>
       {body}
     </div>

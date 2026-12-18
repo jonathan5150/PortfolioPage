@@ -96,7 +96,7 @@ const resultOf = async (lg, g, teamId) => {
   const mine = home ? g.home : g.away;
   const opp = home ? g.away : g.home;
   if (!has(mine?.score) || !has(opp?.score)) return null;
-  const grade = await graderFor(lg)({ id: g.id, status: { state: 'post' } }).catch(() => null);
+  const grade = await graderFor(lg)({ ...g, status: { ...(g.status || {}), state: 'post' } }).catch(() => null);
   const bet = (key) => grade?.bets?.find((b) => b.key === key)?.label;
   const margin = mine.score - opp.score;
   const spread = parseSpread(bet('spread'));

@@ -106,14 +106,44 @@ export const storedGradesInfo = async (lg) => {
   return file ? { games: file.games } : null;
 };
 
-// A finished game's stored grade, or null while it's waiting to be graded
-// (the hourly job grades it within the hour). A fight ESPN had no odds for
-// comes back as { noOdds: true }.
+// A finished game's grade: the stored one, or, until the job has stored it
+// (GitHub runs the "hourly" job only every 6-18 hours), graded here the moment
+// ESPN calls the game final (state 'post', the job's own test), from its
+// stored picks with the same gradeFromPicks the job uses, so it's the grade
+// the job will store (Dec 17: finished NBA games used to wait for the job).
+// null when there are no stored picks, or the game object has no final score
+// to grade from (a bare { id, status }). A fight ESPN had no odds for comes
+// back as { noOdds: true }.
 const graders = {};
+const gradedHere = new Map(); // `${lg}:${id}` -> promise of a grade made here
+const isScore = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+// what a grade needs: both scores (a fight: its card, for the result)
+const hasFinalScore = (lg, game) =>
+  lg === 'ufc' ? Boolean(game.eventId) : isScore(game.away?.score) && isScore(game.home?.score);
+const gradeHere = (lg, game) => {
+  const key = `${lg}:${game.id}`;
+  if (!gradedHere.has(key)) {
+    const promise = getStoredPicks(lg, game.id)
+      .then((found) => (found ? gradeFromPicks(lg, game, found) : null))
+      .catch(() => null);
+    gradedHere.set(key, promise);
+    // nothing to grade from yet: ask again next time
+    promise.then((g) => {
+      if (!g) gradedHere.delete(key);
+    });
+  }
+  return gradedHere.get(key);
+};
 export const graderFor = (lg) => {
   if (!graders[lg]) {
-    graders[lg] = async (game) =>
-      game.status?.state === 'post' || !game.status ? (await loadStoredGrades(lg))?.grades[game.id] || null : null;
+    graders[lg] = async (game) => {
+      const finished = game.status?.state === 'post' || !game.status;
+      if (!finished) return null;
+      const saved = (await loadStoredGrades(lg))?.grades[game.id];
+      if (saved) return saved;
+      if (game.status?.state !== 'post' || !hasFinalScore(lg, game)) return null;
+      return gradeHere(lg, game);
+    };
   }
   return graders[lg];
 };

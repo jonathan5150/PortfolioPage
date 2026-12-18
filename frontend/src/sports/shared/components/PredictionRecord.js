@@ -380,8 +380,8 @@ export const ModelResults = ({
             {finished.length > graded.data.length && (
               <div className="model-filter-note">
                 {finished.length - graded.data.length} finished{' '}
-                {finished.length - graded.data.length === 1 ? 'game is' : 'games are'} waiting to be graded: the server
-                grades them within the hour.
+                {finished.length - graded.data.length === 1 ? 'game is' : 'games are'} waiting to be graded: they have no
+                stored picks yet.
               </div>
             )}
           </>

@@ -846,6 +846,22 @@ export const touchdownChance = ({ games, position, season, oppId, oppAbbr, ranki
     verdict,
     chance: chanceLabel(probability),
     factors,
+    // what went into it, for TDs > PARLAY's reasons (Betting.js)
+    context: {
+      position,
+      tdThis,
+      gamesThis: thisSeason.length,
+      scoredThis: thisSeason.filter((g) => tdsIn(g, position) > 0).length,
+      tdLast,
+      gamesLast: lastSeason.length,
+      recentScored,
+      recentOf: recent.length,
+      teamPoints: teamPoints || null,
+      leagueTeamPoints: LEAGUE_TEAM_POINTS,
+      defRank,
+      teamCount,
+      oppAbbr: oppAbbr || null,
+    },
   };
 };
 

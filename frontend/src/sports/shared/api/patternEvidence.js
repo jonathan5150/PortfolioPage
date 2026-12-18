@@ -207,13 +207,21 @@ const rankOf = (table, measure, teamId) => {
   return { rank: sorted.findIndex(([id]) => id === String(teamId)) + 1, of: values.length, value: mine[1], avg };
 };
 
-const defenseNote = (lg, table, statKey, oppTeam) => {
+// where the opponent ranks in what it gives up in a stat (PARLAY's reasons
+// too): { rank (1: gives up the most), of, value, avg, words ("MIA gives up
+// 118.2 points a game") } or null
+export const defenseRank = (lg, table, statKey, oppTeam) => {
   const d = DEFENSE[lg]?.[statKey];
   if (!d || !table || !oppTeam?.id) return null;
   const r = rankOf(table, d[0], oppTeam.id);
+  return r ? { ...r, words: d[1](oppTeam.abbreviation, r.value) } : null;
+};
+
+const defenseNote = (lg, table, statKey, oppTeam) => {
+  const r = defenseRank(lg, table, statKey, oppTeam);
   if (!r) return null;
   const quarter = Math.ceil(r.of / 4);
-  const words = d[1](oppTeam.abbreviation, r.value);
+  const { words } = r;
   if (r.rank <= quarter) {
     return note(1, `${words}, the ${ord(r.rank)} most in the league (average ${fmt(r.avg)}).`);
   }
@@ -223,32 +231,44 @@ const defenseNote = (lg, table, statKey, oppTeam) => {
   return null;
 };
 
-// what the betting lines expect a team to score, against its season average;
-// the NHL and MLB (run and puck lines are always 1.5): the game total
-// against both teams' averages
-const scoringNote = (lg, table, game, side, lines) => {
+// what the betting lines expect a team to score, against its season average:
+// { abbr, expect, avg }; the NHL and MLB (run and puck lines are always 1.5):
+// the game total against both teams' averages: { total, both, unit }; or null
+// (PARLAY's reasons too)
+export const scoringOutlook = (lg, table, game, side, lines) => {
   const total = lines?.total?.line;
-  if (!has(total) || !table) return null;
+  if (!has(total) || !table || !SCORING[lg]) return null;
   const [own] = SCORING[lg];
   const mine = table[game[side]?.teamId];
   const other = table[game[side === 'home' ? 'away' : 'home']?.teamId];
-  const unit = UNIT[lg];
   if (lg === 'nfl' || lg === 'nba') {
     const spread = lines?.[side]?.spreadLine;
     const avg = own(mine);
     if (!has(spread) || !has(avg)) return null;
-    const expect = total / 2 - spread / 2;
-    const abbr = game[side]?.team?.abbreviation;
+    return { abbr: game[side]?.team?.abbreviation, expect: total / 2 - spread / 2, avg, unit: UNIT[lg] };
+  }
+  const a = own(mine);
+  const b = own(other);
+  if (!has(a) || !has(b)) return null;
+  return { total, both: a + b, unit: UNIT[lg] };
+};
+
+// the stats that go with how much his team scores (scoringOutlook)
+export const scoresWithTeam = (lg, statKey) => Boolean(SCORING_STATS[lg]?.includes(statKey));
+
+const scoringNote = (lg, table, game, side, lines) => {
+  const o = scoringOutlook(lg, table, game, side, lines);
+  if (!o) return null;
+  const { unit } = o;
+  if (has(o.expect)) {
+    const { expect, avg, abbr } = o;
     if (expect >= avg * 1.08)
       return note(1, `The betting lines expect ${abbr} to score ${fmt(expect)}, over their ${fmt(avg)} average.`);
     if (expect <= avg * 0.92)
       return note(-1, `The betting lines expect ${abbr} to score ${fmt(expect)}, under their ${fmt(avg)} average.`);
     return null;
   }
-  const a = own(mine);
-  const b = own(other);
-  if (!has(a) || !has(b)) return null;
-  const both = a + b;
+  const { total, both } = o;
   if (total >= both * 1.08)
     return note(1, `The total of ${fmt(total)} is over these teams' combined ${fmt(both)} ${unit} a game.`);
   if (total <= both * 0.92)

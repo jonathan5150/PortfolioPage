@@ -120,7 +120,7 @@ const sideWord = (c) => (c === 'O' ? 'over' : 'under');
 // every line worth a look, for the players on the toggle: { player, stat, prop }
 // needPrice: only lines DraftKings has a price on (a bet); PATTERNS takes any
 // line (ESPN keeps a finished game's lines but drops their prices)
-const candidatesOf = ({ lg, players, lineFor, tdPrice, needPrice = true }) => {
+export const candidatesOf = ({ lg, players, lineFor, tdPrice, needPrice = true }) => {
   const stats = PLAYER_STATS[lg] || [];
   const list = [];
   players.forEach((p) => {
@@ -141,7 +141,7 @@ const candidatesOf = ({ lg, players, lineFor, tdPrice, needPrice = true }) => {
 // how well known each player is: how many lines he has, and how big his
 // lines are next to everyone else's in the same stat (a star's points line
 // is the game's biggest; a goalie's saves don't drown out the skaters)
-const popularityOf = (cands) => {
+export const popularityOf = (cands) => {
   const markets = new Map();
   const maxByStat = new Map();
   cands.forEach(({ player, prop, stat }) => {
@@ -161,7 +161,7 @@ const popularityOf = (cands) => {
 };
 
 // one line, one side ('over' / 'under'), against his games (newest first)
-const weigh = ({ lg, player, stat, prop, side, games, opponent, popularity, game, T }) => {
+export const weigh = ({ lg, player, stat, prop, side, games, opponent, popularity, game, T }) => {
   const price = side === 'over' ? prop.over : prop.under;
   if (!has(price) || price < T.maxFav || price > T.maxDog) return null;
   if (games.length < 5) return null;
@@ -324,7 +324,7 @@ export const reasonsFor = (pick) => {
 // lineFor(player, stat): his line with prices; tdPrice(player): his anytime
 // TD price (NFL). onProgress(done, of) while his games load.
 // the best-known players' games before this one (newest first), by player id
-const historiesOf = async ({ lg, game, pop, onProgress, maxPlayers = MAX_PLAYERS }) => {
+export const historiesOf = async ({ lg, game, pop, onProgress, maxPlayers = MAX_PLAYERS }) => {
   const ranked = [...pop.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, maxPlayers)

@@ -29,7 +29,9 @@ import { Holdable } from '../../../shared/components/ParlayContext';
 import BoxScore from './BoxScore';
 import useGameSummary from '../../hooks/useGameSummary';
 import TeamStatsCompare from '../../../shared/components/TeamStatsCompare';
-import PlayerStatsPanel, { PropChart, SeasonRow } from '../../../shared/components/PlayerStatsPanel';
+import PlayerStatsPanel, { PropChart, SeasonRow, didNotPlay } from '../../../shared/components/PlayerStatsPanel';
+import Parlay, { FactRows } from '../../../shared/components/Parlay';
+import { LONGSHOTS, LONGSHOT_MIN, TD_PARLAY_MIN, groupOf, longshotsOf, tdAngles, tdReasons, tdScore } from '../../../shared/api/parlay';
 import NoBoxScoreYet from '../../../shared/components/NoBoxScoreYet';
 import { CHART_MOST } from '../../../shared/api/playerProps';
 import GAME_TABS from '../../../shared/components/gameTabs';
@@ -373,6 +375,17 @@ const TdChart = ({ history, season = [], current = null }) => {
 // Players who've scored a touchdown in this game, { athleteId: touchdowns }.
 const TdScorersContext = React.createContext({});
 
+// this game's bar on a TD chart once it's on (TdChart's current), or null
+const currentTdGame = (game, side, scored) =>
+  game.status?.state === 'post' || game.status?.state === 'in'
+    ? {
+        id: String(game.id),
+        opp: `${side === 'home' ? 'vs' : '@'} ${game[side === 'home' ? 'away' : 'home']?.team?.abbreviation || ''}`,
+        tds: scored || 0,
+        live: game.status?.state === 'in',
+      }
+    : null;
+
 // a team's abbreviation in its colour, made readable on the dark cards
 const teamTextStyle = (team) => {
   const color = team ? getTeamTextColor(team) : null;
@@ -422,20 +435,7 @@ const TouchdownCard = ({ pick, game, large = false, onCollapse }) => {
         </div>
       </div>
       <SeasonRow stats={stats} />
-      <TdChart
-        history={tdHistory}
-        season={tdSeason}
-        current={
-          game.status?.state === 'post' || game.status?.state === 'in'
-            ? {
-                id: String(game.id),
-                opp: `${side === 'home' ? 'vs' : '@'} ${game[side === 'home' ? 'away' : 'home']?.team?.abbreviation || ''}`,
-                tds: scored || 0,
-                live: game.status?.state === 'in',
-              }
-            : null
-        }
-      />
+      <TdChart history={tdHistory} season={tdSeason} current={currentTdGame(game, side, scored)} />
       {td.factors.length > 0 && (
         <dl className="td-factors">
           {td.factors.map((f) => (
@@ -625,14 +625,230 @@ const TdPlayerList = ({ entries, game, openKey, setOpenKey, card, empty }) => {
   );
 };
 
+// ---------- TDs > PARLAY and LONGSHOTS ----------
+
+// TDs' three views (Dec 17): ALL (every price, the list below), PARLAY (the
+// likeliest scorers as one bet) and LONGSHOTS (long prices that are good
+// bets); the last one picked comes back while the page is open
+const TD_VIEWS = [
+  { key: 'all', label: 'ALL' },
+  { key: 'parlay', label: 'PARLAY' },
+  { key: 'longshots', label: 'LONGSHOTS' },
+];
+let lastTdView = 'all';
+
+const LEG_CORNER = { won: 'right', lost: 'wrong', dnp: 'dnp' };
+const LEG_WORD = { won: 'SCORED', lost: 'NO TD', dnp: 'DID NOT PLAY' };
+
+// 'won' the moment he scores, 'lost' at the final without one, 'dnp' when he
+// didn't play, else null
+const tdResult = (player, game, scorers, boxData, boxLoaded) => {
+  if ((scorers[player.id] || 0) > 0) return 'won';
+  if (game.status?.state !== 'post') return null;
+  if (didNotPlay(game, boxLoaded, boxData?.[player.id])) return 'dnp';
+  return 'lost';
+};
+
+// one scorer as a parlay leg or a longshot: who, his anytime price, his
+// touchdowns a game (a live game's bar at the end), the case for him, then
+// SWAP and ✕ (actions; a longshot has none)
+const TdLegCard = ({ entry, game, tag, result, actions = null, longshot = false }) => {
+  const { pick } = entry;
+  const { player, td } = pick;
+  const side = player.teamSide;
+  const team = game[side]?.team;
+  const scored = React.useContext(TdScorersContext)[player.id];
+  const why = useMemo(
+    () =>
+      tdReasons({
+        position: pick.position || player.position,
+        games: player.games,
+        season: game.season,
+        p: td.probability / 100,
+        price: entry.price,
+        angles: entry.angles,
+        longshot,
+      }),
+    [pick, player, td, game.season, entry.price, entry.angles, longshot],
+  );
+  return (
+    <div className={`td-card prop-card suggest-card parlay-leg ${result === 'dnp' ? 'dnp' : ''}`}>
+      {result && <span className={`pick-result ${LEG_CORNER[result]}`} />}
+      <div className="parlay-leg-strip">
+        <span className="parlay-leg-n">{tag}</span>
+        {result && <span className={`parlay-leg-result ${result}`}>{LEG_WORD[result]}</span>}
+        <span className="parlay-leg-chance">{Math.round(td.probability)}% CHANCE</span>
+      </div>
+      <div className="suggest-head">
+        <Headshot player={player} team={team} size="small" />
+        <span className="suggest-who">
+          <span className="player-name">{player.name}</span>
+          <span className="player-pos">
+            {player.position} ·{' '}
+            <span className="td-team-abbr" style={teamTextStyle(team)}>
+              {team?.abbreviation}
+            </span>
+          </span>
+        </span>
+        <span className="suggest-bet">
+          <span className="suggest-side">1+</span>
+          <span className="suggest-stat">ANYTIME TD</span>
+          <span className="suggest-price">{entry.price !== null && entry.price !== undefined ? fmtOdds(entry.price) : 'no price'}</span>
+        </span>
+      </div>
+      <TdChart history={pick.tdHistory} season={pick.tdSeason} current={currentTdGame(game, side, scored)} />
+      <FactRows rows={why.rows} />
+      {actions}
+    </div>
+  );
+};
+
+// TDs > PARLAY: scorers ranked by how sure we are for good reasons (our
+// chance, value, and the angles: tdScore), spread out: 2 a team at most and
+// never two at one position from one team (they take the same goal-line
+// chances); 3 legs and +1000 at least (Parlay.js)
+const TD_RULES = { perTeam: 2, groups: true };
+const TD_ONE_TEAM_RULES = { groups: true };
+
+const TdParlay = ({ entries, game, teamSide, boxData, boxLoaded }) => {
+  const scorers = React.useContext(TdScorersContext);
+  const ranked = useMemo(
+    () =>
+      entries
+        .filter((e) => e.pick)
+        .map((e) => {
+          const p = e.pick.td.probability / 100;
+          const ev = e.price !== null && e.price !== undefined ? p * (e.price > 0 ? 1 + e.price / 100 : 1 + 100 / -e.price) - 1 : 0;
+          return {
+            ...e,
+            playerId: String(e.player.id),
+            team: e.player.teamSide,
+            group: groupOf(e.pick.position || e.player.position),
+            kind: 'td',
+            p,
+            score: tdScore(p, ev, e.angles),
+          };
+        })
+        .sort((a, b) => b.score - a.score),
+    [entries],
+  );
+  if (!ranked.length) return <div className="bet-message small">No players to build a parlay from yet.</div>;
+  const state = game.status?.state;
+  const result = (leg) => tdResult(leg.player, game, scorers, boxData, boxLoaded);
+  return (
+    <div className="suggest-list parlay-list">
+      <Parlay
+        key={`${game.id}:${teamSide}`}
+        storeKey={`nfl:${game.id}:${teamSide}:td`}
+        ranked={ranked}
+        rules={teamSide === 'all' ? TD_RULES : TD_ONE_TEAM_RULES}
+        min={TD_PARLAY_MIN}
+        label="TD PARLAY"
+        final={state === 'post'}
+        live={state === 'in'}
+        result={result}
+        renderLeg={(leg, { n, actions }) => (
+          <TdLegCard key={leg.key} entry={leg} game={game} tag={`LEG ${n}`} result={result(leg)} actions={actions} />
+        )}
+      />
+      <div className="suggest-intro">
+        Anytime touchdown legs we're surest of for good reasons: his touchdown rate this season and last, his workload,
+        a revenge game, a proven scorer gone quiet, the points the lines expect his team to score and the defense he
+        faces. Spread out: two a team at most, never two at one position from the same team. Always 3 legs and +1000 or
+        longer. Not betting advice.
+      </div>
+    </div>
+  );
+};
+
+// TDs > LONGSHOTS: three players at long prices whose chance to score, by our
+// model, is better than the price says (best value first); not a parlay
+const TdLongshots = ({ entries, game, priced, boxData, boxLoaded }) => {
+  const scorers = React.useContext(TdScorersContext);
+  const shots = useMemo(() => longshotsOf(entries), [entries]);
+  if (!priced) {
+    return (
+      <div className="bet-message small">
+        LONGSHOTS needs {BOOK.name}'s anytime TD prices, and there are none for this game on this device.
+      </div>
+    );
+  }
+  if (!shots.length) return <div className="bet-message small">No one is priced at +200 or longer.</div>;
+  return (
+    <div className="suggest-list parlay-list">
+      <div className="longshots-head">
+        <span className="parlay-title">{shots.length === LONGSHOTS ? 'THREE' : shots.length} LONGSHOTS</span>
+        <span className="parlay-sub">
+          +{shots.some((s) => s.price < LONGSHOT_MIN) ? 200 : LONGSHOT_MIN} OR LONGER · BEST VALUE FIRST
+        </span>
+      </div>
+      {shots.map((e, i) => (
+        <TdLegCard
+          key={e.key}
+          entry={e}
+          game={game}
+          tag={`#${i + 1}`}
+          longshot
+          result={tdResult(e.player, game, scorers, boxData, boxLoaded)}
+        />
+      ))}
+      <div className="suggest-intro">
+        Separate bets, not a parlay: each is priced long, picked for value and for a reason he could score this week (a
+        revenge game, a big scorer last season gone quiet, yards without touchdowns, his workload, his games against this
+        defense). Most longshots miss; the value is in the price. Not betting advice.
+      </div>
+    </div>
+  );
+};
+
 // PLAYER STATS > TDs: every player DraftKings has an anytime TD price for
 // (each team's QB, top 3 RBs and 7 WR/TEs loaded with the game, then anyone
 // else on the rosters with a price), best odds first, each with his season's touchdowns as small bars; tap one for his
 // card. (Before any prices: each team's QB, top 2 RBs and 5 WR/TEs.)
 const TD_FROM = ['qb', 'rb', 'wr'];
 
-const TdScorers = ({ game, deep, playerPicks, odds, rankings, isFinal, teamSide, oddsProblem, onRetryOdds }) => {
+// why he might score beyond his rate (parlay.js tdAngles): a revenge game,
+// a big scorer last season gone dry, yards without touchdowns, his workload,
+// his games against them, the points his team is expected to score, the
+// defense (rankings: 1 = allows the most points)
+const anglesOf = (entry, game, all) => {
+  const { pick, player } = entry;
+  const c = pick.context || {};
+  const side = player.teamSide;
+  const opp = game[side === 'away' ? 'home' : 'away']?.team?.abbreviation;
+  const thisSeason = (p) => (p.player.games || []).filter((g) => Number(g.season) === Number(game.season) && !g.isPreseason && g.stats).length;
+  const teamGames = Math.max(0, ...all.filter((e) => e.player.teamSide === side).map((e) => thisSeason(e.pick)));
+  return tdAngles({
+    games: player.games,
+    season: game.season,
+    position: pick.position || player.position,
+    oppAbbr: opp,
+    teamGames,
+    teamPoints: c.teamPoints || null,
+    normPoints: c.leagueTeamPoints || 22.5,
+    defense: c.defRank && c.teamCount ? { most: c.teamCount + 1 - c.defRank, of: c.teamCount, what: 'points' } : null,
+  });
+};
+
+const TdScorers = ({
+  game,
+  deep,
+  playerPicks,
+  odds,
+  rankings,
+  isFinal,
+  teamSide,
+  oddsProblem,
+  onRetryOdds,
+  boxData = null,
+  boxLoaded = false,
+}) => {
   const [openKey, setOpenKey] = useState(null);
+  const [view, setView] = useState(() => lastTdView);
+  const pickView = (v) => {
+    lastTdView = v;
+    setView(v);
+  };
   // Once DraftKings has TD odds for the game, a player without a price isn't
   // listed, and everyone with one is. (With no TD odds at all, each team's
   // top QB, 2 RBs and 5 WR/TEs, with our chances only.)
@@ -694,6 +910,7 @@ const TdScorers = ({ game, deep, playerPicks, odds, rankings, isFinal, teamSide,
         isNew: newToTeam(p.player.games, game[p.player.teamSide]?.team?.abbreviation),
         pick: p,
       }))
+      .map((e, _, all) => ({ ...e, angles: anglesOf(e, game, all) }))
       .filter((e) => {
         if (seen.has(e.key)) return false;
         seen.add(e.key);
@@ -702,20 +919,41 @@ const TdScorers = ({ game, deep, playerPicks, odds, rankings, isFinal, teamSide,
       .sort(byPrice);
   }, [playerPicks, extras.data, teamSide, game, priced]);
 
+  let list;
+  if (!playerPicks) list = <div className="bet-message breathing">Loading players…</div>;
+  else if (view === 'parlay')
+    list = <TdParlay entries={entries} game={game} teamSide={teamSide} boxData={boxData} boxLoaded={boxLoaded} />;
+  else if (view === 'longshots')
+    list = <TdLongshots entries={entries} game={game} priced={priced} boxData={boxData} boxLoaded={boxLoaded} />;
+  else {
+    list = (
+      <TdPlayerList
+        entries={entries}
+        game={game}
+        openKey={openKey}
+        setOpenKey={setOpenKey}
+        empty="No players found."
+        card={(entry, close) => <TouchdownCard pick={entry.pick} game={game} onCollapse={close} />}
+      />
+    );
+  }
   return (
     <>
-      {!playerPicks ? (
-        <div className="bet-message breathing">Loading players…</div>
-      ) : (
-        <TdPlayerList
-          entries={entries}
-          game={game}
-          openKey={openKey}
-          setOpenKey={setOpenKey}
-          empty="No players found."
-          card={(entry, close) => <TouchdownCard pick={entry.pick} game={game} onCollapse={close} />}
-        />
-      )}
+      <div className="bet-filter player-stats-modes three td-views" role="tablist">
+        {TD_VIEWS.map((v) => (
+          <button
+            key={v.key}
+            type="button"
+            role="tab"
+            aria-selected={view === v.key}
+            className={`bet-filter-btn ${view === v.key ? 'active' : ''}`}
+            onClick={() => pickView(v.key)}
+          >
+            {v.label}
+          </button>
+        ))}
+      </div>
+      {list}
       {!deep.loading && (
         <OddsStatus bookOdds={deep.data?.bookOdds} problem={oddsProblem} isFinal={isFinal} onRetry={onRetryOdds} />
       )}
@@ -874,8 +1112,10 @@ const Betting = ({ game, rankings, isOpen = true }) => {
                 label: 'ANYTIME TD',
                 fits: () => true,
                 price: (p) => playerMarketsFor(bookOdds, p.name)?.anytimeTd?.yes?.price ?? null,
-                all: (teamSide) => (
+                all: (teamSide, box) => (
                   <TdScorers
+                    boxData={box?.boxData}
+                    boxLoaded={box?.boxLoaded}
                     game={game}
                     deep={deep}
                     playerPicks={playerPicks}

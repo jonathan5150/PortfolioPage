@@ -7,7 +7,7 @@ const picks = {
   league: 'nba',
   picks: {
     21: { picks: { picks: { winner: { side: 'home' } }, lines: { homeSpread: -3 } }, updatedAt: 1700000000000, frozenAt: null },
-    22: { picks: { picks: { winner: { side: 'away' } }, lines: {} }, updatedAt: 1700000000000, frozenAt: 1700000100000 },
+    22: { picks: { picks: { winner: { key: 'winner', side: 'away' } }, lines: {} }, updatedAt: 1700000000000, frozenAt: 1700000100000 },
   },
 };
 
@@ -23,11 +23,19 @@ describe('model grading (read from the server)', () => {
     };
   });
 
-  test('a finished game comes from the stored grades and is never graded on the device', async () => {
+  test('a finished game comes from the stored grades, else is graded here from its stored picks', async () => {
     const grade = graderFor('nba');
     expect(await grade({ id: '11', status: { state: 'post' } })).toMatchObject({ winner: 'W', spread: 'L' });
-    // not graded yet on the server: nothing, rather than a grade made here
+    // not graded yet on the server and no score to grade from: nothing
     expect(await grade({ id: '12', status: { state: 'post' } })).toBeNull();
+    // not graded yet on the server, but final with its stored picks: graded
+    // here at once, the way the job will grade it (home won 110-100)
+    const final = { id: '22', status: { state: 'post' }, away: { score: '100' }, home: { score: '110' } };
+    expect(await grade(final)).toMatchObject({ winner: 'L' });
+    // still going: never graded
+    expect(await grade({ ...final, status: { state: 'in' } })).toBeNull();
+    // no stored picks: nothing to grade from
+    expect(await grade({ ...final, id: '23' })).toBeNull();
     expect(await storedGradesInfo('nba')).toEqual({ games: 1 });
   });
 

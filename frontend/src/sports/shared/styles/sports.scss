@@ -6632,6 +6632,283 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   color: #5fd38a;
 }
 
+/* ---------- PLAYER STATS > PARLAY, TDs > PARLAY / LONGSHOTS (Dec 17) ---------- */
+
+/* TDs' ALL / PARLAY / LONGSHOTS, at the top of its list */
+.nfl-data-container .player-stats-modes.td-views {
+  margin: 0 8px 8px;
+}
+
+.nfl-data-container .parlay {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* the slip's head: legs and payout on the left, the price on the right with
+   the result (or how many are in, live) under it */
+.nfl-data-container .parlay-head,
+.nfl-data-container .longshots-head {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1.5px solid rgb(var(--accent-rgb));
+  border-radius: 8px;
+  background: rgba(var(--accent-deep-rgb), 0.12);
+  text-align: left;
+}
+
+.nfl-data-container .longshots-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.nfl-data-container .parlay-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nfl-data-container .parlay-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: rgb(var(--accent-rgb));
+}
+
+.nfl-data-container .parlay-sub {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.nfl-data-container .parlay-head-right {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.nfl-data-container .parlay-odds {
+  font-size: 26px;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.nfl-data-container .parlay-status {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.nfl-data-container .parlay-status.won {
+  color: #3fbf5f;
+}
+
+.nfl-data-container .parlay-status.lost {
+  color: #d94848;
+}
+
+.nfl-data-container .parlay-status.void {
+  color: #9a9a9a;
+}
+
+.nfl-data-container .parlay-status.live {
+  color: rgb(var(--accent-rgb));
+  animation: nflTextBreathe 1.8s ease-in-out infinite;
+}
+
+/* a leg's top line: its number, its result (centred) and our chance */
+.nfl-data-container .parlay-leg-strip {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 0 6px;
+  padding-right: 12px; /* clear of the result corner */
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.nfl-data-container .parlay-leg-n {
+  color: rgb(var(--accent-rgb));
+}
+
+.nfl-data-container .parlay-leg-result {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.nfl-data-container .parlay-leg-result.won {
+  color: #3fbf5f;
+}
+
+.nfl-data-container .parlay-leg-result.lost {
+  color: #d94848;
+}
+
+.nfl-data-container .parlay-leg-result.dnp {
+  color: #9a9a9a;
+}
+
+.nfl-data-container .parlay-leg .suggest-head {
+  align-items: flex-start;
+  cursor: default;
+}
+
+.nfl-data-container .parlay-leg button.suggest-head {
+  cursor: pointer;
+}
+
+/* what bears on it: one category a row (name left, a few words right),
+   green when it backs the bet, red when it works against it */
+.nfl-data-container .parlay-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 7px;
+}
+
+.nfl-data-container .parlay-fact {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 7px;
+  border-left: 2px solid rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.04);
+  text-align: left;
+}
+
+.nfl-data-container .parlay-fact.for {
+  border-left-color: #3ccf6e;
+}
+
+.nfl-data-container .parlay-fact.against {
+  border-left-color: #ff5d5d;
+}
+
+.nfl-data-container .parlay-fact-cat {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nfl-data-container .parlay-fact.for .parlay-fact-cat {
+  color: #3ccf6e;
+}
+
+.nfl-data-container .parlay-fact.against .parlay-fact-cat {
+  color: #ff5d5d;
+}
+
+.nfl-data-container .parlay-fact-text {
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* SWAP and ✕ at the foot of each leg */
+.nfl-data-container .parlay-leg-actions {
+  display: grid;
+  grid-template-columns: 1fr 46px;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.nfl-data-container .parlay-leg-btn {
+  padding: 7px 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.nfl-data-container .parlay-leg-btn.swap span {
+  color: rgb(var(--accent-rgb));
+  font-size: 12px;
+}
+
+.nfl-data-container .parlay-leg-btn.remove {
+  color: #ff6b6b;
+  font-size: 12px;
+}
+
+.nfl-data-container .parlay-leg-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* the wide + under the legs: adds the next best */
+.nfl-data-container .parlay-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 0;
+  border: 1.5px dashed rgba(var(--accent-rgb), 0.6);
+  border-radius: 8px;
+  background: rgba(var(--accent-deep-rgb), 0.08);
+  color: rgb(var(--accent-rgb));
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.nfl-data-container .parlay-add-plus {
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.nfl-data-container .parlay-add-none {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.nfl-data-container .parlay-add:disabled {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.4);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nfl-data-container .parlay-status.live {
+    animation: none;
+  }
+}
+
 /* MODEL > PATTERNS: the game a pattern is in, over its card */
 /* a finished pattern's result: centred in the head row, between the name and
    the line (the name takes only its own width, the word the space left) */

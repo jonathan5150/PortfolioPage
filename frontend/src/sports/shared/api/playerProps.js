@@ -165,6 +165,54 @@ export const getPlayerProps = async (lg, eventId, { final = false } = {}) => {
   }
 };
 
+// items -> the lines as they stood before the start, in getPlayerProps'
+// shape: each market's closing line where ESPN didn't update it after the
+// start, else the line it opened at (the same choice the hourly job makes for
+// a finished game, scripts/model-picks/propLines.js); a market with neither
+// is left out
+export const pregameFromItems = (items, startMs) => {
+  const groups = {};
+  (items || []).forEach((item) => {
+    const e = propEntry(item);
+    if (!e) return;
+    if (!groups[e.athlete]) groups[e.athlete] = {};
+    if (!groups[e.athlete][e.type]) groups[e.athlete][e.type] = [];
+    groups[e.athlete][e.type].push(e);
+  });
+  const out = {};
+  Object.entries(groups).forEach(([athlete, byType]) => {
+    Object.entries(byType).forEach(([type, list]) => {
+      const closing = list.every((e) => e.updated && e.updated <= startMs);
+      const opened = list.every((e) => e.openTarget !== null || e.target === null);
+      let pairs = null;
+      if (closing) pairs = list.map((e) => [e.target, e.price]);
+      else if (opened) pairs = list.map((e) => [e.target === null ? null : e.openTarget, e.openPrice]);
+      const prop = pairs ? propOfPairs(pairs) : null;
+      if (!prop) return;
+      if (!out[athlete]) out[athlete] = {};
+      out[athlete][type] = prop;
+    });
+  });
+  return out;
+};
+
+// PARLAY's lines: before the start, the game's lines now (getPlayerProps);
+// once it's on, the lines it had before the start (pregameFromItems), since
+// ESPN's own move with DraftKings' in-game lines
+const pregameMemo = new Map();
+export const getPregameProps = async (lg, game) => {
+  const start = game?.date ? Date.parse(game.date) : NaN;
+  if (game?.status?.state === 'pre' || !Number.isFinite(start)) return getPlayerProps(lg, game.id);
+  const key = `${lg}:${game.id}`;
+  if (!pregameMemo.has(key)) {
+    const value = fetchPropItems(lg, game.id).then((items) => pregameFromItems(items, start));
+    pregameMemo.set(key, value);
+    value.catch(() => pregameMemo.delete(key)); // never keep a failure
+    if (pregameMemo.size > 40) pregameMemo.delete(pregameMemo.keys().next().value);
+  }
+  return pregameMemo.get(key);
+};
+
 // ---------- the stats each sport offers ----------
 
 const n = (v) => (Number.isFinite(v) ? v : 0);
@@ -384,6 +432,7 @@ export const getPlayerGames = async (lg, playerId, season) => {
       season: i < logs[0].length ? season : season - 1,
       date: g.date,
       opp: `${g.atVs === '@' ? '@' : 'vs'} ${g.opponentAbbr || ''}`.trim(),
+      team: g.team || null, // his team in that game (he may have moved)
       result: g.result,
       preseason: Boolean(g.isPreseason),
       stats: g.stats,
