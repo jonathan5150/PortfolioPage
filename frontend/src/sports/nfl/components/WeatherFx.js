@@ -48,6 +48,7 @@ const seeded = (seed) => {
 };
 
 const DROPS = 30; // at the heaviest
+const SNOW_FALL_S = 3.2; // one flake's fall at speed 1 (WeatherFx.scss)
 
 // fx: from useWeatherFx; side: 'away' / 'home' (the two cells fall differently)
 export const WeatherFx = ({ fx, side = 'away' }) => {
@@ -57,13 +58,23 @@ export const WeatherFx = ({ fx, side = 'away' }) => {
     if (!falling) return [];
     const rnd = seeded(side === 'home' ? 7 : 3);
     const n = Math.round(DROPS * (0.55 + level * 0.45));
-    return Array.from({ length: n }, (_, i) => ({
-      x: ((i + rnd() * 0.9) / n) * 100,
-      delay: -rnd() * 2,
-      speed: 0.75 + rnd() * 0.5,
-      size: 0.7 + rnd() * 0.6,
-    }));
-  }, [falling, level, side]);
+    const snow = fx?.kind === 'snow';
+    return Array.from({ length: n }, (_, i) => {
+      const x = ((i + rnd() * 0.9) / n) * 100;
+      const phase = rnd();
+      const speed = 0.75 + rnd() * 0.5;
+      return {
+        x,
+        // snow: each flake starts anywhere along its own fall (SNOW_FALL_S at
+        // speed 1, as in WeatherFx.scss), so the snow is even from the first
+        // moment and never comes in waves; every flake comes in above the
+        // cell and leaves below it, so its loop never shows (Dec 17)
+        delay: snow ? -phase * (SNOW_FALL_S / speed) : -phase * 2,
+        speed,
+        size: 0.7 + rnd() * 0.6,
+      };
+    });
+  }, [falling, level, side, fx?.kind]);
   const gusts = useMemo(() => {
     if (fx?.kind !== 'wind') return [];
     const rnd = seeded(side === 'home' ? 11 : 5);
@@ -80,7 +91,11 @@ export const WeatherFx = ({ fx, side = 'away' }) => {
       {falling && (
         <span className="wfx-sky">
           {drops.map((d, i) => (
-            <span key={i} className="wfx-lane" style={{ left: `${d.x}%`, '--d': `${d.delay}s`, '--s': d.speed, '--z': d.size }}>
+            <span
+              key={i}
+              className="wfx-lane"
+              style={{ left: `${d.x}%`, '--f': d.x / 100, '--d': `${d.delay}s`, '--s': d.speed, '--z': d.size }}
+            >
               <span className="wfx-drop" />
               {fx.kind === 'rain' && <span className="wfx-splash" />}
             </span>

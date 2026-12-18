@@ -177,7 +177,31 @@
   height: calc(3.5px * var(--z, 1));
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.85);
+  animation-name: wfx-snowfall;
   animation-duration: calc(3.2s / var(--s, 1));
+}
+
+/* Every flake falls out past the cell's bottom edge, which cuts it off the
+   way the top edge brings it in (Dec 17: they used to vanish part way down).
+   The sky is tilted by the wind, which lifts the lanes on one side and
+   lowers them on the other; --wfx-lift moves each lane's fall back by as
+   much (--f: the lane's place across the sky, 0..1). */
+.weather-fx.wfx-snow .wfx-lane {
+  --wfx-lift: calc((0.5 - var(--f, 0.5)) * 100cqw * tan(var(--wfx-slant, 0deg)));
+}
+
+@keyframes wfx-snowfall {
+  0% {
+    transform: translate3d(0, calc(-14cqh + var(--wfx-lift, 0px)), 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, calc(104cqh + var(--wfx-lift, 0px)), 0);
+    opacity: 1;
+  }
 }
 
 @keyframes wfx-sway {
