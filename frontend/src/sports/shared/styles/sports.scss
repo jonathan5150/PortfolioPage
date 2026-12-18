@@ -6525,9 +6525,18 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   margin: 0 0 4px;
 }
 
-/* its STREAKS / HOT / COLD / PATTERNS buttons, in one row (Dec 15) */
+/* its CHARTS / PARLAY buttons (Dec 18); CHARTS opens STREAKS / HOT / COLD /
+   PATTERNS in one row, in a box like DATA > CHARTS' */
 .nfl-data-container .patterns-panel.embedded .all-games-modes {
   margin: 0 0 8px;
+}
+
+.nfl-data-container .patterns-panel.embedded .all-games-charts {
+  margin: 0 0 8px;
+}
+
+.nfl-data-container .patterns-panel.embedded .all-games-charts .all-games-modes {
+  margin: 0 6px 6px;
 }
 
 .nfl-data-container .suggest-intro {

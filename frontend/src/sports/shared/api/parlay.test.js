@@ -171,6 +171,20 @@ describe('parlay', () => {
     expect(swapped.keys).not.toContain(keys[0]);
   });
 
+  test('ALL GAMES: one leg a game; nothing picked from a started game', () => {
+    const G = (key, gameId, price, p) => ({ ...L(`${gameId}#${key}`, `${gameId}#home`, price, p), gameId });
+    const ranked = [G('a', 'g1', 150, 0.6), G('b', 'g1', 160, 0.59), G('c', 'g2', 170, 0.58), G('d', 'g3', 180, 0.57), G('e', 'g4', 190, 0.56), G('f', 'g5', 200, 0.55)];
+    const rules = { perTeam: 2, perGame: 1 };
+    const keys = buildParlay(ranked, { rules });
+    const games = keys.map((k) => k.split('#')[0]);
+    expect(new Set(games).size).toBe(games.length);
+    // g4 started: a swap never brings in its leg
+    const open = { ...rules, open: (l) => l.gameId !== 'g4' };
+    const off = keys.find((k) => !k.startsWith('g4'));
+    const next = swapLeg(ranked, keys, off, { rules: open });
+    expect(next.keys.filter((k) => k.startsWith('g4#') && !keys.includes(k))).toEqual([]);
+  });
+
   test('the opening slip has one game line; SWAP works on every leg and comes back round', () => {
     const ranked = [
       L('a', 'home', 150, 0.6),

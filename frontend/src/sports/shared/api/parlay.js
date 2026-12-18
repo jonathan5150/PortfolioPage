@@ -652,10 +652,14 @@ export const nflConflict = (a, b) => {
 };
 
 // rules: { perTeam, groups (never two of one position group from one team),
-// conflict(a, b) }
+// conflict(a, b), perGame (SETTINGS > ALL GAMES: legs from one game at
+// most), open(leg) (a leg that can still be picked: ALL GAMES, games not
+// started yet) }
 const isUnder = (l) => l.side === 'under';
 const fits = (cand, legs, rules) => {
+  if (rules.open && !rules.open(cand)) return false;
   if (legs.some((l) => l.playerId === cand.playerId)) return false;
+  if (rules.perGame && legs.filter((l) => l.gameId === cand.gameId).length >= rules.perGame) return false;
   // one under at most (and only a very likely one: rankParlayLegs)
   if (isUnder(cand) && legs.filter(isUnder).length >= (rules.maxUnders ?? MAX_UNDERS)) return false;
   if (rules.perTeam && legs.filter((l) => l.team === cand.team).length >= rules.perTeam) return false;
@@ -666,7 +670,8 @@ const fits = (cand, legs, rules) => {
 const looser = (rules) => [
   rules,
   { ...rules, perTeam: 0 },
-  { conflict: rules.conflict, maxUnders: rules.maxUnders },
+  { ...rules, perTeam: 0, perGame: 0, groups: false },
+  { conflict: rules.conflict, maxUnders: rules.maxUnders, open: rules.open },
 ];
 // the options left, best first, that fit the legs (the rules loosened only
 // when nothing fits them: one team picked); overs first: an under only when
@@ -775,7 +780,8 @@ export const settleParlay = (ranked, keys, { rules = {}, tdSlot = false, dismiss
   const out = keys.map((k) => byKey.get(k)).filter(Boolean);
   const had = {
     td: tdSlot && keys.some((k) => k.endsWith('|td|over')),
-    line: keys.some((k) => k.startsWith('game|')),
+    // (ALL GAMES' keys start with the game's id: '<id>#game|ml|home')
+    line: keys.some((k) => /(^|#)game\|/.test(k)),
   };
   Object.keys(had).forEach((slot) => {
     if (!had[slot] || out.some(SLOT_FILTER[slot])) return;

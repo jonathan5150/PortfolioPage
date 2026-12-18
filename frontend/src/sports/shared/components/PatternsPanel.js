@@ -1,15 +1,24 @@
 import React, { useState } from 'react';
 import SlideOpen from './SlideOpen';
 import useAsyncData from '../hooks/useAsyncData';
-import { ChartFrame, EvidenceNotes, PatternCard, PatternVerdict, VerdictLabel } from './PlayerStatsPanel';
+import {
+  AllGamesParlay,
+  ChartFrame,
+  EvidenceNotes,
+  PatternCard,
+  PatternVerdict,
+  VerdictLabel,
+} from './PlayerStatsPanel';
 import { fmtOdds } from '../api/betting';
 import { getTeamBorderColor } from '../utils/teamColors';
 import { MARKET_LABEL, dayPatternsKey, loadDayPatterns, teamPatternWords } from '../api/dayPatterns';
 import { COLD_MAX, HOT_MIN, STREAK_FALLBACK_MIN } from '../api/suggestions';
 import usePersistentState from '../hooks/usePersistentState';
 
-// SETTINGS > ALL GAMES (Dec 15): four buttons, STREAKS / HOT / COLD /
-// PATTERNS, each the top 15 across the games shown for the day (the NFL: the
+// SETTINGS > ALL GAMES: two buttons, CHARTS and PARLAY (Dec 18). PARLAY:
+// one parlay across the games shown (AllGamesParlay, PlayerStatsPanel.js).
+// CHARTS opens a row of four, STREAKS / HOT / COLD / PATTERNS (Dec 15),
+// each the top 15 across the games shown for the day (the NFL: the
 // week), from one shared look through them (api/dayPatterns.js):
 //  - STREAKS: players on the same side of their line the most games in a row
 //  - HOT / COLD: the most / fewest overs in their last 10
@@ -222,26 +231,56 @@ const DayPatterns = ({ lg, games, kind = 'patterns' }) => {
 const PatternsPanel = ({ lg, games, embedded = false }) => {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = usePersistentState('allGamesMode', 'streak');
+  const [top, setTop] = usePersistentState('allGamesTop', 'charts');
   const picked = KINDS.some((k) => k.key === kind) ? kind : 'streak';
   if (embedded) {
     return (
       // no box of its own: the cards use the menu's whole width
       <div className="patterns-panel embedded">
-        <div className="bet-filter player-stats-modes four all-games-modes" role="tablist" aria-label="All games">
-          {KINDS.map((k) => (
+        <div className="bet-filter player-stats-modes two all-games-modes" role="tablist" aria-label="All games">
+          {[
+            ['charts', 'CHARTS'],
+            ['parlay', 'PARLAY'],
+          ].map(([key, label]) => (
             <button
-              key={k.key}
+              key={key}
               type="button"
               role="tab"
-              aria-selected={picked === k.key}
-              className={`bet-filter-btn mode-${k.key} ${picked === k.key ? 'active' : ''}`}
-              onClick={() => setKind(k.key)}
+              aria-selected={top === key}
+              className={`bet-filter-btn ${top === key ? 'active' : ''}`}
+              onClick={() => setTop(key)}
             >
-              {k.label}
+              {label}
             </button>
           ))}
         </div>
-        <DayPatterns key={picked} lg={lg} games={games} kind={picked} />
+        {top === 'parlay' ? (
+          <AllGamesParlay lg={lg} games={games} />
+        ) : (
+          <>
+            <div className="player-stats-mode-box player-stats-charts all-games-charts">
+              <div
+                className="bet-filter player-stats-modes four all-games-modes"
+                role="tablist"
+                aria-label="All games charts"
+              >
+                {KINDS.map((k) => (
+                  <button
+                    key={k.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={picked === k.key}
+                    className={`bet-filter-btn mode-${k.key} ${picked === k.key ? 'active' : ''}`}
+                    onClick={() => setKind(k.key)}
+                  >
+                    {k.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <DayPatterns key={picked} lg={lg} games={games} kind={picked} />
+          </>
+        )}
       </div>
     );
   }

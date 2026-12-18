@@ -921,6 +921,130 @@ const RUN_NONE = {
   cold: `No one went over his line in only ${COLD_MAX} or fewer of his last 10`,
 };
 
+// SETTINGS > ALL GAMES > PARLAY (Dec 18): one parlay across every game shown
+// (the day; the NFL: the week; FILTER respected), from each game's stored
+// picks (loadParlaySet), at most one leg a game, the same slip as a game's
+// PARLAY otherwise (leg types, SWAP / ✕ / +, YOURS / MODEL, RESET). A leg
+// whose game has started can't be swapped or taken out, and no leg from a
+// started game is picked; the model's slip is built from all the stored picks.
+// It's sealed once every game is final.
+const tagLeg = (gameId, l) => ({
+  ...l,
+  orig: l,
+  gameId,
+  key: `${gameId}#${l.key}`,
+  playerId: `${gameId}#${l.playerId}`,
+  team: l.team ? `${gameId}#${l.team}` : null,
+});
+const ALL_GAMES_MODEL_RULES = { perTeam: 2, perGame: 1 };
+const ALL_GAMES_NFL_MODEL_RULES = { perTeam: 2, perGame: 1, conflict: nflConflict };
+
+export const AllGamesParlay = ({ lg, games }) => {
+  const [kinds, toggleKind] = useParlayKinds();
+  const kindsKey = [...kinds].sort().join(',');
+  const gamesKey = games.map((g) => `${g.id}:${g.status?.state}`).join(',');
+  const sets = useAsyncData(
+    () => Promise.all(games.map((g) => loadParlaySet(lg, g).catch(() => null))),
+    [lg, gamesKey],
+    { enabled: games.length > 0 },
+  );
+  const started = games.filter((g) => g.status?.state && g.status.state !== 'pre');
+  const startedKey = started.map((g) => `${g.id}:${g.status?.state}`).join(',');
+  const boxes = useAsyncData(
+    () =>
+      Promise.all(started.map((g) => getGameStats(lg, g).catch(() => null))).then((list) =>
+        Object.fromEntries(started.map((g, i) => [g.id, list[i]])),
+      ),
+    [lg, startedKey],
+    { enabled: started.length > 0 },
+  );
+  const byId = useMemo(() => new Map(games.map((g) => [g.id, g])), [games]);
+  const tagged = useMemo(() => {
+    const legs = [];
+    const lines = [];
+    (sets.data || []).forEach((set, i) => {
+      if (!set) return;
+      const id = games[i].id;
+      set.legs.forEach((l) => legs.push(tagLeg(id, l)));
+      set.lines.forEach((l) => lines.push(tagLeg(id, l)));
+    });
+    return { legs, lines, count: (sets.data || []).filter(Boolean).length };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sets.data]);
+  const ranked = useMemo(
+    () => parlayRanked(tagged.legs, tagged.lines, kinds),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tagged, kindsKey],
+  );
+  const every = useMemo(() => parlayRanked(tagged.legs, tagged.lines, null), [tagged]);
+  const openIds = useMemo(() => new Set(games.filter((g) => (g.status?.state || 'pre') === 'pre').map((g) => g.id)), [games]);
+  const modelRules = lg === 'nfl' ? ALL_GAMES_NFL_MODEL_RULES : ALL_GAMES_MODEL_RULES;
+  const rules = useMemo(() => ({ ...modelRules, open: (l) => openIds.has(l.gameId) }), [modelRules, openIds]);
+
+  if (!games.length) return <div className="bet-message small">No games shown.</div>;
+  if (sets.loading && !sets.data) return <div className="bet-message breathing">Loading the games' picks…</div>;
+  if (!ranked.length && !every.length) {
+    return <div className="bet-message small">None of the games shown has its picks made yet.</div>;
+  }
+  const resultOf = (leg) => {
+    const game = byId.get(leg.gameId);
+    const box = boxes.data?.[leg.gameId];
+    const boxLoaded = Boolean(box && Object.keys(box).length);
+    return isGameLine(leg.orig) ? lineLegResult(leg.orig, game) : legResult(leg.orig, game, box, boxLoaded);
+  };
+  const states = games.map((g) => g.status?.state);
+  const first = games[0]?.date ? String(games[0].date).slice(0, 10) : '';
+  const last = games[games.length - 1]?.date ? String(games[games.length - 1].date).slice(0, 10) : '';
+  return (
+    <div className="suggest-list parlay-list all-games-parlay">
+      <Parlay
+        key={`${lg}:${first}:${last}`}
+        storeKey={`${lg}:all:${first}:${last}`}
+        ranked={ranked}
+        all={every}
+        rules={rules}
+        modelRules={modelRules}
+        legLocked={(leg) => !openIds.has(leg.gameId)}
+        tdSlot={lg === 'nfl' && ranked.some((l) => l.kind === 'td')}
+        final={states.every((st) => st === 'post')}
+        live={states.some((st) => st === 'in')}
+        result={resultOf}
+        kinds={kinds}
+        onToggleKind={toggleKind}
+        note={`FROM ${tagged.count} GAMES' PICKS · SAME FOR EVERYONE · A STARTED GAME'S LEG CAN'T BE CHANGED`}
+        renderLeg={(leg, { n, actions, open, toggle }) => {
+          const game = byId.get(leg.gameId);
+          return isGameLine(leg.orig) ? (
+            <GameLineCard
+              key={leg.key}
+              game={game}
+              leg={leg.orig}
+              n={n}
+              actions={actions}
+              result={resultOf(leg)}
+              open={open}
+              toggle={toggle}
+            />
+          ) : (
+            <ParlayLegCard
+              key={leg.key}
+              lg={lg}
+              game={game}
+              leg={leg.orig}
+              n={n}
+              actions={actions}
+              result={resultOf(leg)}
+              boxStats={boxes.data?.[leg.gameId]?.[leg.orig.player.id]}
+              open={open}
+              toggle={toggle}
+            />
+          );
+        }}
+      />
+    </div>
+  );
+};
+
 const RunList = ({ lg, game, players, lineFor, tdPrice, linesReady, boxData, onOpen, teamSide, kind }) => {
   const [progress, setProgress] = useState(null);
   const ids = players.map((p) => p.id).join(',');

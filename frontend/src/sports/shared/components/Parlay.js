@@ -40,6 +40,10 @@ import {
 // O/U) above the slip, lit when on; ranked comes already filtered to them
 // (all: every leg, so a sealed slip keeps legs of a type switched off since).
 // note: a line under the slip (where the picks come from, when they're final).
+// modelRules: the rules the model's own slip is built by, when they differ
+// (ALL GAMES: the person picks only from games not started; the model's slip
+// stays as the stored picks made it). legLocked(leg): no SWAP or ✕ on it
+// (ALL GAMES: its game has started).
 
 // edited slips kept (few: each account setting is at most 16 KB)
 const SLIPS_KEPT = 25;
@@ -122,6 +126,8 @@ const Parlay = ({
   onToggleKind = null,
   note = null,
   preferSwaps = false,
+  modelRules = null,
+  legLocked = null,
 }) => {
   // the person's edits: { keys, dismissed } (null: never edited)
   const [saved, setSaved] = usePersistentMapEntry('parlaySlips', storeKey, null, SLIPS_KEPT);
@@ -139,8 +145,8 @@ const Parlay = ({
     [rules, tdSlot, dismissed, min, preferSwaps],
   );
   const model = useMemo(
-    () => buildParlay(ranked, { rules, tdSlot, min, preferSwaps }),
-    [ranked, rules, tdSlot, min, preferSwaps],
+    () => buildParlay(ranked, { rules: modelRules || rules, tdSlot, min, preferSwaps }),
+    [ranked, rules, modelRules, tdSlot, min, preferSwaps],
   );
   const everyLeg = all || ranked;
   const byKey = useMemo(() => new Map(everyLeg.map((l) => [l.key, l])), [everyLeg]);
@@ -252,7 +258,7 @@ const Parlay = ({
               n: i + 1,
               open: isOpen,
               toggle: () => toggle(leg),
-              actions: locked ? null : (
+              actions: locked || legLocked?.(leg) ? null : (
                 // (a tap on the buttons doesn't open or fold the card)
                 // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
                 <div className={`parlay-leg-actions ${isOpen ? '' : 'small'}`} onClick={(e) => e.stopPropagation()}>
