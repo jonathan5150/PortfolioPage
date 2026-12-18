@@ -6656,9 +6656,10 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 
 /* ---------- PLAYER STATS > PARLAY, TDs > PARLAY / LONGSHOTS (Dec 17) ---------- */
 
-/* TDs' ALL / PARLAY / LONGSHOTS, at the top of its list */
-.nfl-data-container .player-stats-modes.td-views {
-  margin: 0 8px 8px;
+/* TDs' ALL / TD PARLAY / LONGSHOTS, at the top of its list: a box like
+   CHARTS' row (player-stats-mode-box), its buttons styled the same */
+.nfl-data-container .player-stats-mode-box.td-views-box {
+  margin-bottom: 8px;
 }
 
 .nfl-data-container .parlay {

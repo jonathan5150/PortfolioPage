@@ -884,19 +884,22 @@ const TdScorers = ({
   }
   return (
     <>
-      <div className="bet-filter player-stats-modes three td-views" role="tablist">
-        {TD_VIEWS.map((v) => (
-          <button
-            key={v.key}
-            type="button"
-            role="tab"
-            aria-selected={view === v.key}
-            className={`bet-filter-btn ${view === v.key ? 'active' : ''}`}
-            onClick={() => pickView(v.key)}
-          >
-            {v.label}
-          </button>
-        ))}
+      {/* in a box of their own, like DATA > CHARTS' row */}
+      <div className="player-stats-mode-box player-stats-charts td-views-box">
+        <div className="bet-filter player-stats-modes three td-views" role="tablist">
+          {TD_VIEWS.map((v) => (
+            <button
+              key={v.key}
+              type="button"
+              role="tab"
+              aria-selected={view === v.key}
+              className={`bet-filter-btn ${view === v.key ? 'active' : ''}`}
+              onClick={() => pickView(v.key)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
       </div>
       {list}
       {!deep.loading && (
