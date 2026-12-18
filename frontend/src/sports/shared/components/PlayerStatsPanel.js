@@ -1082,7 +1082,7 @@ const byPosition = (lg) => {
 };
 
 // DATA's buttons (Dec 18): PLAYERS / CHARTS, then PARLAY as wide as both
-// (the NFL: TDs / PARLAY). CHARTS opens a 2x2 of HOT / COLD / STREAKS /
+// (the NFL: TDs / PARLAY). CHARTS opens one row of HOT / COLD / STREAKS /
 // PATTERNS (each still its own mode; CHARTS reopens the last one picked).
 const CHART_MODES = [
   { key: 'hot', label: 'HOT' },
@@ -1368,7 +1368,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
         {modeButtons(bottom, bottom.length === 2 ? 'two' : 'one')}
       </div>
       {isChart(mode) && (
-        <div className="player-stats-mode-box player-stats-charts">{modeButtons(CHART_MODES, 'two')}</div>
+        <div className="player-stats-mode-box player-stats-charts">{modeButtons(CHART_MODES, 'four')}</div>
       )}
       {body}
     </div>
