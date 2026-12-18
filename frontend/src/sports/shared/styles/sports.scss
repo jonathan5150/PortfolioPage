@@ -1033,6 +1033,18 @@
   text-shadow: 1px 2px 2px rgba(0, 0, 0, 0.6);
 }
 
+/* DEV after GUIDE on the dev server (TitleText.js): the title's words,
+   smaller, hung just past its right edge so the title doesn't move */
+.nfl-data-container .title-dev {
+  position: absolute;
+  left: 100%;
+  bottom: 0.12em;
+  margin-left: 0.3em;
+  font-size: 0.4em;
+  letter-spacing: 0.1em;
+  line-height: 1;
+}
+
 /* The gold shine sweeping across the white title (TitleText.js). It used to be
    a gradient moved through the letters, which the phone had to redraw on every
    frame, forever. Now a gold copy of the words is seen through a narrow,
