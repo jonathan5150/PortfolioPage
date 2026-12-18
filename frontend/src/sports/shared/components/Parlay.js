@@ -21,9 +21,10 @@ import {
 // slip is the person's: SWAP trades a leg for the next best, ✕ takes one
 // out (any leg, down to the last one), + adds one; a leg swapped or taken
 // out doesn't come back. Edits are saved (this device, and a signed-in
-// visitor's account: parlaySlips). Once the game is final the slip is sealed
-// (no SWAP, ✕ or +); an edited one gets YOURS / MODEL buttons to compare it
-// with the model's own slip.
+// visitor's account: parlaySlips). An edited slip gets YOURS / MODEL
+// buttons under the leg type buttons: MODEL shows the model's own slip
+// (read only), YOURS the person's, with RESET TO MODEL under it to drop the
+// edits. Once the game is final the slip is sealed (no SWAP, ✕, + or reset).
 //
 // ranked: every leg, best first: [{ key, playerId, team, group, price, p, kind }]
 // rules: { perTeam, groups, conflict } (parlay.js fits); tdSlot: one anytime
@@ -153,12 +154,19 @@ const Parlay = ({
     return settleParlay(ranked, state.keys, opts);
   }, [state.keys, final, model, byKey, ranked, opts]);
   const sealed = final;
-  const keys = sealed && edited && showModel ? model : yours;
+  const viewingModel = edited && showModel;
+  // no SWAP, ✕ or + on a sealed slip or on the model's
+  const locked = sealed || viewingModel;
+  const keys = viewingModel ? model : yours;
+  const reset = () => {
+    setSaved(null);
+    setShowModel(false);
+  };
   const legs = useMemo(() => keys.map((k) => byKey.get(k)).filter(Boolean), [keys, byKey]);
   // + adds an ordinary leg (the NFL's PARLAY keeps its one TD leg), or a
   // game line when the slip has none
   const addFilter = (l) => !(tdSlot && l.kind === 'td') && !(isGameLine(l) && legs.some(isGameLine));
-  const canAdd = !sealed && Boolean(nextLeg(ranked, legs, dismissed, rules, addFilter));
+  const canAdd = !locked && Boolean(nextLeg(ranked, legs, dismissed, rules, addFilter));
 
   const swap = (key) => {
     const next = swapLeg(ranked, keys, key, opts);
@@ -180,7 +188,7 @@ const Parlay = ({
   return (
     <div className="parlay">
       {kinds && onToggleKind && !sealed && <LegKindButtons kinds={kinds} onToggle={onToggleKind} />}
-      {sealed && edited && (
+      {edited && (
         <div className="parlay-whose" role="tablist">
           {[
             ['yours', 'YOURS', !showModel],
@@ -235,16 +243,16 @@ const Parlay = ({
         </div>
       )}
       {legs.map((leg, i) => {
-        const removable = !sealed && canRemove(ranked, keys, leg.key);
+        const removable = !locked && canRemove(ranked, keys, leg.key);
         const isOpen = Boolean(open[leg.key]);
-        const canSwap = !sealed && Boolean(swapLeg(ranked, keys, leg.key, opts));
+        const canSwap = !locked && Boolean(swapLeg(ranked, keys, leg.key, opts));
         return (
           <React.Fragment key={leg.key}>
             {renderLeg(leg, {
               n: i + 1,
               open: isOpen,
               toggle: () => toggle(leg),
-              actions: sealed ? null : (
+              actions: locked ? null : (
                 // (a tap on the buttons doesn't open or fold the card)
                 // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
                 <div className={`parlay-leg-actions ${isOpen ? '' : 'small'}`} onClick={(e) => e.stopPropagation()}>
@@ -273,7 +281,7 @@ const Parlay = ({
           </React.Fragment>
         );
       })}
-      {!sealed && (
+      {!locked && (
         <button
           type="button"
           className="parlay-add"
@@ -286,6 +294,11 @@ const Parlay = ({
             +
           </span>
           {!canAdd && <span className="parlay-add-none">NO MORE LEGS</span>}
+        </button>
+      )}
+      {edited && !locked && (
+        <button type="button" className="parlay-reset" onClick={reset} title="Back to the model's own slip">
+          <span aria-hidden="true">↺</span> RESET TO MODEL
         </button>
       )}
       {note && <div className="parlay-note">{note}</div>}

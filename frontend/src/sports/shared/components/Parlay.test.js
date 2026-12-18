@@ -76,6 +76,22 @@ describe('Parlay slip', () => {
     expect(legsShown()).toHaveLength(3);
   });
 
+  test('an edited upcoming slip: YOURS / MODEL (read only) and RESET TO MODEL', () => {
+    renderSlip();
+    expect(screen.queryByText('MODEL')).toBeNull();
+    expect(screen.queryByText('RESET TO MODEL')).toBeNull();
+    fireEvent.click(screen.getAllByLabelText('Remove this leg')[0]);
+    expect(legsShown()).toEqual(['b|reb|under', 'c|pts|under', 'd|reb|over']);
+    fireEvent.click(screen.getByText('MODEL'));
+    expect(legsShown()).toEqual(['a|pts|over', 'b|reb|under', 'c|pts|under', 'd|reb|over']);
+    expect(screen.queryByText('SWAP')).toBeNull();
+    expect(screen.queryByLabelText('Add the next best leg')).toBeNull();
+    fireEvent.click(screen.getByText('YOURS'));
+    fireEvent.click(screen.getByText(/RESET TO MODEL/));
+    expect(legsShown()).toEqual(['a|pts|over', 'b|reb|under', 'c|pts|under', 'd|reb|over']);
+    expect(screen.queryByText('MODEL')).toBeNull();
+  });
+
   test('an unedited finished slip has no YOURS / MODEL buttons', () => {
     renderSlip({ final: true });
     expect(screen.queryByText('MODEL')).toBeNull();
