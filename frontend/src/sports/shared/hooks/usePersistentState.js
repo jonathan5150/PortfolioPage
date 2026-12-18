@@ -81,7 +81,7 @@ const usePersistentState = (key, initialValue) => {
 // trimmed so it can't grow without bound across a season.
 const MAX_MAP_ENTRIES = 120;
 
-export const usePersistentMapEntry = (mapKey, entryKey, fallback) => {
+export const usePersistentMapEntry = (mapKey, entryKey, fallback, maxEntries = MAX_MAP_ENTRIES) => {
   const [value, setValue] = useState(() => readPreference(mapKey, {})?.[entryKey] ?? fallback);
 
   const update = useCallback(
@@ -92,14 +92,14 @@ export const usePersistentMapEntry = (mapKey, entryKey, fallback) => {
         delete map[entryKey];
         map[entryKey] = resolved;
         const keys = Object.keys(map);
-        if (keys.length > MAX_MAP_ENTRIES) {
-          keys.slice(0, keys.length - MAX_MAP_ENTRIES).forEach((k) => delete map[k]);
+        if (keys.length > maxEntries) {
+          keys.slice(0, keys.length - maxEntries).forEach((k) => delete map[k]);
         }
         writePreference(mapKey, map);
         return resolved;
       });
     },
-    [mapKey, entryKey],
+    [mapKey, entryKey, maxEntries],
   );
 
   return [value, update];

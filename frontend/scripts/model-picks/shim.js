@@ -34,6 +34,8 @@ const SOURCE = (process.env.MODEL_RESULTS_SOURCE || '').replace(/\/$/, '');
 if (SOURCE) {
   PROXIES.push(['/api/model-results/', `${SOURCE}/api/model-results/`]);
   PROXIES.push(['/model-results/', `${SOURCE}/model-results/`]);
+  PROXIES.push(['/api/model-picks/', `${SOURCE}/api/model-picks/`]);
+  PROXIES.push(['/sgo/', `${SOURCE}/sgo/`]);
 }
 const realFetch = globalThis.fetch;
 const stats = { requests: 0, failed: 0 };

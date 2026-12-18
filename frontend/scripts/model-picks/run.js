@@ -7,11 +7,16 @@
 //
 //   node scripts/model-picks/run.js [--leagues=nfl,nba,mlb,nhl,ufc] [--minutes=40] [--backfill] [--dry]
 //   node scripts/model-picks/run.js --props [--leagues=...] [--minutes=20] [--past=100] [--dry]
+//   node scripts/model-picks/run.js --parlays [--leagues=nfl,nba,nhl,mlb] [--minutes=25] [--dry]
 //
 // --props records player prop lines instead (propLines.js; the live database
 // only): every game's DraftKings lines (a pregame snapshot, then the final
 // lines), and past games as far back as ESPN keeps them, up to --past of them
 // a league a run.
+//
+// --parlays makes each upcoming game's PARLAY, TD PARLAY and LONGSHOTS once for
+// everyone (parlays.js; the live database only), reading the stored model
+// picks and the NFL's SportsGameOdds prices through the live site.
 //
 // Needs CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (a token with D1 edit) and
 // D1_DATABASE_ID (the database to fill: the live or the test one). --dry (or
@@ -117,6 +122,9 @@ const main = async () => {
   }
   const started = Date.now();
   process.env.MODEL_RESULTS_PUBLIC = path.join(__dirname, '..', '..', 'public');
+  // --parlays reads the stored model picks and the NFL's SportsGameOdds
+  // slate (the same cached slate the pages get) through the live site
+  if (flag('parlays') && !process.env.MODEL_RESULTS_SOURCE) process.env.MODEL_RESULTS_SOURCE = 'https://jonathanrainey.dev';
   log(dry ? 'dry run: nothing is read or written' : `writing to D1 database ${database.slice(0, 8)}…`);
   // eslint-disable-next-line global-require, import/no-dynamic-require
   const app = require(process.env.MODEL_PICKS_BUNDLE || (await bundle()));
@@ -127,6 +135,17 @@ const main = async () => {
     rowsWritten: d1.rowsWritten,
     ...(d1.size ? { dbMB: Math.round(d1.size / 1e5) / 10 } : {}),
   });
+  if (flag('parlays')) {
+    const out = await app.recordParlays({
+      db: dry ? null : d1,
+      leagues: leagues.filter((l) => l !== 'ufc'),
+      deadline,
+      log,
+    });
+    log(`done in ${Math.round((Date.now() - started) / 1000)}s`, JSON.stringify({ ...app.stats(), ...d1Stats() }));
+    if (Object.values(out).every((r) => r.error)) process.exitCode = 1;
+    return;
+  }
   if (flag('props')) {
     const past = Number(opt('past', '')) || undefined;
     const out = await app.recordPropLines({ db: dry ? null : d1, leagues, deadline, backfillGames: past, log });

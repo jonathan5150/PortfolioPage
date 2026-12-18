@@ -13,7 +13,14 @@ import {
   swapLeg,
   tdAngles,
   dueOf,
+  TD_PARLAY_MIN,
+  tdParlayLegs,
+  parlayRanked,
+  legKind,
+  lineLegResult,
+  gameLineLegs,
 } from './parlay';
+import { wantsSet } from './parlaySets';
 import { pregameFromItems } from './playerProps';
 
 describe('parlay', () => {
@@ -155,12 +162,47 @@ describe('parlay', () => {
     expect(slipDecimal(legs)).toBeGreaterThanOrEqual(11);
     expect(legs.filter((l) => l.team === 'home').length).toBeLessThanOrEqual(3);
     expect(meetsMinimum(legs)).toBe(true);
-    // ✕ only while it stays at the minimum
-    keys.forEach((k) => expect(canRemove(ranked, keys, k)).toBe(meetsMinimum(legs.filter((l) => l.key !== k))));
+    // ✕ on any leg, down to the last one
+    keys.forEach((k) => expect(canRemove(ranked, keys, k)).toBe(true));
+    expect(canRemove(ranked, [keys[0]], keys[0])).toBe(false);
     // a swap keeps it at the minimum
     const swapped = swapLeg(ranked, keys, keys[0], { rules: { perTeam: 3 } });
     expect(meetsMinimum(swapped.keys.map((k) => ranked.find((l) => l.key === k)))).toBe(true);
     expect(swapped.keys).not.toContain(keys[0]);
+  });
+
+  test('the opening slip has one game line; SWAP works on every leg and comes back round', () => {
+    const ranked = [
+      L('a', 'home', 150, 0.6),
+      L('b', 'away', 160, 0.58),
+      L('c', 'home', 170, 0.56),
+      L('d', 'away', 180, 0.55),
+      L('e', 'home', 190, 0.54),
+      { key: 'game|ml|home', kind: 'ml', playerId: 'game:result', team: 'home', side: 'home', price: -120, p: 0.57 },
+      { key: 'game|total|over', kind: 'total', playerId: 'game:total', team: null, side: 'over', price: -110, p: 0.54 },
+    ];
+    const keys = buildParlay(ranked, { rules: { perTeam: 3 } });
+    expect(keys.filter((k) => k.startsWith('game|'))).toEqual(['game|ml|home']);
+    // the top leg: swapped through every other, then back to where it began
+    let cur = { keys, dismissed: [] };
+    const seen = [];
+    for (let i = 0; i < 6; i += 1) {
+      cur = swapLeg(ranked, cur.keys, cur.keys[0], { rules: { perTeam: 3 }, dismissed: new Set(cur.dismissed) });
+      seen.push(cur.keys[0]);
+    }
+    expect(seen.slice(0, 2)).toEqual(['game|total|over', 'game|ml|home']);
+    // an ordinary leg cycles through the ordinary legs off the slip
+    const at = keys.find((k) => !k.startsWith('game|'));
+    cur = { keys, dismissed: [] };
+    const round = [];
+    for (let i = 0; i < 4; i += 1) {
+      const i0 = cur.keys.indexOf(round.length ? round[round.length - 1] : at);
+      cur = swapLeg(ranked, cur.keys, cur.keys[i0], { rules: { perTeam: 3 }, dismissed: new Set(cur.dismissed) });
+      round.push(cur.keys[i0]);
+    }
+    expect(round).toContain(at);
+    // a lone leg can still be swapped
+    expect(swapLeg(ranked, ['a'], 'a', {})).not.toBeNull();
   });
 
   test("the NFL's parlay keeps one TD leg; a TD parlay never doubles a position on a team", () => {
@@ -213,5 +255,134 @@ describe('parlay', () => {
     expect(keys).toEqual(expect.arrayContaining(['revenge', 'due', 'usage']));
     expect(angles.find((a) => a.key === 'revenge')).toMatchObject({ cat: 'REVENGE', text: 'Played for BUF last season: 12 TDs in 12 games' });
     expect(angles.find((a) => a.key === 'due')).toMatchObject({ cat: 'DUE', text: '12 TDs last season, none in 7 games this year (every game)' });
+  });
+
+  // SF @ LAC, Dec 17 2026: our chances, with the prices early in the day
+  // (Kittle +200, Hampton +150) and Juszczyk at +500. The TD PARLAY picked
+  // Juszczyk, Kittle and Hampton (Juszczyk and Kittle scored); Grimm (+3300)
+  // and Robinson (+1270) are too long for it (+600 at most)
+  const sfLac = [
+    ['grimm', 'home', 'WR', 3300, 13.5],
+    ['robinson', 'away', 'WR', 1270, 19.8],
+    ['mccaffrey', 'away', 'RB', -265, 79.3],
+    ['juszczyk', 'away', 'FB', 500, 25.9],
+    ['deebo', 'away', 'WR', 250, 49.8],
+    ['kittle', 'away', 'TE', 200, 62.6],
+    ['evans', 'away', 'WR', 146, 41.8],
+    ['hampton', 'home', 'RB', 150, 32.1],
+    ['mcconkey', 'home', 'WR', 185, 27.5],
+    ['purdy', 'away', 'QB', 425, 21.8],
+    ['allen', 'away', 'WR', 235, 21.9],
+    ['herbert', 'home', 'QB', 380, 16.7],
+    ['johnston', 'home', 'WR', 309, 18],
+  ].map(([id, side, position, price, probability]) => ({
+    key: id,
+    price,
+    player: { id, name: id, teamSide: side, position },
+    pick: { td: { probability }, position },
+    angles: [],
+  }));
+  const TD_RULES = { perTeam: 2, groups: true };
+  const tdSlip = (entries) =>
+    buildParlay(tdParlayLegs(entries), { rules: TD_RULES, min: TD_PARLAY_MIN, preferSwaps: true });
+
+  test('TD PARLAY: 3 realistic legs (+600 or shorter), swapped up to +1000 rather than adding a 4th', () => {
+    const legs = tdParlayLegs(sfLac);
+    expect(legs.map((l) => l.key)).not.toEqual(expect.arrayContaining(['grimm']));
+    expect(legs.every((l) => l.price <= 600)).toBe(true);
+    const slip = tdSlip(sfLac);
+    expect(slip.sort()).toEqual(['hampton', 'juszczyk', 'kittle']);
+    // Juszczyk past +600 (his price at the close was +737): out of it
+    const later = sfLac.map((e) => (e.key === 'juszczyk' ? { ...e, price: 737 } : e));
+    expect(tdSlip(later)).not.toContain('juszczyk');
+    expect(tdSlip(later)).toHaveLength(3);
+  });
+
+  test('longshots: a player with no touchdown yet whose price expects one is in', () => {
+    const noneYet = { key: 'n', price: 180, player: { teamSide: 'home' }, pick: { td: { probability: 40 } }, angles: [{ key: 'noneyet', weight: 2.5 }] };
+    const long = { key: 'l', price: 900, player: { teamSide: 'away' }, pick: { td: { probability: 8 } }, angles: [] };
+    const shots = longshotsOf([noneYet, long]);
+    expect(shots.map((e) => e.key)).toEqual(['l', 'n']);
+    expect(shots[1].overdue).toBe(true);
+  });
+
+  test('one under at most, and only a very likely one', () => {
+    const ranked = [
+      L('o1', 'home', -110, 0.55, { side: 'over' }),
+      L('u1', 'home', -110, 0.7, { side: 'under' }),
+      L('u2', 'away', -110, 0.69, { side: 'under' }),
+      L('u3', 'away', -110, 0.68, { side: 'under' }),
+      L('o2', 'away', 120, 0.5, { side: 'over' }),
+    ];
+    const slip = buildParlay(ranked, { rules: { perTeam: 3 } });
+    expect(slip.filter((k) => k.startsWith('u'))).toHaveLength(1);
+  });
+
+  test('leg types: switched off, those legs leave the slip and the next best take their place', () => {
+    const legs = [
+      L('o1', 'home', -110, 0.6, { side: 'over', conf: 0.6 }),
+      L('o2', 'away', -110, 0.58, { side: 'over', conf: 0.58 }),
+      L('o3', 'home', 120, 0.5, { side: 'over', conf: 0.5 }),
+      L('u1', 'away', -150, 0.66, { side: 'under', conf: 0.66 }),
+    ];
+    const lines = [
+      { key: 'ml', kind: 'ml', playerId: 'game:result', team: 'home', side: 'home', price: -150, p: 0.64, conf: 0.64 },
+      { key: 'to', kind: 'total', playerId: 'game:total', team: null, side: 'over', price: -110, p: 0.54, conf: 0.54 },
+    ];
+    expect(legKind(lines[0])).toBe('ml');
+    expect(legKind(legs[3])).toBe('under');
+    const all = parlayRanked(legs, lines, new Set(['over', 'under', 'ml', 'spread', 'total']));
+    // overs (and the game lines) by confidence, the under last
+    expect(all.map((l) => l.key)).toEqual(['ml', 'o1', 'o2', 'to', 'o3', 'u1']);
+    const noMl = parlayRanked(legs, lines, new Set(['over', 'under', 'spread', 'total']));
+    expect(noMl.map((l) => l.key)).not.toContain('ml');
+    const slip = buildParlay(noMl, { rules: { perTeam: 3 } });
+    expect(slip).not.toContain('ml');
+    expect(slip.length).toBeGreaterThanOrEqual(4);
+  });
+
+  test("a game line leg is graded from the final score (a push is void)", () => {
+    const game = { status: { state: 'post' }, away: { score: 20 }, home: { score: 24 } };
+    expect(lineLegResult({ kind: 'ml', side: 'home' }, game)).toBe('won');
+    expect(lineLegResult({ kind: 'spread', side: 'away', line: 3.5 }, game)).toBe('lost');
+    expect(lineLegResult({ kind: 'spread', side: 'home', line: -4 }, game)).toBe('dnp');
+    expect(lineLegResult({ kind: 'total', side: 'over', line: 43.5 }, game)).toBe('won');
+    expect(lineLegResult({ kind: 'total', side: 'under', line: 43.5 }, game)).toBe('lost');
+    expect(lineLegResult({ kind: 'ml', side: 'home' }, { ...game, status: { state: 'in' } })).toBeNull();
+  });
+
+  test("the game's lines become legs: our chance between the price's and ESPN's", () => {
+    const game = { away: { team: { abbreviation: 'AAA' } }, home: { team: { abbreviation: 'HHH' } } };
+    const odds = {
+      homeSpread: -3.5,
+      away: { moneyLine: 150, spreadLine: 3.5, spreadOdds: -110 },
+      home: { moneyLine: -175, spreadLine: -3.5, spreadOdds: -110 },
+      total: { line: 44.5, overOdds: -110, underOdds: -110 },
+    };
+    const legs = gameLineLegs({ lg: 'nfl', game, odds, predictor: { home: 70, away: 30 } });
+    const ml = legs.find((l) => l.kind === 'ml');
+    expect(ml.side).toBe('home');
+    expect(ml.p).toBeGreaterThan(0.6);
+    expect(ml.rows.map((r) => r.cat)).toEqual(expect.arrayContaining(['MARKET', 'ESPN MODEL', 'PRICE']));
+    // an under total only when very likely: not at even prices
+    expect(legs.some((l) => l.kind === 'total' && l.side === 'under')).toBe(false);
+  });
+
+  test('central sets: made early, again about daily, final 3 hours before the start', () => {
+    const H = 3600 * 1000;
+    const now = Date.UTC(2026, 11, 18, 12);
+    const game = (hours) => ({ status: { state: 'pre' }, date: new Date(now + hours * H).toISOString() });
+    const made = (hoursAgo) => ({ madeAt: new Date(now - hoursAgo * H).toISOString() });
+    expect(wantsSet('nba', game(30), null, now)).toBe(true); // first look
+    expect(wantsSet('nba', game(48), null, now)).toBe(false); // too far off
+    expect(wantsSet('nba', game(30), made(5), now)).toBe(false); // made today
+    expect(wantsSet('nba', game(30), made(21), now)).toBe(true); // a day old
+    expect(wantsSet('nba', game(7), made(8), now)).toBe(true); // the last look before the lock
+    expect(wantsSet('nba', game(7), made(2), now)).toBe(false);
+    expect(wantsSet('nba', game(2), made(30), now)).toBe(false); // locked
+    expect(wantsSet('nba', game(2), null, now)).toBe(true); // none yet: its first
+    expect(wantsSet('nba', { ...game(2), status: { state: 'in' } }, null, now)).toBe(false);
+    expect(wantsSet('nfl', game(100), null, now)).toBe(true);
+    expect(wantsSet('nba', game(30), { ...made(2), thin: true }, now)).toBe(true); // no player lines yet
   });
 });

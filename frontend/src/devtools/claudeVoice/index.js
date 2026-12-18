@@ -6,6 +6,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import ClaudeVoice from './ClaudeVoice';
 
+let root = null;
 export const mountClaudeVoice = () => {
   if (document.getElementById('claude-voice-root')) return;
   const el = document.createElement('div');
@@ -14,5 +15,13 @@ export const mountClaudeVoice = () => {
   // (sports/shared/utils/overlay.js)
   el.dataset.overlay = '';
   document.body.appendChild(el);
-  createRoot(el).render(<ClaudeVoice />);
+  root = createRoot(el);
+  root.render(<ClaudeVoice />);
+};
+
+// SETTINGS > OPTIONS > CLAUDE MIC off (sports/shared/utils/claudeMic.js)
+export const unmountClaudeVoice = () => {
+  root?.unmount();
+  root = null;
+  document.getElementById('claude-voice-root')?.remove();
 };

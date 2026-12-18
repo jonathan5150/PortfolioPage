@@ -8,12 +8,17 @@ const GUID = (id, dark = true) => `https://a.espncdn.com/guid/${id}/logos/defaul
 // tall (Jonathan, Dec 14): the image's height over the share of it the logo
 // fills (NBC's and Fox's images have room above and below; measured from
 // the images' own pixels)
-// an entry's third item, if any: a CSS filter to tint it (a blue CBS was
-// tried and dropped, Dec 14)
+// an entry's third item, if any: a CSS filter to tint it: CBS in a soft
+// blue like its own (#3a8de6; Jonathan, Dec 18), the logo turned black first,
+// then coloured
 const LOGOS = {
   nbc: [GUID('682b31a2-7a3d-39fe-8d3f-f95358fbafdf'), 10.5],
   fox: [GUID('1567408b-ad27-3efd-94cb-b42a34de57e6'), 11],
-  cbs: [GUID('1169b9b9-7729-3ebb-8928-06743f7ceecc'), 10],
+  cbs: [
+    GUID('1169b9b9-7729-3ebb-8928-06743f7ceecc'),
+    10,
+    'brightness(0) saturate(100%) invert(45%) sepia(96%) saturate(481%) hue-rotate(173deg) brightness(94%) contrast(91%)',
+  ],
   abc: [GUID('2acff74d-269f-36ac-96eb-9c66f8ba52ff'), 8],
   espn: [GUID('335fd2d2-97b9-336b-81ee-573eb6bdcffc', false), 8],
   'prime video': [GUID('fa8ca25a-4924-31a8-a7d2-2de0549b5bef', false), 8.5],

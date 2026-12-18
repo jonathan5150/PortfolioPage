@@ -93,7 +93,7 @@ const normalAbove = (x, m, s) => {
 };
 
 // The NFL's ANYTIME TD as a stat, so it can be weighed like the others
-const NFL_TD = {
+export const NFL_TD = {
   key: 'td',
   label: 'ANYTIME TD',
   value: (s) => n(s.rushingTouchdowns) + n(s.receivingTouchdowns),

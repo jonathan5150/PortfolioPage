@@ -250,3 +250,4 @@ export const stats = () => globalThis.__precomputeStats;
 
 // player prop lines (run.js --props): see propLines.js
 export { recordPropLines } from './propLines';
+export { recordParlays } from './parlays';

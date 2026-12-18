@@ -12,6 +12,7 @@
 //   GET  /api/model-picks/<league>?key=<grades key>&ids=<id,id,...>   stored picks (up to 50 games)
 //   GET  /api/prop-lines/<league>                     what's stored of the league's player prop lines
 //   GET  /api/prop-lines/<league>?athlete=<id>&limit=<n>   one player's stored lines, newest first
+//   GET  /api/parlays/<league>/<game id>              the game's PARLAY / TD PARLAY / LONGSHOTS set
 //
 // Road trips (/roadtrip), in the trips database with their own sign-in cookie:
 //   GET  /api/trips/auth/me, POST /api/trips/auth/signup | login | logout
@@ -508,6 +509,24 @@ const modelPicks = async (db, request, waitUntil, lg) => {
 // database on the test site; the live site uses DB.
 
 const PROP_LEAGUES = new Set(['nfl', 'nba', 'mlb', 'nhl']);
+
+// A game's parlay set (PARLAY, TD PARLAY, LONGSHOTS), made once for everyone
+// by the model-picks job (migrations/0006_parlay_sets.sql): { set } (null
+// before the job has made one). The stored JSON goes out as it is.
+const parlaySet = async (db, request, waitUntil, lg, gameId) => {
+  if (!PROP_LEAGUES.has(lg) || !GAME_ID.test(gameId)) return fail(400, 'Unknown league or game.');
+  return edgeCached(request, waitUntil, 60, async () => {
+    const row = await db
+      .prepare('SELECT data FROM parlay_sets WHERE league = ? AND game_id = ?')
+      .bind(lg, gameId)
+      .first()
+      .catch((error) => {
+        if (/no such table/i.test(String(error?.message))) return null;
+        throw error;
+      });
+    return row?.data ? `{"set":${row.data}}` : '{"set":null}';
+  });
+};
 const ATHLETE_ID = /^\d{1,12}$/;
 const MAX_PROP_GAMES = 400;
 
@@ -706,6 +725,18 @@ export async function onRequest({ request, params, env, waitUntil }) {
     } catch (error) {
       if (/no such table/i.test(String(error?.message))) return fail(503, 'No prop lines stored yet.');
       console.error('prop lines error', error);
+      return fail(500, 'Something went wrong. Try again.');
+    }
+  }
+  if (parts[0] === 'parlays' && parts.length === 3) {
+    if (request.method !== 'GET') return fail(405, 'Not allowed.');
+    // the live database (the test site has it as PROPS_DB)
+    const db = env.PROPS_DB || env.DB;
+    if (!db) return fail(503, 'Parlays are not set up on this copy of the site yet.');
+    try {
+      return await parlaySet(db, request, waitUntil || (() => {}), parts[1], parts[2]);
+    } catch (error) {
+      console.error('parlays error', error);
       return fail(500, 'Something went wrong. Try again.');
     }
   }

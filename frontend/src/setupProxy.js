@@ -134,8 +134,8 @@ const tripsApi = (req, res) => {
 // deployed copy of the site, whose database the hourly job fills (the test
 // site by default; MODEL_API in .env.development.local picks another).
 const MODEL_API = process.env.MODEL_API || 'https://test.jonathanrainey.dev';
-const modelApi = (prefix) => (req, res) => {
-  const target = new URL(`/api/${prefix}${req.url}`, MODEL_API);
+const modelApi = (prefix, base = MODEL_API) => (req, res) => {
+  const target = new URL(`/api/${prefix}${req.url}`, base);
   const client = target.protocol === 'https:' ? https : http;
   const upstream = client.request(target, { method: 'GET', headers: { accept: 'application/json' } }, (response) => {
     res.writeHead(response.statusCode, response.headers);
@@ -143,7 +143,7 @@ const modelApi = (prefix) => (req, res) => {
   });
   upstream.on('error', () => {
     res.writeHead(503, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ error: `Couldn't reach ${MODEL_API}.` }));
+    res.end(JSON.stringify({ error: `Couldn't reach ${base}.` }));
   });
   upstream.end();
 };
@@ -184,6 +184,10 @@ const liveBuildInfo = (req, res) => {
 module.exports = function setupProxy(app) {
   app.get('/build-info.json', liveBuildInfo);
   app.use('/api/model-picks', modelApi('model-picks'));
+  // PARLAY / TD PARLAY / LONGSHOTS: the live site's (one set for everyone,
+  // made by the model-picks job into the live database), so the dev server
+  // shows the same picks as the live site
+  app.use('/api/parlays', modelApi('parlays', LIVE_SITE));
   app.use('/api/model-results', modelApi('model-results'));
   app.use('/api/trips', tripsApi);
   app.use('/api', accountsApi);

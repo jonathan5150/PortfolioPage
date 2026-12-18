@@ -7368,3 +7368,147 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
     rgb(var(--td-away)) 360deg
   );
 }
+
+/* ---------- PARLAY's leg types, card sizes, note (Dec 18) ---------- */
+
+/* OVERS / UNDERS / ML / SPREAD / O/U: a lit background means the type is in */
+.nfl-data-container .parlay-kinds {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.nfl-data-container .parlay-kind {
+  padding: 7px 0;
+  border: 1.5px solid rgba(var(--accent-rgb), 0.55);
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.nfl-data-container .parlay-kind.on {
+  border-color: rgb(var(--accent-rgb));
+  background: rgb(var(--accent-rgb));
+  color: #111;
+}
+
+/* a leg card: folded up (the default), or open after a tap (chart and reasons) */
+.nfl-data-container .parlay-leg {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nfl-data-container .parlay-leg .suggest-who {
+  min-width: 0;
+}
+
+/* folded up: the last 10 games as small bars across the card, a small SWAP
+   and ✕ at the right */
+.nfl-data-container .parlay-leg-foot {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.nfl-data-container .parlay-leg-foot > .parlay-leg-actions {
+  margin-top: 0;
+  margin-left: auto;
+}
+
+.nfl-data-container .parlay-leg-actions.small {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.nfl-data-container .parlay-leg-actions.small .parlay-leg-btn {
+  padding: 4px 7px;
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+}
+
+.nfl-data-container .parlay-leg-actions.small .parlay-leg-btn.swap span,
+.nfl-data-container .parlay-leg-actions.small .parlay-leg-btn.remove {
+  font-size: 10px;
+}
+
+.nfl-data-container .parlay-leg-actions.small .parlay-leg-btn.remove {
+  width: 26px;
+  padding: 4px 0;
+}
+
+.nfl-data-container .parlay-mini,
+.nfl-data-container .parlay-leg-foot .td-mini-bars {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 2px;
+  width: auto;
+  height: 30px;
+  margin: 0;
+}
+
+.nfl-data-container .parlay-mini-bar,
+.nfl-data-container .parlay-leg-foot .td-mini-bar {
+  flex: 1;
+  max-width: 14px;
+  border-radius: 2px 2px 0 0;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.nfl-data-container .parlay-mini-bar.hit {
+  background: linear-gradient(180deg, #f2d06b, #c8991a);
+}
+
+.nfl-data-container .parlay-leg-foot .td-mini-bar.scored {
+  background: linear-gradient(180deg, #f2d06b, #c8991a);
+}
+
+.nfl-data-container .parlay-mini-bar.live {
+  animation: prop-live-breathe 2.4s ease-in-out infinite;
+}
+
+.nfl-data-container .parlay-mini-count,
+.nfl-data-container .parlay-leg-foot .td-mini-count {
+  flex: none;
+  align-self: center;
+  margin-left: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+/* YOURS / MODEL (a finished game's edited slip) */
+.nfl-data-container .parlay-whose {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.nfl-data-container .game-line-logo {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+/* where the picks come from and when they're final */
+.nfl-data-container .parlay .parlay-note,
+.nfl-data-container .parlay-list > .parlay-note {
+  margin-top: 0;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.55);
+}

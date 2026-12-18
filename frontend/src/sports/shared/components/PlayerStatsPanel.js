@@ -14,7 +14,6 @@ import {
   getPlayerGames,
   getPlayerHistory,
   getPlayerProps,
-  getPregameProps,
   getGameStats,
   madeLine,
   propFor,
@@ -22,7 +21,6 @@ import {
   statFits,
   statsInGame,
 } from '../api/playerProps';
-import { playerMarketsFor } from '../api/sportsbookOdds';
 import {
   MAX_PICKS,
   COLD_MAX,
@@ -37,8 +35,10 @@ import {
 } from '../api/suggestions';
 import { getGamePlayers } from '../api/gamePlayers';
 import { addEvidence } from '../api/patternEvidence';
-import { legReasons, nflConflict, rankParlayLegs } from '../api/parlay';
-import Parlay, { FactRows } from './Parlay';
+import { isGameLine, legReasons, lineLegResult, nflConflict, parlayRanked } from '../api/parlay';
+import { loadParlaySet, setNote, withBookPrice } from '../api/parlaySets';
+import { useParlayKinds } from '../utils/parlayKinds';
+import Parlay, { FactRows, LegMiniBars } from './Parlay';
 import preloadImages from '../utils/preloadImages';
 import CountUp from '../motion/CountUp';
 import DefaultStar from './DefaultStar';
@@ -702,9 +702,11 @@ const legResult = (leg, game, boxData, boxLoaded) => {
   return won === null ? null : won ? 'won' : 'lost';
 };
 
-// one leg: who and what, his chart against the line (a live game's bar at
-// the end), the case for it, then SWAP and ✕ (actions)
-const ParlayLegCard = ({ lg, game, leg, n, actions, result, boxStats, onOpen }) => {
+// one leg, folded up (who and what, then his last 10 games as small bars
+// beside a small SWAP and ✕) or, after a tap, open: his chart against the
+// line (a live game's bar at the end) and the case for it, SWAP across the
+// bottom (Parlay.js)
+const ParlayLegCard = ({ lg, game, leg, n, actions, result, boxStats, open, toggle }) => {
   const { player } = leg;
   const team = game[player.teamSide]?.team;
   const games = useMemo(
@@ -713,15 +715,28 @@ const ParlayLegCard = ({ lg, game, leg, n, actions, result, boxStats, onOpen }) 
   );
   const older = useMemo(() => olderGames(leg.games, game, games), [leg.games, game, games]);
   const why = useMemo(() => legReasons(leg), [leg]);
+  const marks = useMemo(() => {
+    const vals = games.map((g) => ({ g, v: leg.stat.value(g.stats || {}) }));
+    const top = Math.max(1, ...vals.map((x) => x.v || 0), has(leg.prop.atLeast) ? leg.prop.atLeast : leg.prop.line || 0);
+    return vals.map(({ g, v }) => {
+      const made = madeLine(v, leg.prop);
+      return { id: g.id, live: Boolean(g.live), hit: leg.side === 'under' ? !made : made, height: (v || 0) / top };
+    });
+  }, [games, leg]);
   return (
-    <div className={`td-card prop-card suggest-card parlay-leg ${result === 'dnp' ? 'dnp' : ''}`}>
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div
+      className={`td-card prop-card suggest-card parlay-leg ${open ? 'open' : 'folded'} ${result === 'dnp' ? 'dnp' : ''}`}
+      onClick={toggle}
+      title={open ? 'Tap to fold it up' : 'Tap for his chart and the reasons'}
+    >
       {result && <span className={`pick-result ${LEG_CORNER[result]}`} />}
       <div className="parlay-leg-strip">
         <span className="parlay-leg-n">LEG {n}</span>
         {result && <span className={`parlay-leg-result ${result}`}>{LEG_WORD[result]}</span>}
         <span className="parlay-leg-chance">{Math.round(leg.p * 100)}% CHANCE</span>
       </div>
-      <button type="button" className="suggest-head" onClick={onOpen} title="Open his chart in this stat">
+      <div className="suggest-head">
         <Headshot lg={lg} player={player} team={team} size="small" />
         <span className="suggest-who">
           <span className="player-name">{player.name}</span>
@@ -737,8 +752,8 @@ const ParlayLegCard = ({ lg, game, leg, n, actions, result, boxStats, onOpen }) 
           <span className="suggest-stat">{leg.stat.label}</span>
           <span className="suggest-price">{has(leg.price) ? fmtOdds(leg.price) : 'no price'}</span>
         </span>
-      </button>
-      {games.length > 0 && (
+      </div>
+      {open && games.length > 0 && (
         <PropChart
           games={games}
           older={older}
@@ -750,8 +765,53 @@ const ParlayLegCard = ({ lg, game, leg, n, actions, result, boxStats, onOpen }) 
           currentId={String(game.id)}
         />
       )}
-      <FactRows rows={why.rows} />
-      {actions}
+      {open && <FactRows rows={why.rows} />}
+      {open ? (
+        actions
+      ) : (
+        <div className="parlay-leg-foot">
+          <LegMiniBars marks={marks} title={`Last ${marks.length} games against this line`} />
+          {actions}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// one of the game's own lines (ML, SPREAD, O/U): folded up, or open with its reasons
+const LINE_WORD = { ml: 'MONEYLINE', spread: 'SPREAD', total: 'TOTAL' };
+const GameLineCard = ({ game, leg, n, actions, result, open, toggle }) => {
+  const team = leg.team ? game[leg.team]?.team : null;
+  const who = team ? team.displayName || team.abbreviation : `${game.away?.team?.abbreviation} @ ${game.home?.team?.abbreviation}`;
+  return (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div
+      className={`td-card prop-card suggest-card parlay-leg game-line-leg ${open ? 'open' : 'folded'} ${result === 'dnp' ? 'dnp' : ''}`}
+      onClick={toggle}
+      title={open ? 'Tap to fold it up' : 'Tap for the reasons'}
+    >
+      {result && <span className={`pick-result ${LEG_CORNER[result]}`} />}
+      <div className="parlay-leg-strip">
+        <span className="parlay-leg-n">LEG {n}</span>
+        {result && <span className={`parlay-leg-result ${result}`}>{result === 'dnp' ? 'PUSH' : LEG_WORD[result]}</span>}
+        <span className="parlay-leg-chance">{Math.round(leg.p * 100)}% CHANCE</span>
+      </div>
+      <div className="suggest-head">
+        {team?.logo && <img className="game-line-logo" src={team.logo} alt="" />}
+        <span className="suggest-who">
+          <span className="player-name" style={team ? teamTextStyle(team) : undefined}>
+            {who}
+          </span>
+          <span className="player-pos">{LINE_WORD[leg.kind]}</span>
+        </span>
+        <span className="suggest-bet">
+          <span className="suggest-side">{leg.label}</span>
+          <span className="suggest-stat">{LINE_WORD[leg.kind]}</span>
+          <span className="suggest-price">{has(leg.price) ? fmtOdds(leg.price) : 'no price'}</span>
+        </span>
+      </div>
+      {open && <FactRows rows={leg.rows} />}
+      {open ? actions : <div className="parlay-leg-foot">{actions}</div>}
     </div>
   );
 };
@@ -763,49 +823,48 @@ const NFL_PARLAY_RULES = { perTeam: 3, conflict: nflConflict };
 const ONE_TEAM_RULES = {};
 const NFL_ONE_TEAM_RULES = { conflict: nflConflict };
 
-const ParlayPicks = ({ lg, game, players, lineFor, tdPrice, linesReady, linesFailed, boxData, boxLoaded, teamSide, onOpen }) => {
-  const [progress, setProgress] = useState(null);
-  const ids = players.map((p) => p.id).join(',');
-  const result = useAsyncData(
-    () => rankParlayLegs({ lg, game, players, lineFor, tdPrice, onProgress: (done, of) => setProgress({ done, of }) }),
-    [lg, game.id, ids, lineFor, tdPrice],
-    { enabled: linesReady && players.length > 0 },
-  );
-  if (linesFailed) return <div className="bet-message small">Couldn't load this game's lines right now.</div>;
-  if (!linesReady || (result.loading && !result.data)) {
-    return (
-      <div className="bet-message breathing">
-        {progress && progress.of
-          ? `Building the parlay from ${progress.of} players' games… ${progress.done} of ${progress.of}`
-          : 'Looking through the player lines…'}
-      </div>
-    );
-  }
-  if (result.error && !result.data) return <div className="bet-message small">Couldn't build the parlay right now.</div>;
-  const { legs = [], lines = 0, looked = 0 } = result.data || {};
-  if (!lines) {
-    return (
-      <div className="bet-message small">
-        DraftKings has no player lines for {teamSide === 'all' ? 'this game' : 'this team'}
-        {game.status?.state === 'post' ? '' : ' yet'}, so there's no parlay to build.
-      </div>
-    );
-  }
-  if (!legs.length) {
-    return (
-      <div className="bet-message small">
-        No leg is likely enough: none of the {lines} lines came out at 52% or better after weighing {looked} players'
-        games.
-      </div>
-    );
-  }
+// PARLAY: the game's stored set (made once for everyone: parlaySets.js),
+// the leg types switched on, the team picked
+const ParlayPicks = ({ lg, game, boxData, boxLoaded, teamSide }) => {
   const state = game.status?.state;
+  const result = useAsyncData(() => loadParlaySet(lg, game), [lg, game.id, state]);
+  const [kinds, toggleKind] = useParlayKinds();
+  const kindsKey = [...kinds].sort().join(',');
+  const set = result.data;
+  const ranked = useMemo(() => {
+    if (!set) return [];
+    const legs = set.legs.filter((l) => teamSide === 'all' || l.team === teamSide);
+    const lines = set.lines.filter((l) => (teamSide === 'all' ? true : l.team === teamSide));
+    return parlayRanked(legs, lines, kinds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set, teamSide, kindsKey]);
+  // every leg, whatever's switched on (a finished game's sealed slip)
+  const every = useMemo(() => (set ? parlayRanked(set.legs, set.lines, null) : []), [set]);
+  if (result.loading && !set) return <div className="bet-message breathing">Loading the parlay…</div>;
+  if (!set) {
+    return (
+      <div className="bet-message small">
+        {state === 'pre'
+          ? "This game's parlay isn't made yet. Parlays are made once for everyone, as soon as DraftKings has the game's lines, then about daily, final 3 hours before the start."
+          : 'No parlay was made for this game before it started.'}
+      </div>
+    );
+  }
+  if (!set.legs.length && !set.lines.length) {
+    return (
+      <div className="bet-message small">
+        No leg was likely enough when this game's parlay was made{state === 'pre' ? " (DraftKings may not have its player lines yet)" : ''}.
+      </div>
+    );
+  }
+  const legResultOf = (leg) => (isGameLine(leg) ? lineLegResult(leg, game) : legResult(leg, game, boxData, boxLoaded));
   return (
     <div className="suggest-list parlay-list">
       <Parlay
         key={`${game.id}:${teamSide}`}
         storeKey={`${lg}:${game.id}:${teamSide}:props`}
-        ranked={legs}
+        ranked={ranked}
+        all={every}
         rules={
           lg === 'nfl'
             ? teamSide === 'all'
@@ -815,30 +874,48 @@ const ParlayPicks = ({ lg, game, players, lineFor, tdPrice, linesReady, linesFai
               ? PARLAY_RULES
               : ONE_TEAM_RULES
         }
-        tdSlot={lg === 'nfl' && legs.some((l) => l.kind === 'td')}
+        tdSlot={lg === 'nfl' && ranked.some((l) => l.kind === 'td')}
         final={state === 'post'}
         live={state === 'in'}
-        result={(leg) => legResult(leg, game, boxData, boxLoaded)}
-        renderLeg={(leg, { n, actions }) => (
-          <ParlayLegCard
-            key={leg.key}
-            lg={lg}
-            game={game}
-            leg={leg}
-            n={n}
-            actions={actions}
-            result={legResult(leg, game, boxData, boxLoaded)}
-            boxStats={boxData?.[leg.player.id]}
-            onOpen={() => onOpen(leg)}
-          />
-        )}
+        result={legResultOf}
+        kinds={kinds}
+        onToggleKind={toggleKind}
+        note={setNote(set, game)}
+        renderLeg={(leg, { n, actions, open, toggle }) =>
+          isGameLine(leg) ? (
+            <GameLineCard
+              key={leg.key}
+              game={game}
+              leg={leg}
+              n={n}
+              actions={actions}
+              result={legResultOf(leg)}
+              open={open}
+              toggle={toggle}
+            />
+          ) : (
+            <ParlayLegCard
+              key={leg.key}
+              lg={lg}
+              game={game}
+              leg={leg}
+              n={n}
+              actions={actions}
+              result={legResultOf(leg)}
+              boxStats={boxData?.[leg.player.id]}
+              open={open}
+              toggle={toggle}
+            />
+          )
+        }
       />
       <div className="suggest-intro">
-        Built from {lines} DraftKings lines, weighed against {looked} players' games: the season and the last two years
-        first, then this matchup, their role and the lines' team totals{state !== 'pre' ? ', at the lines before the start' : ''}.
-        Overs first: an under only when no over is left. A hot streak isn't a reason; a player overdue for his own rate
-        (DUE) is. Always 4 legs and +1000 or longer, one leg a player, spread over both teams
-        {lg === 'nfl' ? ', with one anytime touchdown scorer' : ''}. Not betting advice.
+        Built from DraftKings' lines and the game's moneyline, spread and total, weighed against each player's
+        games: the season and the last two years first, then this matchup, their role and the lines' team totals.
+        Mostly overs: one under at most, and only a very likely one. A hot streak isn't a reason; a player overdue for
+        his own rate (DUE) is. It opens at 4 legs and +1000 or longer, one leg a player, spread over both teams
+        {lg === 'nfl' ? ', with one anytime touchdown scorer' : ''}; then it's yours to swap, add to or cut down. Tap a
+        leg for its chart and reasons. Once the game is final the slip is sealed. Not betting advice.
       </div>
     </div>
   );
@@ -1016,17 +1093,6 @@ const CHART_MODES = [
 const isChart = (key) => CHART_MODES.some((m) => m.key === key);
 let lastChart = 'hot';
 
-// a line with DraftKings' prices: ESPN's, priced from the SportsGameOdds
-// slate (the NFL, whose lines ESPN gives without prices) when it has the same
-// line; the slate's own when ESPN has none
-const withBookPrice = (espn, bookOdds, p, s) => {
-  const book = s?.sgo ? playerMarketsFor(bookOdds, p.name)?.props?.[s.sgo] : null;
-  if (!book) return espn;
-  if (!espn) return book;
-  if (has(espn.over)) return espn;
-  return book.line === espn.line ? { ...espn, over: book.over, under: book.under } : espn;
-};
-
 const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   const stats = PLAYER_STATS[lg] || NO_STATS;
   const final = game.status?.state === 'post';
@@ -1066,16 +1132,6 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   // the SportsGameOdds slate (NFL) when it has the same line; the slate's own
   // when ESPN has none
   const lineFor = useCallback((p, s) => withBookPrice(propFor(props.data, p.id, s), bookOdds, p, s), [props.data, bookOdds]);
-  // PARLAY's lines: once the game is on, the ones it had before the start
-  // (ESPN's move with DraftKings' in-game lines)
-  const pregame = useAsyncData(() => getPregameProps(lg, game), [lg, game.id, state === 'pre'], {
-    enabled: mode === 'parlay' && state !== 'pre',
-  });
-  const parlayLines = state === 'pre' ? props.data : pregame.data;
-  const parlayLineFor = useCallback(
-    (p, s) => withBookPrice(propFor(parlayLines, p.id, s), bookOdds, p, s),
-    [parlayLines, bookOdds],
-  );
 
   const players = useMemo(
     () => (roster.data || []).filter((p) => teamSide === 'all' || p.teamSide === teamSide),
@@ -1170,19 +1226,7 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
   if (mode === 'tds' && extra?.all) body = extra.all(teamSide, { boxData: box.data, boxLoaded });
   else if (mode === 'parlay') {
     body = (
-      <ParlayPicks
-        lg={lg}
-        game={game}
-        players={players}
-        lineFor={parlayLineFor}
-        tdPrice={tdPrice}
-        linesReady={Boolean(parlayLines) && Boolean(roster.data)}
-        linesFailed={state !== 'pre' && Boolean(pregame.error) && !pregame.data}
-        boxData={box.data}
-        boxLoaded={boxLoaded}
-        teamSide={teamSide}
-        onOpen={openPlayer}
-      />
+      <ParlayPicks lg={lg} game={game} boxData={box.data} boxLoaded={boxLoaded} teamSide={teamSide} />
     );
   } else if (mode === 'patterns') {
     body = (

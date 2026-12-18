@@ -35,6 +35,12 @@ const MAX_LEGS = 8;
 const MAX_PLAYERS = 20; // the best-known players looked at
 const MIN_CHANCE = 0.52;
 const MIN_CHANCE_DUE = 0.4; // an overdue over at a fair price or better
+// unders: one a slip at most, and only one we're very sure of (Jonathan,
+// Dec 18: majority overs, "only like one under if you're super confident")
+export const UNDER_SURE = 0.62;
+export const MAX_UNDERS = 1;
+// TD PARLAY: realistic legs only, nothing longer than +600
+export const TD_PARLAY_MAX_PRICE = 600;
 const MIN_EV = -0.04; // a price this much worse than our chance is left out
 // the long run over the last few games: fitted average 15% last 5, 25% last
 // 10, 60% season; chance 45% fitted curve, 15% last 10, 40% season; a
@@ -127,6 +133,7 @@ export const tdAngles = ({
   teamPoints = null,
   normPoints = 22.5,
   defense = null,
+  price = null,
 }) => {
   const rec = tdRecord(games, season, position);
   const played = (games || []).filter(playedIn);
@@ -156,6 +163,10 @@ export const tdAngles = ({
     if (dry >= 3 && rate >= 0.3 && (1 - rate) ** dry < 0.25)
       add('dry', 'DUE', 2.5, `No TD in ${dry} straight; scores in ${pct(rate)} of his games`);
   }
+  // no touchdown yet this season, though the price expects one (+350 or
+  // shorter: a 22% chance or better). For LONGSHOTS (tdScore leaves it out)
+  if (rec.gamesThis >= 4 && rec.tdThis === 0 && has(price) && price <= 350)
+    add('noneyet', 'NO TD YET', 2.5, `None in ${rec.gamesThis} games; his price says ${pct(impliedOf(price))} today`);
   // yards without touchdowns
   const yards = rec.now.reduce(
     (t, g) => t + (g.stats?.rushingYards || 0) + (rec.qb ? 0 : g.stats?.receivingYards || 0),
@@ -204,16 +215,46 @@ export const tdAngles = ({
   return out.sort((a, b) => b.weight - a.weight);
 };
 
-const angleBonus = (angles) => angles.reduce((t, a) => t + a.weight, 0);
-// how sure we are of an anytime TD leg: our chance, its value, and good reasons
-export const tdScore = (p, ev, angles) => p + 0.5 * Math.max(0, ev || 0) + 0.015 * angleBonus(angles || []);
+const angleBonus = (angles, skip = null) => angles.reduce((t, a) => (skip && skip.has(a.key) ? t : t + a.weight), 0);
+const LONGSHOT_ONLY = new Set(['noneyet']);
+// how sure we are of an anytime TD leg: our chance, its value, and good
+// reasons (not NO TD YET: that's for LONGSHOTS)
+export const tdScore = (p, ev, angles) => p + 0.5 * Math.max(0, ev || 0) + 0.015 * angleBonus(angles || [], LONGSHOT_ONLY);
+
+// TD PARLAY's legs, best first: priced, +600 or shorter (realistic, Dec 18),
+// ranked like tdScore but with less weight on value. entries: [{ key, price,
+// player, pick: { td, position }, angles }] -> legs for buildParlay (kind
+// 'td', team, group, p, ev, score)
+export const tdParlayLegs = (entries) =>
+  entries
+    .filter((e) => e.pick && has(e.price) && e.price <= TD_PARLAY_MAX_PRICE)
+    .map((e) => {
+      const p = e.pick.td.probability / 100;
+      const ev = p * decimalOdds(e.price) - 1;
+      return {
+        ...e,
+        playerId: String(e.player.id),
+        team: e.player.teamSide,
+        group: groupOf(e.pick.position || e.player.position),
+        kind: 'td',
+        side: 'over',
+        p,
+        ev,
+        // likelihood first: value counts for less than in tdScore (realistic legs)
+        score: p + 0.2 * Math.max(0, ev) + 0.015 * angleBonus(e.angles || [], LONGSHOT_ONLY),
+      };
+    })
+    .sort((a, b) => b.score - a.score);
 
 // TDs > LONGSHOTS: priced at LONGSHOT_MIN or longer (+200 when fewer than
 // LONGSHOTS are), best value first, counting the angles (a revenge game, a
-// scorer gone dry, yards without touchdowns...), 2 a team at most.
+// scorer gone dry, yards without touchdowns...), 2 a team at most; then up
+// to OVERDUE_MAX players with no touchdown yet whose price expects one (NO
+// TD YET, Dec 18), shortest price first, marked overdue.
 // entries: [{ key, price, player, pick: { td }, angles }]
 export const LONGSHOTS = 3;
 export const LONGSHOT_MIN = 250;
+export const OVERDUE_MAX = 2;
 export const longshotsOf = (entries) => {
   const value = (e) => (e.pick.td.probability / 100) * decimalOdds(e.price) - 1;
   const priced = entries.filter((e) => e.pick && has(e.price));
@@ -232,7 +273,13 @@ export const longshotsOf = (entries) => {
   ranked.forEach((e) => {
     if (out.length < LONGSHOTS && !out.includes(e)) out.push(e);
   });
-  return out;
+  const taken = new Set(out.map((e) => e.key));
+  const overdue = priced
+    .filter((e) => !taken.has(e.key) && (e.angles || []).some((a) => a.key === 'noneyet'))
+    .sort((a, b) => a.price - b.price)
+    .slice(0, OVERDUE_MAX)
+    .map((e) => ({ ...e, ev: value(e), score: value(e), overdue: true }));
+  return [...out, ...overdue];
 };
 
 // ---------- the legs ----------
@@ -241,7 +288,7 @@ export const legKey = (playerId, statKey, side) => `${playerId}|${statKey}|${sid
 
 // how a leg ranks: our chance first, a little for value and for how well
 // known he is
-const confidenceOf = (x) => x.p + 0.25 * Math.max(0, x.ev) + 0.015 * (x.popularity || 0);
+export const confidenceOf = (x) => x.p + 0.25 * Math.max(0, x.ev || 0) + 0.015 * (x.popularity || 0);
 
 // Overdue: his current run against this line, measured against his own
 // rate over his last 60 games (two seasons). A run the other side should
@@ -334,6 +381,8 @@ export const rankParlayLegs = async ({ lg, game, players, lineFor, tdPrice = nul
       // likely enough, or an overdue over at a fair price or better
       (x.p >= MIN_CHANCE || (x.side === 'over' && x.dueAdj > 0 && x.p >= MIN_CHANCE_DUE && x.ev >= 0)) &&
       x.ev >= MIN_EV &&
+      // an under only when we're very sure of it (one a slip at most: fits)
+      !(x.side === 'under' && x.p < UNDER_SURE) &&
       // an under on a half-point line (no assist, no goal) is likely but
       // priced for it: only at a fair price or better
       !(x.side === 'under' && x.prop.line <= 0.5 && x.ev < 0) &&
@@ -389,6 +438,152 @@ export const rankParlayLegs = async ({ lg, game, players, lineFor, tdPrice = nul
     })
     .sort((a, b) => b.slotScore - a.slotScore);
   return { legs: [...propLegs, ...tdLegs], lines: cands.length, looked: histories.size };
+};
+
+// ---------- the leg types (PARLAY's OVERS / UNDERS / ML / SPREAD / O/U) ----------
+
+export const LEG_KINDS = [
+  { key: 'over', label: 'OVERS' },
+  { key: 'under', label: 'UNDERS' },
+  { key: 'ml', label: 'ML' },
+  { key: 'spread', label: 'SPREAD' },
+  { key: 'total', label: 'O/U' },
+];
+// which type a leg is: a player's over (anytime TDs too) or under, or one of
+// the game's own lines
+export const legKind = (l) => {
+  if (l.kind === 'ml' || l.kind === 'spread' || l.kind === 'total') return l.kind;
+  return l.side === 'under' ? 'under' : 'over';
+};
+// PARLAY's legs in the order the slip takes them: overs (player overs and
+// the game's lines that aren't unders) by confidence, then the few unders;
+// the NFL's anytime TDs (its one TD slot) after, by how sure we are. Only
+// the types switched on (kinds: Set of LEG_KINDS keys).
+export const parlayRanked = (legs, lines, kinds) => {
+  const on = (l) => !kinds || kinds.has(legKind(l));
+  const conf = (l) => (has(l.conf) ? l.conf : confidenceOf(l));
+  const main = [...legs.filter((l) => l.kind !== 'td'), ...lines]
+    .filter(on)
+    .sort((a, b) => (a.side === 'under') - (b.side === 'under') || conf(b) - conf(a));
+  const tds = legs.filter((l) => l.kind === 'td' && on(l)).sort((a, b) => conf(b) - conf(a));
+  return [...main, ...tds];
+};
+
+// ---------- the game's own lines: ML, SPREAD, O/U ----------
+
+// how far a final margin strays from what's expected (points, goals, runs):
+// turns ESPN's win chance into an expected margin, and that into a chance to
+// cover a spread
+const MARGIN_SD = { nfl: 13.5, nba: 12, nhl: 2.3, mlb: 4.2 };
+const normCdf = (z) => {
+  // Abramowitz-Stegun
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989423 * Math.exp((-z * z) / 2);
+  const q = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - q : q;
+};
+const normInv = (p) => {
+  // bisection is plenty here
+  let lo = -6;
+  let hi = 6;
+  for (let i = 0; i < 60; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (normCdf(mid) < p) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+};
+const noVig = (a, b) => {
+  if (!has(a)) return null;
+  return has(b) ? impliedOf(a) / (impliedOf(a) + impliedOf(b)) : impliedOf(a) / 1.045;
+};
+const fmtSpread = (v) => (v > 0 ? `+${one(v)}` : one(v));
+
+// The game's moneyline, spread and total as parlay legs, each side weighed:
+// the price's own chance (the book's cut taken out), moved halfway toward
+// ESPN's win chance (ML, and through the expected margin the spread), a
+// little toward the site's own model pick (picks: the stored winner / spread
+// / total picks). Kept like a prop leg: 52%+, -250 to +200, not a price
+// claiming too big an edge; an under total only when very sure.
+// odds: parseEventOdds; predictor: { home, away } in percent, or null.
+// -> legs { key, kind 'ml' | 'spread' | 'total', playerId (one result leg and
+// one total leg a slip), team, side, label, line, price, p, fair, ev, rows }
+export const gameLineLegs = ({ lg, game, odds, predictor = null, picks = null }) => {
+  if (!odds) return [];
+  const out = [];
+  const homeWin = predictor && has(predictor.home) ? predictor.home / 100 : null;
+  const sd = MARGIN_SD[lg] || 10;
+  const abbr = (side) => game[side]?.team?.abbreviation || side.toUpperCase();
+  const keep = (leg) => {
+    const ok =
+      has(leg.price) &&
+      leg.price >= PARLAY_TUNE.maxFav &&
+      leg.price <= PARLAY_TUNE.maxDog &&
+      leg.p >= MIN_CHANCE &&
+      leg.ev >= MIN_EV &&
+      leg.ev <= TUNE.maxEv &&
+      !(leg.side === 'under' && leg.p < UNDER_SURE);
+    if (ok) out.push({ ...leg, conf: confidenceOf(leg) });
+  };
+  const priceRow = (p, fair, price, ev) =>
+    row('PRICE', `Our ${pct(p)} vs ${pct(fair)} implied (${fmtPrice(price)})`, ev >= 0.02 ? 'for' : ev < -0.02 ? 'against' : null);
+  ['away', 'home'].forEach((side) => {
+    const other = side === 'home' ? 'away' : 'home';
+    const win = homeWin === null ? null : side === 'home' ? homeWin : 1 - homeWin;
+    const pickSide = (key) => picks?.[key]?.side || null;
+    // ML
+    const ml = odds[side]?.moneyLine;
+    const fairMl = noVig(ml, odds[other]?.moneyLine);
+    if (has(ml) && fairMl !== null) {
+      let p = win === null ? fairMl : fairMl + 0.5 * (win - fairMl);
+      const agree = pickSide('winner');
+      if (agree) p += agree === side ? 0.02 : -0.02;
+      p = Math.max(0.02, Math.min(0.97, p));
+      const ev = p * decimalOdds(ml) - 1;
+      const rows = [row('MARKET', `${abbr(side)} wins ${pct(fairMl)} by the prices`)];
+      if (win !== null) rows.push(row('ESPN MODEL', `${abbr(side)} wins ${pct(win)}`, win > fairMl + 0.02 ? 'for' : win < fairMl - 0.02 ? 'against' : null));
+      if (agree) rows.push(row('OUR PICK', `Model picks ${abbr(agree)} to win`, agree === side ? 'for' : 'against'));
+      rows.push(priceRow(p, fairMl, ml, ev));
+      keep({ key: `game|ml|${side}`, kind: 'ml', playerId: 'game:result', team: side, side, label: 'ML', line: null, price: ml, p, fair: fairMl, ev, rows });
+    }
+    // SPREAD
+    const line = odds[side]?.spreadLine ?? (has(odds.homeSpread) ? (side === 'home' ? odds.homeSpread : -odds.homeSpread) : null);
+    const sp = odds[side]?.spreadOdds;
+    const fairSp = noVig(sp, odds[other]?.spreadOdds);
+    if (has(line) && has(sp) && fairSp !== null) {
+      const margin = win === null ? null : sd * normInv(Math.max(0.01, Math.min(0.99, win)));
+      const cover = margin === null ? null : normCdf((margin + line) / sd);
+      let p = cover === null ? fairSp : fairSp + 0.5 * (cover - fairSp);
+      const agree = pickSide('spread');
+      if (agree) p += agree === side ? 0.02 : -0.02;
+      p = Math.max(0.02, Math.min(0.97, p));
+      const ev = p * decimalOdds(sp) - 1;
+      const rows = [row('MARKET', `${abbr(side)} ${fmtSpread(line)} covers ${pct(fairSp)} by the prices`)];
+      if (margin !== null)
+        rows.push(row('ESPN MODEL', `${margin >= 0 ? `${abbr(side)} by ${one(margin)}` : `${abbr(other)} by ${one(-margin)}`}: covers ${pct(cover)}`, cover > fairSp + 0.02 ? 'for' : cover < fairSp - 0.02 ? 'against' : null));
+      if (agree) rows.push(row('OUR PICK', `Model takes ${abbr(agree)} on the spread`, agree === side ? 'for' : 'against'));
+      rows.push(priceRow(p, fairSp, sp, ev));
+      keep({ key: `game|spread|${side}`, kind: 'spread', playerId: 'game:result', team: side, side, label: fmtSpread(line), line, price: sp, p, fair: fairSp, ev, rows });
+    }
+  });
+  // O/U
+  const t = odds.total || {};
+  ['over', 'under'].forEach((side) => {
+    const price = side === 'over' ? t.overOdds : t.underOdds;
+    const fair = noVig(price, side === 'over' ? t.underOdds : t.overOdds);
+    if (!has(t.line) || !has(price) || fair === null) return;
+    const agree = picks?.total?.side || null;
+    let p = fair;
+    if (agree) p += agree === side ? 0.03 : -0.03;
+    const ev = p * decimalOdds(price) - 1;
+    const rows = [row('MARKET', `${side === 'over' ? 'Over' : 'Under'} ${one(t.line)} ${pct(fair)} by the prices`)];
+    if (has(t.openLine) && t.openLine !== t.line)
+      rows.push(row('LINE MOVE', `Opened ${one(t.openLine)}, now ${one(t.line)}`, (t.line > t.openLine) === (side === 'over') ? 'for' : 'against'));
+    if (agree) rows.push(row('OUR PICK', `Model leans the ${agree}`, agree === side ? 'for' : 'against'));
+    rows.push(priceRow(p, fair, price, ev));
+    keep({ key: `game|total|${side}`, kind: 'total', playerId: 'game:total', team: null, side, label: `${side === 'over' ? 'O' : 'U'} ${one(t.line)}`, line: t.line, price, p, fair, ev, rows });
+  });
+  return out.sort((a, b) => b.p - a.p);
 };
 
 // What the write-up draws on beyond the model's own facts: his longer
@@ -458,14 +653,21 @@ export const nflConflict = (a, b) => {
 
 // rules: { perTeam, groups (never two of one position group from one team),
 // conflict(a, b) }
+const isUnder = (l) => l.side === 'under';
 const fits = (cand, legs, rules) => {
   if (legs.some((l) => l.playerId === cand.playerId)) return false;
+  // one under at most (and only a very likely one: rankParlayLegs)
+  if (isUnder(cand) && legs.filter(isUnder).length >= (rules.maxUnders ?? MAX_UNDERS)) return false;
   if (rules.perTeam && legs.filter((l) => l.team === cand.team).length >= rules.perTeam) return false;
   if (rules.groups && cand.group && legs.some((l) => l.team === cand.team && l.group === cand.group)) return false;
   if (rules.conflict && legs.some((l) => rules.conflict(l, cand))) return false;
   return true;
 };
-const looser = (rules) => [rules, { ...rules, perTeam: 0 }, { conflict: rules.conflict }];
+const looser = (rules) => [
+  rules,
+  { ...rules, perTeam: 0 },
+  { conflict: rules.conflict, maxUnders: rules.maxUnders },
+];
 // the options left, best first, that fit the legs (the rules loosened only
 // when nothing fits them: one team picked); overs first: an under only when
 // no over is left
@@ -486,12 +688,14 @@ export const nextLeg = (ranked, legs, dismissed, rules = {}, filter = () => true
 // short of the minimum: add (or, with swaps, trade) legs, each time the move
 // that gives up the least of our chance for the most price
 // the best single move from these legs: { next, ratio } or null
-const bestMoveFrom = (out, ranked, { dismissed, rules, filter, swaps, locked, min }) => {
+const bestMoveFrom = (out, ranked, { dismissed, rules, filter, swaps, locked, min, preferSwaps }) => {
   let bestMove = null;
-  const consider = (next, cost, gain) => {
+  let bestSwap = null;
+  const consider = (next, cost, gain, swap = false) => {
     if (gain <= 0.005) return;
     const ratio = cost / gain;
     if (!bestMove || ratio < bestMove.ratio) bestMove = { next, ratio };
+    if (swap && (!bestSwap || ratio < bestSwap.ratio)) bestSwap = { next, ratio };
   };
   if (out.length < MAX_LEGS) {
     openLegs(ranked, out, dismissed, rules, filter).forEach((c) =>
@@ -500,7 +704,8 @@ const bestMoveFrom = (out, ranked, { dismissed, rules, filter, swaps, locked, mi
   }
   if (swaps && out.length >= min.legs) {
     out.forEach((l, i) => {
-      if (isTd(l) || locked.has(l.key)) return;
+      // (not the NFL PARLAY's TD slot, which the filter leaves out)
+      if (!filter(l) || locked.has(l.key)) return;
       const rest = out.filter((_, j) => j !== i);
       openLegs(ranked, rest, dismissed, rules, filter).forEach((c) => {
         if (decOf(c) <= decOf(l)) return;
@@ -508,77 +713,120 @@ const bestMoveFrom = (out, ranked, { dismissed, rules, filter, swaps, locked, mi
           [...rest.slice(0, i), c, ...rest.slice(i)],
           Math.log(l.p) - Math.log(c.p),
           Math.log(decOf(c)) - Math.log(decOf(l)),
+          true,
         );
       });
     });
   }
-  return bestMove;
+  // preferSwaps (TD PARLAY: 3 legs): a swap whenever one helps, a leg added
+  // only when none does
+  return preferSwaps && bestSwap ? bestSwap : bestMove;
 };
 
-const reachMinimum = (ranked, legs, { dismissed, rules, filter, swaps, locked = new Set(), min = PARLAY_MIN }) => {
+const reachMinimum = (ranked, legs, { dismissed, rules, filter, swaps, locked = new Set(), min = PARLAY_MIN, preferSwaps = false }) => {
   let out = [...legs];
   for (let step = 0; step < 24 && !meetsMinimum(out, min); step += 1) {
-    const move = bestMoveFrom(out, ranked, { dismissed, rules, filter, swaps, locked, min });
+    const move = bestMoveFrom(out, ranked, { dismissed, rules, filter, swaps, locked, min, preferSwaps });
     if (!move) break;
     out = move.next;
   }
   return out;
 };
 
+// a game's own lines: ML, SPREAD, O/U (gameLineLegs)
+export const isGameLine = (l) => l.kind === 'ml' || l.kind === 'spread' || l.kind === 'total';
+// the legs a slip keeps one of (Dec 18): the NFL PARLAY's anytime TD
+// (tdSlot) and a game line; every other leg is an ordinary one
+const slotOf = (l, tdSlot) => (tdSlot && isTd(l) ? 'td' : isGameLine(l) ? 'line' : null);
+const ordinary = (tdSlot) => (l) => !slotOf(l, tdSlot);
+const SLOT_FILTER = { td: isTd, line: isGameLine };
+
 // A parlay's opening legs (keys): with a TD slot (the NFL's PARLAY) the
-// surest TD leg first; then the likeliest legs to the minimum's count; then,
-// short of +1000, the cheapest moves up to it. min: PARLAY_MIN (4 legs) or
-// TD_PARLAY_MIN (3)
-export const buildParlay = (ranked, { rules = {}, tdSlot = false, dismissed = new Set(), min = PARLAY_MIN } = {}) => {
+// surest TD leg first; then the surest game line (ML / SPREAD / O/U, when
+// there is one: usually one leg is); then the likeliest legs to the
+// minimum's count; then, short of +1000, the cheapest moves up to it (the
+// TD and game line legs stay). min: PARLAY_MIN (4 legs) or TD_PARLAY_MIN (3)
+export const buildParlay = (
+  ranked,
+  { rules = {}, tdSlot = false, dismissed = new Set(), min = PARLAY_MIN, preferSwaps = false } = {},
+) => {
   const legs = [];
-  const filter = tdSlot ? (l) => !isTd(l) : () => true;
+  const filter = ordinary(tdSlot);
   if (tdSlot) {
     const td = nextLeg(ranked, legs, dismissed, rules, isTd);
     if (td) legs.push(td);
   }
+  const line = nextLeg(ranked, legs, dismissed, rules, isGameLine);
+  if (line) legs.push(line);
   while (legs.length < min.legs) {
     const n = nextLeg(ranked, legs, dismissed, rules, filter);
     if (!n) break;
     legs.push(n);
   }
-  return reachMinimum(ranked, legs, { dismissed, rules, filter, swaps: true, min }).map((l) => l.key);
+  return reachMinimum(ranked, legs, { dismissed, rules, filter, swaps: true, min, preferSwaps }).map((l) => l.key);
 };
 
-// the legs after the person's picks: keys still on the board, topped back up
-// to the minimum (a line taken down) by adding
-export const settleParlay = (ranked, keys, { rules = {}, tdSlot = false, dismissed = new Set(), min = PARLAY_MIN } = {}) => {
+// the legs after the person's picks (Dec 18: the minimum is only for the
+// opening slip): the keys still on the board; a leg that dropped out (a line
+// taken down, its leg type switched off) is replaced by the next best of its
+// kind (a TD by a TD, a game line by a game line), so the slip keeps its count
+export const settleParlay = (ranked, keys, { rules = {}, tdSlot = false, dismissed = new Set() } = {}) => {
   const byKey = new Map(ranked.map((l) => [l.key, l]));
-  const legs = keys.map((k) => byKey.get(k)).filter(Boolean);
-  const filter = tdSlot ? (l) => !isTd(l) : () => true;
-  return reachMinimum(ranked, legs, { dismissed, rules, filter, swaps: false, min }).map((l) => l.key);
+  const out = keys.map((k) => byKey.get(k)).filter(Boolean);
+  const had = {
+    td: tdSlot && keys.some((k) => k.endsWith('|td|over')),
+    line: keys.some((k) => k.startsWith('game|')),
+  };
+  Object.keys(had).forEach((slot) => {
+    if (!had[slot] || out.some(SLOT_FILTER[slot])) return;
+    const n = nextLeg(ranked, out, dismissed, rules, SLOT_FILTER[slot]);
+    if (n) out.push(n);
+  });
+  const filter = ordinary(tdSlot);
+  while (out.length < keys.length) {
+    const n = nextLeg(ranked, out, dismissed, rules, filter);
+    if (!n) break;
+    out.push(n);
+  }
+  return out.map((l) => l.key);
 };
 
-// SWAP: the next best leg in its place (a TD leg: the next surest TD), the
-// first that keeps the slip at the minimum; else the next best, topped up
+// SWAP: the next best leg of its kind in its place (a TD leg: the next
+// surest TD; a game line: the next game line); while the slip is at the
+// minimum, the first that keeps it there. Every leg can always be swapped:
+// once its kind's options are all used up the round starts over from the
+// best (the leg first swapped away), and a TD or game line with no other of
+// its kind takes an ordinary leg. null only when there's no other leg at all.
 export const swapLeg = (ranked, keys, key, { rules = {}, tdSlot = false, dismissed = new Set(), min = PARLAY_MIN } = {}) => {
   const byKey = new Map(ranked.map((l) => [l.key, l]));
   const legs = keys.map((k) => byKey.get(k)).filter(Boolean);
   const old = byKey.get(key);
   if (!old) return null;
-  const gone = new Set(dismissed).add(key);
   const rest = legs.filter((l) => l.key !== key);
-  const filter = tdSlot && isTd(old) ? isTd : tdSlot ? (l) => !isTd(l) : () => true;
-  const options = openLegs(ranked, rest, gone, rules, filter);
+  const slot = slotOf(old, tdSlot);
+  const tries = slot ? [SLOT_FILTER[slot], ordinary(tdSlot)] : [ordinary(tdSlot)];
+  let gone = null;
+  let options = [];
+  for (const filter of tries) {
+    gone = new Set(dismissed).add(key);
+    options = openLegs(ranked, rest, gone, rules, filter);
+    if (!options.length) {
+      // swapped through them all: round again from the best
+      gone = new Set([...dismissed].filter((k) => !byKey.has(k) || !filter(byKey.get(k))));
+      gone.add(key);
+      options = openLegs(ranked, rest, gone, rules, filter);
+    }
+    if (options.length) break;
+  }
   if (!options.length) return null;
   const at = legs.indexOf(old);
   const put = (c) => [...rest.slice(0, at), c, ...rest.slice(at)];
-  const keeps = options.find((c) => meetsMinimum(put(c), min));
-  const next = keeps
-    ? put(keeps)
-    : reachMinimum(ranked, put(options[0]), { dismissed: gone, rules, filter: tdSlot ? (l) => !isTd(l) : () => true, swaps: false, min });
-  return { keys: next.map((l) => l.key), dismissed: [...gone] };
+  const keeps = meetsMinimum(legs, min) ? options.find((c) => meetsMinimum(put(c), min)) : null;
+  return { keys: put(keeps || options[0]).map((l) => l.key), dismissed: [...gone] };
 };
 
-// ✕ is only for a slip that stays at the minimum without the leg
-export const canRemove = (ranked, keys, key, min = PARLAY_MIN) => {
-  const byKey = new Map(ranked.map((l) => [l.key, l]));
-  return meetsMinimum(keys.filter((k) => k !== key).map((k) => byKey.get(k)).filter(Boolean), min);
-};
+// ✕ works on any leg down to the last one
+export const canRemove = (ranked, keys) => keys.length > 1;
 
 // a parlay's price and state from its legs: { priced (all have a price),
 // odds (American, null when none), payout ($100 bet), chance (ours),
@@ -700,6 +948,8 @@ export const tdReasons = ({ position, games, season, p, price, angles = [], long
 // against them, home / road, rest, the price. A run on the bet's own side
 // is a warning, never a reason. { rows }
 export const legReasons = (leg) => {
+  // stored with the leg (the central picks, and the game's own lines)
+  if (leg.rows) return { rows: leg.rows };
   if (isTd(leg)) {
     return tdReasons({
       position: leg.player.position,
@@ -790,4 +1040,21 @@ export const legReasons = (leg) => {
     rows.push(row('PRICE', `Our ${pct(p)} vs ${pct(fair)} implied (${fmtPrice(price)})`, ev >= 0.02 ? 'for' : ev < -0.02 ? 'against' : null));
   } else rows.push(row('OUR CHANCE', `${pct(p)} (no price kept after the start)`));
   return { rows };
+};
+
+// a game line leg once the game is final: 'won', 'lost', 'dnp' (a push:
+// void), or null before then
+export const lineLegResult = (leg, game) => {
+  if (game.status?.state !== 'post') return null;
+  const a = Number(game.away?.score);
+  const h = Number(game.home?.score);
+  if (game.away?.score === null || game.away?.score === undefined || !Number.isFinite(a) || !Number.isFinite(h)) return null;
+  if (leg.kind === 'total') {
+    const t = a + h;
+    if (t === leg.line) return 'dnp';
+    return (t > leg.line) === (leg.side === 'over') ? 'won' : 'lost';
+  }
+  const margin = leg.side === 'home' ? h - a : a - h;
+  const cover = leg.kind === 'ml' ? margin : margin + leg.line;
+  return cover > 0 ? 'won' : cover < 0 ? 'lost' : 'dnp';
 };

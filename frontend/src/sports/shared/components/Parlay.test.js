@@ -42,22 +42,43 @@ describe('Parlay slip', () => {
     expect(screen.queryByText(/ IN$/)).toBeNull();
   });
 
-  test('+ adds, SWAP replaces, ✕ only while it stays at 4 legs and +1000', () => {
+  test('+ adds, SWAP replaces, ✕ takes any leg out down to the last one', () => {
     renderSlip();
-    // at 4 legs nothing can come out
-    screen.getAllByLabelText('Remove this leg').forEach((b) => expect(b).toBeDisabled());
     fireEvent.click(screen.getByLabelText('Add the next best leg'));
     expect(legsShown()).toEqual(['a|pts|over', 'b|reb|under', 'c|pts|under', 'd|reb|over', 'e|pts|over']);
     // swap b: the next best not on the slip that keeps +1000 is f
     fireEvent.click(screen.getAllByText('SWAP')[1]);
     expect(legsShown()).toEqual(['a|pts|over', 'f|pts|over', 'c|pts|under', 'd|reb|over', 'e|pts|over']);
-    // take out a: still 4 legs and over +1000
+    // take legs out, below 4 and +1000 too, never topped back up
+    ['Remove this leg', 'Remove this leg', 'Remove this leg', 'Remove this leg'].forEach((l) =>
+      fireEvent.click(screen.getAllByLabelText(l)[0]),
+    );
+    expect(legsShown()).toEqual(['e|pts|over']);
+    // the last leg can only be swapped
+    expect(screen.getByLabelText('Remove this leg')).toBeDisabled();
+    expect(screen.getByTitle('Swap for the next best leg')).not.toBeDisabled();
+  });
+
+  test('a finished game seals the slip; an edited one can be compared with the model', () => {
+    const storeKey = `test-${Math.random()}`;
+    const { unmount } = renderSlip({ storeKey });
     fireEvent.click(screen.getAllByLabelText('Remove this leg')[0]);
-    expect(legsShown()).toEqual(['f|pts|over', 'c|pts|under', 'd|reb|over', 'e|pts|over']);
-    fireEvent.click(screen.getByLabelText('Add the next best leg'));
-    expect(legsShown()).toEqual(['f|pts|over', 'c|pts|under', 'd|reb|over', 'e|pts|over', 'a|ast|over']);
-    expect(screen.getByLabelText('Add the next best leg')).toBeDisabled();
-    expect(screen.getByText('NO MORE LEGS')).toBeInTheDocument();
+    expect(legsShown()).toEqual(['b|reb|under', 'c|pts|under', 'd|reb|over']);
+    unmount();
+    renderSlip({ storeKey, final: true });
+    // no SWAP, ✕ or + once it's final; the edited slip, then the model's
+    expect(screen.queryByText('SWAP')).toBeNull();
+    expect(screen.queryByLabelText('Add the next best leg')).toBeNull();
+    expect(legsShown()).toEqual(['b|reb|under', 'c|pts|under', 'd|reb|over']);
+    fireEvent.click(screen.getByText('MODEL'));
+    expect(legsShown()).toEqual(['a|pts|over', 'b|reb|under', 'c|pts|under', 'd|reb|over']);
+    fireEvent.click(screen.getByText('YOURS'));
+    expect(legsShown()).toHaveLength(3);
+  });
+
+  test('an unedited finished slip has no YOURS / MODEL buttons', () => {
+    renderSlip({ final: true });
+    expect(screen.queryByText('MODEL')).toBeNull();
   });
 
   test('a finished slip says WON or LOST', () => {
@@ -66,5 +87,37 @@ describe('Parlay slip', () => {
     unmount();
     renderSlip({ final: true, result: (l) => (l.playerId === 'b' ? 'lost' : 'won') });
     expect(screen.getByText('LOST')).toBeInTheDocument();
+  });
+
+  test('a leg card opens with one tap (chart and reasons) and folds up with the next', () => {
+    render(
+      <Parlay
+        storeKey={`test-${Math.random()}`}
+        ranked={ranked}
+        result={() => null}
+        renderLeg={(leg, { n, open, toggle }) => (
+          <button key={leg.key} type="button" data-testid="card" data-open={String(open)} onClick={toggle}>
+            LEG {n}
+          </button>
+        )}
+      />,
+    );
+    const first = () => screen.getAllByTestId('card')[0];
+    expect(first().dataset.open).toBe('false');
+    fireEvent.click(first());
+    expect(first().dataset.open).toBe('true');
+    fireEvent.click(first());
+    expect(first().dataset.open).toBe('false');
+    expect(screen.getAllByTestId('card')[1].dataset.open).toBe('false');
+  });
+
+  test('leg type buttons: lit when on, a tap switches one', () => {
+    const toggled = [];
+    renderSlip({ kinds: new Set(['over', 'ml']), onToggleKind: (k) => toggled.push(k) });
+    expect(screen.getByText('OVERS')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('UNDERS')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('O/U')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByText('UNDERS'));
+    expect(toggled).toEqual(['under']);
   });
 });

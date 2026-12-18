@@ -11,6 +11,7 @@ import { useFakeLiveSetting } from '../fakeLive/useFakeLive';
 import AccountPanel from '../account/AccountPanel';
 import { useShowResults } from '../utils/showResults';
 import { useTieDye } from '../utils/tieDye';
+import { MIC_AVAILABLE, useClaudeMic } from '../utils/claudeMic';
 
 // SETTINGS, under MODEL on every sports page: a gold box that opens to the
 // site's settings, each remembered on this device:
@@ -25,6 +26,8 @@ import { useTieDye } from '../utils/tieDye';
 //   SHOW RESULTS      OFF (the default) or ON: a green / red corner on a
 //                     finished game's winner, the model's winner pick right
 //                     or wrong (utils/showResults.js)
+//   CLAUDE MIC        the dev server only: the floating Claude voice panel
+//                     ON or OFF, in a cookie (utils/claudeMic.js)
 //   FAKE LIVE GAME    OFF (the default) or ON: a testing tool, one game on
 //                     the page played as a made-up live game for a few
 //                     minutes, then its final, then again (fakeLive/)
@@ -158,6 +161,7 @@ const SettingsPanel = ({ patterns = null, model = null }) => {
   const [fakeLive, setFakeLive] = useFakeLiveSetting();
   const [showResults, setShowResults] = useShowResults();
   const [tieDye, setTieDye] = useTieDye();
+  const [claudeMic, setClaudeMic] = useClaudeMic();
   const [winnerStyle, setWinnerStyle] = useWinnerStyle();
   // which drop-down is open (one at a time)
   const [menu, setMenu] = useState(null);
@@ -304,6 +308,24 @@ const SettingsPanel = ({ patterns = null, model = null }) => {
           ))}
         </div>
       </div>
+      {MIC_AVAILABLE && (
+        <div className="settings-row">
+          <span className="model-filter-title">CLAUDE MIC</span>
+          <div className="bet-filter settings-choices" aria-label="Claude voice panel">
+            {ON_OFF.map((o) => (
+              <button
+                key={o.label}
+                type="button"
+                className={`bet-filter-btn ${claudeMic === o.key ? 'active' : ''}`}
+                aria-pressed={claudeMic === o.key}
+                onClick={() => setClaudeMic(o.key)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="settings-row">
         <span className="model-filter-title">FAKE LIVE GAME</span>
         <div className="bet-filter settings-choices" aria-label="Fake live game">
