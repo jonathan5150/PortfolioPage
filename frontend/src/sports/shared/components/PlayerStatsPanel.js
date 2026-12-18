@@ -1004,18 +1004,17 @@ const byPosition = (lg) => {
     String(a.name).localeCompare(String(b.name));
 };
 
-// two rows (Dec 17): TDs / PLAYERS / PARLAY, then HOT / COLD / STREAKS /
-// PATTERNS (sports without TDs have two on top)
-const MODES_TOP = [
-  { key: 'players', label: 'PLAYERS' },
-  { key: 'parlay', label: 'PARLAY' },
-];
-const MODES_BOTTOM = [
+// DATA's buttons (Dec 18): PLAYERS / CHARTS, then PARLAY as wide as both
+// (the NFL: TDs / PARLAY). CHARTS opens a 2x2 of HOT / COLD / STREAKS /
+// PATTERNS (each still its own mode; CHARTS reopens the last one picked).
+const CHART_MODES = [
   { key: 'hot', label: 'HOT' },
   { key: 'cold', label: 'COLD' },
   { key: 'streak', label: 'STREAKS' },
   { key: 'patterns', label: 'PATTERNS' },
 ];
+const isChart = (key) => CHART_MODES.some((m) => m.key === key);
+let lastChart = 'hot';
 
 // a line with DraftKings' prices: ESPN's, priced from the SportsGameOdds
 // slate (the NFL, whose lines ESPN gives without prices) when it has the same
@@ -1276,23 +1275,41 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
 
   // the NFL adds TDs (every anytime TD price, best first, each with his
   // season's touchdowns: extra.all, Betting.js) at the left of the top row
-  const topModes = extra?.all ? [{ key: 'tds', label: 'TDs' }, ...MODES_TOP] : MODES_TOP;
+  if (isChart(mode)) lastChart = mode;
+  const chartKey = isChart(mode) ? mode : lastChart;
+  // CHARTS stands for whichever chart is open (or was last): picking it
+  // reopens that one, holding it makes that one the default
+  const top = [
+    { key: 'players', label: 'PLAYERS' },
+    { key: 'charts', label: 'CHARTS', mode: chartKey, active: isChart(mode), starred: isChart(starredMode) },
+  ];
+  const bottom = extra?.all
+    ? [
+        { key: 'tds', label: 'TDs' },
+        { key: 'parlay', label: 'PARLAY' },
+      ]
+    : [{ key: 'parlay', label: 'PARLAY' }];
   const modeButtons = (list, className) => (
     <div className={`bet-filter player-stats-modes ${className}`} role="tablist">
-      {list.map((m) => (
-        <button
-          key={m.key}
-          type="button"
-          role="tab"
-          aria-selected={mode === m.key}
-          className={`bet-filter-btn mode-${m.key} ${mode === m.key ? 'active' : ''}`}
-          onClick={() => setMode(m.key)}
-          {...holdProps(m.key)}
-          title={starredMode === m.key ? 'Opens on this (hold another to change)' : 'Hold to open on this'}
-        >
-          <DefaultStar label={m.label} on={starredMode === m.key} />
-        </button>
-      ))}
+      {list.map((m) => {
+        const key = m.mode || m.key;
+        const active = m.active ?? mode === m.key;
+        const starred = m.starred ?? starredMode === m.key;
+        return (
+          <button
+            key={m.key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            className={`bet-filter-btn mode-${m.key} ${active ? 'active' : ''}`}
+            onClick={() => setMode(key)}
+            {...holdProps(key)}
+            title={starred ? 'Opens on this (hold another to change)' : 'Hold to open on this'}
+          >
+            <DefaultStar label={m.label} on={starred} />
+          </button>
+        );
+      })}
     </div>
   );
 
@@ -1303,9 +1320,12 @@ const PlayerStatsPanel = ({ lg, game, extra = null, bookOdds = null }) => {
         <TeamToggle game={game} teamSide={teamSide} onChange={setTeamSide} middle={BOTH_TEAMS} filled />
       </div>
       <div className="player-stats-mode-box">
-        {modeButtons(topModes, topModes.length === 3 ? 'three' : 'two')}
-        {modeButtons(MODES_BOTTOM, 'four')}
+        {modeButtons(top, 'two')}
+        {modeButtons(bottom, bottom.length === 2 ? 'two' : 'one')}
       </div>
+      {isChart(mode) && (
+        <div className="player-stats-mode-box player-stats-charts">{modeButtons(CHART_MODES, 'two')}</div>
+      )}
       {body}
     </div>
   );

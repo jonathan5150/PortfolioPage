@@ -1,10 +1,10 @@
 // The tabs under an opened game, the same on every sport but UFC (an upcoming
-// game's BOX SCORE just says when it starts).
+// game's BOX just says when it starts). DATA was PLAYER STATS.
 const GAME_TABS = [
-  { key: 'boxscore', label: 'BOX SCORE' },
-  { key: 'lines', label: 'GAME LINES' },
-  { key: 'stats', label: 'TEAM STATS' },
-  { key: 'players', label: 'PLAYER STATS' },
+  { key: 'boxscore', label: 'BOX' },
+  { key: 'lines', label: 'LINES' },
+  { key: 'stats', label: 'TEAMS' },
+  { key: 'players', label: 'DATA' },
 ];
 
 export default GAME_TABS;
