@@ -31,6 +31,7 @@ import useGameSummary from '../../hooks/useGameSummary';
 import TeamStatsCompare from '../../../shared/components/TeamStatsCompare';
 import PlayerStatsPanel, { PropChart, SeasonRow } from '../../../shared/components/PlayerStatsPanel';
 import NoBoxScoreYet from '../../../shared/components/NoBoxScoreYet';
+import { CHART_MOST } from '../../../shared/api/playerProps';
 import GAME_TABS from '../../../shared/components/gameTabs';
 import GameTabsBar from '../../../shared/components/GameTabsBar';
 import { openingTab } from '../../../shared/utils/defaultTab';
@@ -340,15 +341,24 @@ const Headshot = ({ player, team, size = '' }) => (
 const TD_STAT = { key: 'td', value: (st) => st.td || 0 };
 // current: this game's own bar, last ({ id, opp, tds, live }), ringed and
 // labelled THIS once it's over, breathing and labelled LIVE while it's on
-const TdChart = ({ history, current = null }) => {
+// season: his whole season (tdSeason): the games before `history` slide in
+// from the left, up to CHART_MOST in all (not counted)
+const TdChart = ({ history, season = [], current = null }) => {
   if (!history?.length) return null;
-  const games = history.map((g) => ({ id: g.id, dateLabel: g.date, opp: g.opp, stats: { td: g.tds } }));
+  const asBar = (g) => ({ id: g.id, dateLabel: g.date, opp: g.opp, stats: { td: g.tds } });
+  const games = history.map(asBar);
+  const shownIds = new Set(history.map((g) => g.id));
+  const older = (season || [])
+    .filter((g) => !shownIds.has(g.id) && g.id !== current?.id)
+    .slice(-Math.max(0, CHART_MOST - history.length - (current ? 1 : 0)))
+    .map(asBar);
   if (current) games.push({ id: current.id, opp: current.opp, stats: { td: current.tds }, live: current.live });
   const scored = history.filter((g) => g.scored).length;
   return (
     <div aria-label={`Scored in ${scored} of ${history.length} games this season`}>
       <PropChart
         games={games}
+        older={older}
         stat={TD_STAT}
         line={0.5}
         atLeast={1}
@@ -374,7 +384,7 @@ const teamTextStyle = (team) => {
 // game as a bar chart. Hold it to add the anytime TD bet to the parlay slip.
 // onCollapse: tapping its top row folds it back into the player's row
 const TouchdownCard = ({ pick, game, large = false, onCollapse }) => {
-  const { player, td, stats, tdHistory } = pick;
+  const { player, td, stats, tdHistory, tdSeason } = pick;
   const scored = React.useContext(TdScorersContext)[player.id];
   const side = player.teamSide;
   // new to the team: which of his games with it this is ("1ST GAME")
@@ -414,6 +424,7 @@ const TouchdownCard = ({ pick, game, large = false, onCollapse }) => {
       <SeasonRow stats={stats} />
       <TdChart
         history={tdHistory}
+        season={tdSeason}
         current={
           game.status?.state === 'post' || game.status?.state === 'in'
             ? {

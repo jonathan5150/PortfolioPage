@@ -45,7 +45,10 @@ const dateLabel = (date) => (date ? new Date(date).toLocaleDateString([], { mont
 // the team's spread line in that game.
 const SPREAD_BAR = 30; // % of the chart, from the middle
 // currentId: a finished game itself (the last bar): ringed, labelled THIS
-const MarginChart = ({ games, market, currentId = null }) => {
+// older: the run's earlier games (oldest first), to the left; the chart
+// opens on `games` and slides back to them
+const MarginChart = ({ games: shown, older = [], market, currentId = null }) => {
+  const games = older.length ? [...older, ...shown] : shown;
   const values = games.map((g) => g[market]);
   const yesNo = market === 'spread';
   const most = Math.max(1, ...values.map((v) => Math.abs(v)));
@@ -62,7 +65,7 @@ const MarginChart = ({ games, market, currentId = null }) => {
             <div
               key={g.id}
               className={`prop-chart-col ${g.id === currentId ? 'current' : ''}`}
-              style={{ '--i': i }}
+              style={{ '--i': Math.max(0, i - older.length) }}
               title={g.score}
             >
               <div className={`margin-bar ${up ? 'hit up' : 'down'}`} style={{ height: `${h}%` }}>
@@ -100,9 +103,10 @@ const TeamPatternCard = ({ lg, entry }) => {
   const span = Math.min(20, Math.max(LAST, pattern.length));
   // a finished game is the last bar: after a run that fills the chart, in the
   // oldest bar's place otherwise
-  const games = entry.current
-    ? [...entry.games.slice(-(pattern.length >= LAST ? span : span - 1)), entry.current]
-    : entry.games.slice(-span);
+  const prior = entry.current ? (pattern.length >= LAST ? span : span - 1) : span;
+  const games = entry.current ? [...entry.games.slice(-prior), entry.current] : entry.games.slice(-prior);
+  // the rest of the games looked at (up to 20 in all) slide in from the left
+  const older = entry.games.slice(0, Math.max(0, entry.games.length - prior));
   // an over/under run is shown as the over, like a player's (the run says
   // which side is due): its line and price up top
   const shown = market === 'total' ? (entry.next === 'O' ? bet : entry.breakBet || bet) : bet;
@@ -136,7 +140,7 @@ const TeamPatternCard = ({ lg, entry }) => {
           <span className="suggest-price">{has(shown.price) ? fmtOdds(shown.price) : 'no price'}</span>
         </span>
       </div>
-      {games.length > 0 && <MarginChart games={games} market={market} currentId={entry.current?.id} />}
+      {games.length > 0 && <MarginChart games={games} older={older} market={market} currentId={entry.current?.id} />}
       <ul className="suggest-reasons">
         {teamPatternWords(entry, lg).map((r, i) => (
           <li key={r} className={i === 0 ? 'pattern' : ''}>

@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useAsyncData from '../hooks/useAsyncData';
+import useGlideBack from '../hooks/useGlideBack';
 import TeamToggle from './TeamToggle';
 import { fmtOdds } from '../api/betting';
 import { getTeamBorderColor, getTeamBackgroundStyle, getTeamColor, getTeamTextColor } from '../utils/teamColors';
 import {
   PLAYER_STATS,
   gamesForChart,
+  olderGames,
   oppLabelOf,
   withFinalGame,
   doneGames,
@@ -98,14 +100,23 @@ const Headshot = ({ lg, player, team, size = '' }) => (
 // after the last 10, a long PATTERNS run) keep the usual 10-game width each
 // and slide sideways, like each team's win / loss blocks: the bars and their
 // labels move as one piece, and it opens on the newest games at the right
-// (see .prop-chart.scrolls in sports.scss).
-export const ChartFrame = ({ count, className = '', children }) =>
-  count > LAST ? (
+// (see .prop-chart.scrolls in sports.scss). Slid back and left alone for 7 s,
+// it glides back to the newest games (useGlideBack).
+const ChartScroller = ({ className, children }) => {
+  const ref = useRef(null);
+  useGlideBack(ref);
+  return (
     <div className={`prop-chart scrolls ${className}`}>
-      <div className="prop-chart-scroll">
+      <div className="prop-chart-scroll" ref={ref}>
         <div className="prop-chart-track">{children}</div>
       </div>
     </div>
+  );
+};
+
+export const ChartFrame = ({ count, className = '', children }) =>
+  count > LAST ? (
+    <ChartScroller className={className}>{children}</ChartScroller>
   ) : (
     <div className={`prop-chart ${className}`}>{children}</div>
   );
@@ -122,8 +133,12 @@ export const ChartFrame = ({ count, className = '', children }) =>
 // under: an UNDER bet's chart (SUGGESTED): gold where he stayed under it
 // g.live: the game going on now (withFinalGame), the last bar, breathing,
 // labelled LIVE
+// older: games before `games` (oldest first, olderGames): drawn to their left,
+// so the chart opens on `games` and slides back to these; the callers count
+// only `games`
 export const PropChart = ({
-  games,
+  games: shown,
+  older = [],
   stat,
   line,
   atLeast = null,
@@ -132,6 +147,10 @@ export const PropChart = ({
   hideZero = false,
   under = false,
 }) => {
+  const games = older.length ? [...older, ...shown] : shown;
+  // the shown games' bars grow one after another as before; the older ones
+  // (off to the left) with the first
+  const growAt = (i) => Math.max(0, i - older.length);
   const values = games.map((g) => stat.value(g.stats || {}));
   const drawAt = has(atLeast) ? atLeast : line;
   const top = Math.max(1, drawAt ?? 0, ...values) * 1.18;
@@ -156,7 +175,7 @@ export const PropChart = ({
             <div
               key={g.id}
               className={`prop-chart-col ${g.id === currentId ? 'current' : ''} ${g.live ? 'live' : ''}`}
-              style={{ '--i': i }} // motion "BARS GROW": one after another
+              style={{ '--i': growAt(i) }} // motion "BARS GROW": one after another
             >
               <span className="prop-chart-value">{hideZero && !v ? '' : fmtLine(v)}</span>
               <div className={`prop-chart-bar ${over ? 'hit' : ''}`} style={{ height: pct(v) }} />
@@ -236,6 +255,8 @@ const PlayerCard = ({ lg, game, player, stat, prop, boxStats, noSeason = false }
       ),
     [log.data, game, stat.noBox, boxStats, player.teamSide],
   );
+  // older games to slide back to (not counted)
+  const older = useMemo(() => olderGames(log.data, game, games), [log.data, game, games]);
   // a live game's bar (what he has so far) isn't counted
   const counted = doneGames(games);
   const values = counted.map((g) => stat.value(g.stats || {}));
@@ -274,6 +295,7 @@ const PlayerCard = ({ lg, game, player, stat, prop, boxStats, noSeason = false }
         <>
           <PropChart
             games={games}
+            older={older}
             stat={stat}
             line={prop?.line}
             atLeast={prop?.atLeast}
@@ -337,6 +359,7 @@ const SuggestedCard = ({ lg, game, pick, boxStats, onOpen }) => {
     () => withFinalGame(gamesForChart(pick.games, game, LAST), game, LAST, boxStats, oppLabelOf(game, player.teamSide)),
     [pick.games, game, boxStats, player.teamSide],
   );
+  const older = useMemo(() => olderGames(pick.games, game, games), [pick.games, game, games]);
   const won = outcome(pick, boxStats, game.status?.state === 'post');
   return (
     <div className="td-card prop-card suggest-card">
@@ -361,6 +384,7 @@ const SuggestedCard = ({ lg, game, pick, boxStats, onOpen }) => {
       {games.length > 0 && (
         <PropChart
           games={games}
+          older={older}
           stat={pick.stat}
           line={pick.prop.line}
           atLeast={pick.prop.atLeast}
@@ -526,6 +550,7 @@ export const PatternCard = ({ lg, game, found, boxStats = null, boxLoaded = fals
       withFinalGame(gamesForChart(found.games, game, span), game, full, boxStats, oppLabelOf(game, player.teamSide)),
     [found.games, game, span, full, boxStats, player.teamSide],
   );
+  const older = useMemo(() => olderGames(found.games, game, games), [found.games, game, games]);
   // the card is always the over (the pattern says which side is due): its
   // line and price up top
   const over = { ...found, side: 'over', price: found.prop.over };
@@ -575,6 +600,7 @@ export const PatternCard = ({ lg, game, found, boxStats = null, boxLoaded = fals
       {games.length > 0 && (
         <PropChart
           games={games}
+          older={older}
           stat={found.stat}
           line={found.prop.line}
           atLeast={found.prop.atLeast}

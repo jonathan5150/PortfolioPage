@@ -461,6 +461,22 @@ export const gamesForChart = (games, game, count = 10) => {
     .reverse();
 };
 
+// The most games a bar chart holds. It opens on the usual last 10; the older
+// ones sit to their left and slide in (Dec 17). Only the shown games count.
+export const CHART_MOST = 30;
+
+// The games before a chart's shown ones (`shown`, oldest first), oldest
+// first, so the chart reaches back to `most` games in all: from the same list
+// gamesForChart reads, leaving out the games already shown.
+export const olderGames = (games, game, shown, most = CHART_MOST) => {
+  const room = most - shown.length;
+  if (room <= 0) return [];
+  const ids = new Set(shown.map((g) => g.id));
+  return gamesForChart(games, game, most + 1)
+    .filter((g) => !ids.has(g.id))
+    .slice(-room);
+};
+
 // ---------- season stats (the row under a player's picture) ----------
 
 const total = (games, f) => games.reduce((t, g) => t + n(f(g.stats || {})), 0);
