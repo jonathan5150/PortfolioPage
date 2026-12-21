@@ -21,7 +21,7 @@ import {
   lineLegResult,
   gameLineLegs,
 } from './parlay';
-import { wantsSet } from './parlaySets';
+import { keepStored, opensFull, setCounts, thinSet, wantsSet } from './parlaySets';
 import { pregameFromItems } from './playerProps';
 
 describe('parlay', () => {
@@ -403,5 +403,63 @@ describe('parlay', () => {
     expect(wantsSet('nba', game(30), { madeAt: made(1).madeAt }, now)).toBe(true);
     expect(wantsSet('nba', game(30), { ...made(1), model: '1.0' }, now)).toBe(true);
     expect(wantsSet('nba', game(2), { madeAt: made(1).madeAt }, now)).toBe(false);
+  });
+
+  test('FILL legs only once no usual leg is left, so a slip still gets its 4 legs', () => {
+    const L2 = (key, team, price, p, extra = {}) => ({ key, playerId: key, team, price, p, kind: 'prop', side: 'over', ...extra });
+    const usual = [L2('a', 'home', -150, 0.62), L2('b', 'away', -140, 0.6)];
+    const fills = [
+      L2('f1', 'home', 240, 0.33, { fill: true }),
+      L2('f2', 'away', 200, 0.36, { fill: true }),
+      L2('f3', 'home', 150, 0.42, { fill: true }),
+    ];
+    const ranked = parlayRanked([...fills, ...usual], [], null);
+    expect(ranked.map((l) => l.key).slice(0, 2)).toEqual(['a', 'b']); // usual first
+    const keys = buildParlay(ranked, { rules: { perTeam: 3 } });
+    expect(keys.length).toBeGreaterThanOrEqual(4);
+    expect(keys.slice(0, 2)).toEqual(['a', 'b']);
+    // with enough usual legs no FILL leg is taken
+    const many = [0, 1, 2, 3, 4, 5].map((i) => L2(`u${i}`, i % 2 ? 'home' : 'away', -110, 0.56));
+    const keys2 = buildParlay(parlayRanked([...fills, ...many], [], null), { rules: { perTeam: 3 } });
+    expect(keys2.some((k) => k.startsWith('f'))).toBe(false);
+  });
+
+  test('thin sets: made again, never written over a fuller one, and made on the page meanwhile', () => {
+    const legs = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, kind: 'prop', ...extra }));
+    const full = { lg: 'nba', legs: legs(6), lines: [{ kind: 'ml' }] };
+    const early = { lg: 'nba', legs: legs(1), lines: [{ kind: 'ml' }] };
+    const filled = { lg: 'nba', legs: [...legs(2), ...legs(2, { fill: true })], lines: [] };
+    expect(thinSet('nba', setCounts(full))).toBe(false);
+    expect(thinSet('nba', setCounts(early))).toBe(true);
+    expect(thinSet('nba', setCounts(filled))).toBe(true); // only 2 usual legs: tried again
+    expect(thinSet('nfl', setCounts({ ...full, td: { parlay: [] } }))).toBe(true); // no TD legs yet
+    expect(thinSet('nfl', setCounts({ ...full, td: { parlay: [1, 2, 3] }, noBook: true }))).toBe(true);
+    // the job: a thin new set never replaces a full one, nor a thin one with more legs
+    expect(keepStored('nba', setCounts(full), setCounts(early))).toBe(true);
+    expect(keepStored('nba', setCounts(early), setCounts(full))).toBe(false);
+    expect(keepStored('nba', setCounts(filled), setCounts(early))).toBe(true);
+    expect(keepStored('nba', setCounts(early), setCounts(filled))).toBe(false);
+    expect(keepStored('nba', null, setCounts(early))).toBe(false);
+    // the page: can it open a full slip? (player legs and one game line)
+    expect(opensFull(full)).toBe(true);
+    expect(opensFull(early)).toBe(false);
+    expect(opensFull(filled)).toBe(true);
+    expect(opensFull({ legs: legs(3), lines: [{ kind: 'ml' }, { kind: 'total' }] })).toBe(true);
+    expect(opensFull(null)).toBe(false);
+  });
+
+  test('short of player legs, a slip takes the game\'s other line: the total, never ML with spread', () => {
+    const ml = { key: 'game|ml|home', kind: 'ml', playerId: 'game:result', side: 'home', team: 'home', price: -150, p: 0.62, slot: 0.05 };
+    const spread = { key: 'game|spread|home', kind: 'spread', playerId: 'game:result', side: 'home', team: 'home', price: 150, p: 0.42, slot: 0.04 };
+    const total = { key: 'game|total|over', kind: 'total', playerId: 'game:total', team: null, side: 'over', price: -110, p: 0.55, slot: 0.03 };
+    const props = [
+      { key: 'a', playerId: 'a', team: 'away', kind: 'prop', side: 'over', price: 200, p: 0.36, fill: true },
+      { key: 'b', playerId: 'b', team: 'home', kind: 'prop', side: 'over', price: 220, p: 0.33, fill: true },
+    ];
+    const keys = buildParlay(parlayRanked(props, [ml, spread, total], null), { rules: { perTeam: 3 } });
+    expect(keys).toHaveLength(4);
+    expect(keys).toContain('game|ml|home');
+    expect(keys).toContain('game|total|over');
+    expect(keys).not.toContain('game|spread|home');
   });
 });

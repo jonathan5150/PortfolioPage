@@ -8,7 +8,7 @@
 // (wantsSet). Sets of games more than KEEP_DAYS old are removed.
 // db is { query(sql, params) -> rows } (D1's HTTP API, see run.js), or null
 // for a dry run that writes nothing.
-import { makeParlaySet, wantsSet } from '../../src/sports/shared/api/parlaySets';
+import { keepStored, makeParlaySet, setCounts, thinSet, wantsSet } from '../../src/sports/shared/api/parlaySets';
 import { getScoreboard } from '../../src/sports/shared/api/espnService';
 import { dayKey, getDayGames } from '../../src/sports/shared/league/leagueApi';
 import { runWithConcurrency } from '../../src/sports/shared/api/http';
@@ -54,18 +54,31 @@ export const recordParlays = async ({ db = null, leagues = PARLAY_LEAGUES, deadl
       if (db && games.length) {
         // eslint-disable-next-line no-await-in-loop
         const rows = await db.query(
-          `SELECT game_id, made_at, json_array_length(data, '$.legs') AS legs,
-             json_array_length(data, '$.td.parlay') AS tds, json_extract(data, '$.model') AS model
+          `SELECT game_id, made_at,
+             (SELECT COUNT(*) FROM json_each(data, '$.legs') WHERE json_extract(value, '$.kind') != 'td') AS props,
+             (SELECT COUNT(*) FROM json_each(data, '$.legs')
+               WHERE json_extract(value, '$.kind') != 'td' AND json_extract(value, '$.fill') IS NULL) AS usual,
+             json_array_length(data, '$.td.parlay') AS tds, json_extract(data, '$.noBook') AS no_book,
+             json_extract(data, '$.model') AS model
            FROM parlay_sets WHERE league = ? AND game_id IN (${games.map(() => '?').join(', ')})`,
           [lg, ...games.map((g) => String(g.id))],
         );
-        rows.forEach((r) =>
+        rows.forEach((r) => {
+          const counts = {
+            props: Number(r.props) || 0,
+            usual: Number(r.usual) || 0,
+            tds: Number(r.tds) || 0,
+            noBook: Boolean(Number(r.no_book)),
+          };
           stored.set(String(r.game_id), {
             madeAt: r.made_at,
-            thin: !Number(r.legs) || (lg === 'nfl' && !Number(r.tds)),
+            counts,
+            // too few legs for a full slip (or the NFL's without prices / TDs):
+            // made again every run until the lock (thinSet)
+            thin: thinSet(lg, counts),
             model: r.model || null, // the betting model that made it (none: 1.0)
-          }),
-        );
+          });
+        });
       }
       for (const game of games) {
         if (!wantsSet(lg, game, stored.get(String(game.id)) || null)) {
@@ -79,6 +92,15 @@ export const recordParlays = async ({ db = null, leagues = PARLAY_LEAGUES, deadl
         try {
           // eslint-disable-next-line no-await-in-loop
           const set = await makeParlaySet(lg, game);
+          // never a thinner set over a fuller one (DraftKings or SportsGameOdds
+          // had less this time): the stored one stays, and a thin new one is
+          // tried again next run
+          const had = stored.get(String(game.id));
+          if (had && keepStored(lg, had.counts, setCounts(set))) {
+            totals.kept += 1;
+            log(`${lg} ${game.id}: kept the stored set (${had.counts.props} player legs; the new one has ${setCounts(set).props})`);
+            continue;
+          }
           const data = JSON.stringify(set);
           totals.bytes += data.length;
           // a dry run can save each set to look at (PARLAYS_DUMP=<folder>)

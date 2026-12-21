@@ -9,7 +9,16 @@ import { gameFacts } from './gameReasons';
 import { MODEL_VERSION, isOlderModel } from './modelVersion';
 import { buildPlayerPicks } from './picks';
 import { NFL_TD } from './suggestions';
-import { confidenceOf, gameLineLegs, legReasons, longshotsOf, rankParlayLegs, tdParlayLegs, tdReasons } from './parlay';
+import {
+  PARLAY_MIN,
+  confidenceOf,
+  gameLineLegs,
+  legReasons,
+  longshotsOf,
+  rankParlayLegs,
+  tdParlayLegs,
+  tdReasons,
+} from './parlay';
 import { loadTdExtras, tdEntriesOf } from './tdEntries';
 import { getTeamRankings } from '../../nfl/api/nflDataService';
 
@@ -162,9 +171,15 @@ export const makeParlaySet = async (lg, game, { now = Date.now() } = {}) => {
     gameFacts(lg, game, { grader: graderFor(lg) }).catch(() => null),
   ]);
   const bookOdds = nfl ? (await getBookOdds(game).catch(() => null))?.odds || null : null;
+  // the NFL's prices all come from SportsGameOdds: without them (its limit
+  // reached, Dec 21) ESPN's lines are weighed at -110 and shown without a
+  // price, and the set is marked so the job makes it again (thinSet)
+  const noBook = nfl && game.status?.state === 'pre' && !bookOdds;
   const lineFor = (p, s) => withBookPrice(propFor(props, p.id, s), bookOdds, p, s);
   const tdPrice = nfl && bookOdds ? (p) => playerMarketsFor(bookOdds, p.name)?.anytimeTd?.yes?.price ?? null : null;
-  const ranked = players.length ? await rankParlayLegs({ lg, game, players, lineFor, tdPrice }) : { legs: [], lines: 0, looked: 0 };
+  const ranked = players.length
+    ? await rankParlayLegs({ lg, game, players, lineFor, tdPrice, assumePrices: noBook })
+    : { legs: [], lines: 0, looked: 0 };
   const propLegs = ranked.legs.filter((l) => l.kind !== 'td').slice(0, PROP_LEGS_KEEP);
   const tdLegs = ranked.legs.filter((l) => l.kind === 'td').slice(0, 10);
   const kept = [...propLegs, ...tdLegs];
@@ -203,6 +218,7 @@ export const makeParlaySet = async (lg, game, { now = Date.now() } = {}) => {
     ev: l.ev ?? null,
     conf: l.kind === 'td' ? l.slotScore : confidenceOf(l),
     rows: legReasons(l).rows,
+    ...(l.fill ? { fill: true } : {}),
   }));
   const lines = gameLineLegs({ lg, game, odds, predictor, picks: stored?.picks || null, facts });
   const td = nfl ? await makeTdSide(game, { bookOdds, odds }).catch(() => null) : null;
@@ -219,7 +235,37 @@ export const makeParlaySet = async (lg, game, { now = Date.now() } = {}) => {
     lineCount: ranked.lines,
     looked: ranked.looked,
     td,
+    ...(noBook ? { noBook: true } : {}),
   };
+};
+
+// How full a set is: its player legs (not TDs), and how many of them are
+// usual ones (not FILL). A set is thin when it has fewer usual legs than a
+// slip's 4, was made without the NFL's prices (noBook), or (NFL) has no TD
+// legs: the job makes it again every run until the lock, and the page makes
+// its own meanwhile when the stored one can't open a full slip.
+// counts: { props, usual, tds, noBook } (the job reads them from the
+// database; setCounts from a set)
+export const setCounts = (set) => {
+  const props = (set?.legs || []).filter((l) => l.kind !== 'td');
+  return {
+    props: props.length,
+    usual: props.filter((l) => !l.fill).length,
+    tds: (set?.td?.parlay || []).length,
+    noBook: Boolean(set?.noBook),
+  };
+};
+export const thinSet = (lg, c) =>
+  !c || c.usual < PARLAY_MIN.legs || Boolean(c.noBook) || (lg === 'nfl' && !c.tds);
+// can it open a full slip (4 legs: its player legs and one game line)?
+export const opensFull = (set) =>
+  Boolean(set) && setCounts(set).props + ((set.lines || []).length ? 1 : 0) >= PARLAY_MIN.legs;
+// The job keeps the stored set rather than write a thinner new one (DraftKings
+// or SportsGameOdds had less this time): stored and made are counts.
+export const keepStored = (lg, stored, made) => {
+  if (!stored || !thinSet(lg, made)) return false;
+  if (!thinSet(lg, stored)) return true;
+  return stored.props > made.props;
 };
 
 // Should the job make this game's set now? stored: { madeAt, thin (no
@@ -291,7 +337,11 @@ const SET_FRESH_MS = 2 * 60 * 1000;
 // the dev server builds a set itself when none is stored (marked DEV PREVIEW)
 const DEV_PREVIEW = process.env.NODE_ENV === 'development';
 const sets = new Map();
-// { set (hydrated) | null } for a game; null when none is stored yet
+// { set (hydrated) | null } for a game; null when none is stored yet. An
+// upcoming game whose stored set can't open a full slip (made before
+// DraftKings posted most of its lines, or without the NFL's prices) gets one
+// made on the device until the job's next run, kept when it has more legs
+// (marked `local`).
 export const loadParlaySet = (lg, game) => {
   const key = `${lg}:${game.id}`;
   const hit = sets.get(key);
@@ -301,13 +351,20 @@ export const loadParlaySet = (lg, game) => {
     .then((r) => hydrateParlaySet(r?.set || null))
     .catch(() => null)
     .then(async (found) => {
-      if (!DEV_PREVIEW) return found;
-      // (also an upcoming game whose stored set an older model made)
-      if (found && !(isOlderModel(found) && game.status?.state === 'pre')) return found;
-      // the dev server, before the job has made this game's set (or before
-      // the live site has the feature): one made here, marked as a preview
+      const pre = game.status?.state === 'pre';
+      const short = pre && (!opensFull(found) || Boolean(found?.noBook));
+      // (the dev server: also an upcoming game whose stored set an older
+      // model made, and a game with none stored at all)
+      const older = DEV_PREVIEW && pre && found && isOlderModel(found);
+      if (found && !short && !older) return found;
+      if (!found && !pre && !DEV_PREVIEW) return null;
       const made = await makeParlaySet(lg, game).catch(() => null);
-      return made ? { ...hydrateParlaySet(JSON.parse(JSON.stringify(made))), preview: true } : found;
+      if (!made) return found;
+      const mine = { ...hydrateParlaySet(JSON.parse(JSON.stringify(made))), ...(DEV_PREVIEW ? { preview: true } : { local: true }) };
+      if (!found || older) return mine;
+      const a = setCounts(mine);
+      const b = setCounts(found);
+      return a.props > b.props || (b.noBook && !a.noBook) ? mine : found;
     });
   const lock = lockTime(game);
   sets.set(key, { at: Date.now(), promise, locked: lock !== null && Date.now() >= lock });
@@ -322,6 +379,7 @@ export const loadParlaySet = (lg, game) => {
 export const setNote = (set, game) => {
   if (!set) return null;
   if (set.preview) return 'DEV PREVIEW: MADE ON THIS DEVICE UNTIL THE JOB STORES THIS GAME\'S PICKS';
+  if (set.local) return 'MADE ON THIS DEVICE: THE SHARED PICKS AREN\'T READY YET';
   const made = new Date(set.madeAt);
   const when = made.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
   const lock = lockTime(game);
