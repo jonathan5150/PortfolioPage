@@ -881,6 +881,7 @@ const ParlayPicks = ({ lg, game, boxData, boxLoaded, teamSide }) => {
         kinds={kinds}
         onToggleKind={toggleKind}
         note={setNote(set, game)}
+        madeBy={set}
         renderLeg={(leg, { n, actions, open, toggle }) =>
           isGameLine(leg) ? (
             <GameLineCard

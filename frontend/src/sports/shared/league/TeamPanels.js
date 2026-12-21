@@ -21,6 +21,8 @@ import {
 import { picksForGame } from '../api/modelGrading';
 import { peekOdds } from '../utils/preloadOdds';
 import PicksStamp from '../components/PicksStamp';
+import ModelTag from '../components/ModelTag';
+import { FactRows } from '../components/Parlay';
 
 const accent = (team) => washOut(getTeamColor(team) || 'rgba(120,120,120,0.6)', 0.15).replace(/[\d.]+\)$/, '1)');
 const LIVE_REFRESH_MS = 20000;
@@ -137,24 +139,27 @@ export const WinBar = ({ game, chance, title = 'WIN PROBABILITY' }) => {
   );
 };
 
-// A pick: BET (a backtested spot), LEAN, or PASS (the model sits this market
-// out for this game: shown with the reason, never graded or counted).
+// A pick: just our PICK (betting model 1.1), with its reason rows, the history
+// first (an older model's picks keep their paragraph). Every market gets one.
 const PickCard = ({ pick, game, grade, leg }) => {
-  if (!pick) return null;
-  const team = pick.key !== 'total' && pick.side ? game[pick.side]?.team : null;
-  const kind = pick.pass ? 'pass' : pick.bet ? 'bet' : 'lean';
+  if (!pick || !pick.side) return null;
+  const team = pick.key !== 'total' ? game[pick.side]?.team : null;
   return (
-    <Holdable className={`pick-line ${pick.pass ? 'pass' : pick.bet ? 'is-bet' : 'lean'}`} leg={pick.pass ? null : leg}>
+    <Holdable className="pick-line" leg={leg}>
       <span className="pick-title-row">
-        <span className={`pick-kind ${kind}${pick.upset ? ' upset' : ''}`}>
-          {pick.pass ? 'PASS' : pick.bet ? 'BET' : pick.upset ? 'UPSET' : 'LEAN'}
-        </span>
+        <span className="pick-kind pick">PICK</span>
         <span className="pick-headline">
           {team?.logo && <img src={team.logo} alt="" className="pick-team-logo" draggable={false} />}
           {pick.headline}
         </span>
       </span>
-      <span className="pick-because">{pick.summary}</span>
+      {pick.rows ? (
+        <span className="pick-rows">
+          <FactRows rows={pick.rows} />
+        </span>
+      ) : (
+        <span className="pick-because">{pick.summary}</span>
+      )}
       {pick.odds && <span className="pick-odds">{pick.odds}</span>}
       {/* a push: grey, as for a player who didn't play */}
       {(grade === 'W' || grade === 'L' || grade === 'P') && (
@@ -207,6 +212,7 @@ export const LinesPanel = ({ lg, game, data }) => {
       )}
       <WinBar game={game} chance={chance} />
       <div className="pick-lines">
+        <ModelTag of={found} />
         {picks ? (
           ['winner', 'spread', 'total'].map((key) => (
             <PickCard

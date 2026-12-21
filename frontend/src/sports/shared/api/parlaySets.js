@@ -4,7 +4,9 @@ import { PLAYER_STATS, getPlayerProps, getPregameProps, propFor } from './player
 import { getBookOdds, playerMarketsFor } from './sportsbookOdds';
 import { getEventOdds, getEventPredictor, getTeamPlayers } from './bettingService';
 import { getLeagueOdds, getLeaguePredictor } from '../league/leagueApi';
-import { picksForGame } from './modelGrading';
+import { graderFor, picksForGame } from './modelGrading';
+import { gameFacts } from './gameReasons';
+import { MODEL_VERSION, isOlderModel } from './modelVersion';
 import { buildPlayerPicks } from './picks';
 import { NFL_TD } from './suggestions';
 import { confidenceOf, gameLineLegs, legReasons, longshotsOf, rankParlayLegs, tdParlayLegs, tdReasons } from './parlay';
@@ -150,13 +152,14 @@ const makeTdSide = async (game, { bookOdds, odds }) => {
 // game's moneyline / spread / total legs.
 export const makeParlaySet = async (lg, game, { now = Date.now() } = {}) => {
   const nfl = lg === 'nfl';
-  const [players, props, odds, predictor, stored] = await Promise.all([
+  const [players, props, odds, predictor, stored, facts] = await Promise.all([
     getGamePlayers(lg, game).catch(() => []),
     // (a started game, only on the dev server's preview: its lines from before the start)
     (game.status?.state === 'pre' ? getPlayerProps(lg, game.id) : getPregameProps(lg, game)).catch(() => null),
     (nfl ? getEventOdds(game.id) : getLeagueOdds(lg, game.id)).catch(() => null),
     (nfl ? getEventPredictor(game.id) : getLeaguePredictor(lg, game.id)).catch(() => null),
     picksForGame(lg, game).catch(() => null),
+    gameFacts(lg, game, { grader: graderFor(lg) }).catch(() => null),
   ]);
   const bookOdds = nfl ? (await getBookOdds(game).catch(() => null))?.odds || null : null;
   const lineFor = (p, s) => withBookPrice(propFor(props, p.id, s), bookOdds, p, s);
@@ -201,10 +204,11 @@ export const makeParlaySet = async (lg, game, { now = Date.now() } = {}) => {
     conf: l.kind === 'td' ? l.slotScore : confidenceOf(l),
     rows: legReasons(l).rows,
   }));
-  const lines = gameLineLegs({ lg, game, odds, predictor, picks: stored?.picks || null });
+  const lines = gameLineLegs({ lg, game, odds, predictor, picks: stored?.picks || null, facts });
   const td = nfl ? await makeTdSide(game, { bookOdds, odds }).catch(() => null) : null;
   return {
     v: PARLAY_SET_VERSION,
+    model: MODEL_VERSION, // the betting model that made it (modelVersion.js)
     lg,
     gameId: String(game.id),
     start: game.date || null,
@@ -219,7 +223,8 @@ export const makeParlaySet = async (lg, game, { now = Date.now() } = {}) => {
 };
 
 // Should the job make this game's set now? stored: { madeAt, thin (no
-// player legs yet, or no TD legs for the NFL) } or null.
+// player legs yet, or no TD legs for the NFL), model } or null. A set an
+// older betting model made is made again at once, until the lock.
 // Not once the game is within LOCK_HOURS of its start (unless it has none
 // yet and hasn't started: its first picks), never after the start; made
 // again after REFRESH_HOURS, and once more in the LAST_LOOK_HOURS before the
@@ -235,6 +240,7 @@ export const wantsSet = (lg, game, stored, now = Date.now()) => {
   // made before DraftKings had the player lines (or the NFL's TD prices):
   // again every run until it has them
   if (stored.thin) return true;
+  if (isOlderModel(stored)) return true;
   const made = new Date(stored.madeAt).getTime();
   if (now - made >= REFRESH_HOURS * HOUR) return true;
   return lock - now <= (LAST_LOOK_HOURS - LOCK_HOURS) * HOUR && lock - made > (LAST_LOOK_HOURS - LOCK_HOURS) * HOUR;
@@ -295,11 +301,13 @@ export const loadParlaySet = (lg, game) => {
     .then((r) => hydrateParlaySet(r?.set || null))
     .catch(() => null)
     .then(async (found) => {
-      if (found || !DEV_PREVIEW) return found;
+      if (!DEV_PREVIEW) return found;
+      // (also an upcoming game whose stored set an older model made)
+      if (found && !(isOlderModel(found) && game.status?.state === 'pre')) return found;
       // the dev server, before the job has made this game's set (or before
       // the live site has the feature): one made here, marked as a preview
       const made = await makeParlaySet(lg, game).catch(() => null);
-      return made ? { ...hydrateParlaySet(JSON.parse(JSON.stringify(made))), preview: true } : null;
+      return made ? { ...hydrateParlaySet(JSON.parse(JSON.stringify(made))), preview: true } : found;
     });
   const lock = lockTime(game);
   sets.set(key, { at: Date.now(), promise, locked: lock !== null && Date.now() >= lock });

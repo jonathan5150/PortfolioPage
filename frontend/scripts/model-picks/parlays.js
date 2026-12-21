@@ -55,7 +55,7 @@ export const recordParlays = async ({ db = null, leagues = PARLAY_LEAGUES, deadl
         // eslint-disable-next-line no-await-in-loop
         const rows = await db.query(
           `SELECT game_id, made_at, json_array_length(data, '$.legs') AS legs,
-             json_array_length(data, '$.td.parlay') AS tds
+             json_array_length(data, '$.td.parlay') AS tds, json_extract(data, '$.model') AS model
            FROM parlay_sets WHERE league = ? AND game_id IN (${games.map(() => '?').join(', ')})`,
           [lg, ...games.map((g) => String(g.id))],
         );
@@ -63,6 +63,7 @@ export const recordParlays = async ({ db = null, leagues = PARLAY_LEAGUES, deadl
           stored.set(String(r.game_id), {
             madeAt: r.made_at,
             thin: !Number(r.legs) || (lg === 'nfl' && !Number(r.tds)),
+            model: r.model || null, // the betting model that made it (none: 1.0)
           }),
         );
       }

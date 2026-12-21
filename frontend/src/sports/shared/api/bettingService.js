@@ -92,7 +92,7 @@ export const getNflLinePicks = async (game) => {
   const started = game.status?.state !== 'pre';
   const savedPicks = started ? frozenOdds(game, PICKS_SNAPSHOT) : null;
   const savedLines = started ? frozenOdds(game, 'lines') : null;
-  if (savedPicks && savedLines) return { picks: savedPicks, lines: savedLines };
+  if (savedPicks && savedLines) return { picks: savedPicks, lines: savedLines, model: savedPicks.winner?.rows ? '1.1' : '1.0' };
   const quiet = (p) => p.catch(() => null);
   const [odds, predictor, awayTrends, homeTrends, teamModel] = await Promise.all([
     quiet(getEventOdds(game.id, { final: started })),
@@ -104,7 +104,7 @@ export const getNflLinePicks = async (game) => {
   const lines = savedLines || odds;
   if (!lines) return null;
   const picks = savedPicks || buildLinePicks({ game, odds: lines, predictor, awayTrends, homeTrends, teamModel });
-  return picks ? { picks, lines } : null;
+  return picks ? { picks, lines, predictor } : null;
 };
 
 // The picks for a finished game and how each one did.

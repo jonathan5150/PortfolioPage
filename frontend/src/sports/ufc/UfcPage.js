@@ -22,6 +22,8 @@ import GamesFilter from '../shared/components/GamesFilter';
 import SectionCount from '../shared/components/SectionCount';
 import UfcModelResults, { UFC_MARKET_OPTIONS } from './UfcModelResults';
 import PicksStamp from '../shared/components/PicksStamp';
+import ModelTag from '../shared/components/ModelTag';
+import { FactRows } from '../shared/components/Parlay';
 import { picksForGame } from '../shared/api/modelGrading';
 import SettingsPanel from '../shared/components/SettingsPanel';
 import { useModelResultMark } from '../shared/utils/showResults';
@@ -85,35 +87,46 @@ const pct = (p) => `${Math.round(p * 100)}%`;
 const ResultCorner = ({ grade }) =>
   grade === 'W' || grade === 'L' ? <span className={`pick-result ${grade === 'W' ? 'right' : 'wrong'}`} /> : null;
 
-// why the model likes the winner pick, in a sentence or two
-const winnerWhy = (w) => {
-  const me = w.profile;
-  const op = w.opp;
-  const bits = [];
+// why the model likes the winner pick: one row an edge (green for him, red
+// against), the chance against the price, then what the pick goes on
+const winnerRows = (w) => {
+  const me = w.profile || {};
+  const op = w.opp || {};
+  const rows = [];
+  const add = (cat, text, tone) => rows.push({ cat, text, tone });
+  const needs = 1 / decimalPrice(w.price);
   if (me.known && op.known) {
-    if (me.ageNow + 3 <= op.ageNow) bits.push(`${Math.round(op.ageNow - me.ageNow)} years younger`);
-    if (me.reachCm && op.reachCm && me.reachCm - op.reachCm >= 7) bits.push('a clear reach edge');
-    if (op.ko_w * me.ko_l < me.ko_w * op.ko_l - 0.03) bits.push('more knockout power against a shakier chin');
-    if (me.tdpm - op.tdpm > 0.05) bits.push('the better wrestler');
-    if (me.slpm - me.sapm - (op.slpm - op.sapm) > 1) bits.push('out-striking opponents by more');
-  } else if (!op.known && me.known) bits.push(`facing a UFC newcomer`);
-  return bits.slice(0, 3);
+    const age = op.ageNow - me.ageNow;
+    if (age >= 3) add('AGE', `${Math.round(age)} years younger`, 'for');
+    else if (age <= -3) add('AGE', `${Math.round(-age)} years older`, 'against');
+    const reach = me.reachCm && op.reachCm ? me.reachCm - op.reachCm : 0;
+    if (reach >= 7) add('REACH', `${Math.round(reach / 2.54)} in. longer reach`, 'for');
+    else if (reach <= -7) add('REACH', `${Math.round(-reach / 2.54)} in. shorter reach`, 'against');
+    if (op.ko_w * me.ko_l < me.ko_w * op.ko_l - 0.03) add('POWER', 'More knockout power against a shakier chin', 'for');
+    else if (me.ko_w * op.ko_l < op.ko_w * me.ko_l - 0.03) add('POWER', 'Less knockout power, the shakier chin', 'against');
+    if (me.tdpm - op.tdpm > 0.05) add('WRESTLING', 'Lands more takedowns', 'for');
+    else if (op.tdpm - me.tdpm > 0.05) add('WRESTLING', 'Lands fewer takedowns', 'against');
+    const strike = me.slpm - me.sapm - (op.slpm - op.sapm);
+    if (strike > 1) add('STRIKING', 'Out-strikes opponents by more a minute', 'for');
+    else if (strike < -1) add('STRIKING', 'Out-struck by more a minute', 'against');
+  } else if (!op.known && me.known) add('EXPERIENCE', 'Facing a UFC newcomer', 'for');
+  add('OUR CHANCE', `${pct(w.chance)} to win; ${fmtOdds(w.price)} needs ${pct(needs)}`, w.chance > needs ? 'for' : null);
+  add('BASIS', w.bet ? 'Value picks: about even over 900 fights (2018-25)' : 'The likelier fighter', null);
+  return rows;
 };
 
+// every pick is just our PICK (betting model 1.1)
 const WinnerPick = ({ w, leg, grade }) => {
-  const why = winnerWhy(w);
   const name = w.fighter?.name || '';
-  const headline = `${name.toUpperCase()} TO WIN`;
-  const text = w.bet
-    ? `${w.underdog ? 'Underdog value: ' : ''}we have ${name} at ${pct(w.chance)} to win; at ${fmtOdds(w.price)} the price only needs ${pct(1 / decimalPrice(w.price))}.${why.length ? ` They're ${why.join(', ')}.` : ''} The model's value picks broke about even over 900 out-of-sample fights from 2018 to 2025, with over half of them on underdogs.`
-    : `Lean ${name}: about ${pct(w.chance)} to win, but at ${fmtOdds(w.price)} the price already says so. No value, so not a bet.`;
   return (
-    <Holdable className={`pick-line ${w.bet ? 'is-bet' : 'lean'}`} leg={leg}>
+    <Holdable className="pick-line" leg={leg}>
       <span className="pick-title-row">
-        <span className={`pick-kind ${w.bet ? 'bet' : 'lean'}`}>{w.bet ? (w.underdog ? 'UPSET' : 'BET') : 'LEAN'}</span>
-        <span className="pick-headline">{headline}</span>
+        <span className="pick-kind pick">PICK</span>
+        <span className="pick-headline">{`${name.toUpperCase()} TO WIN`}</span>
       </span>
-      <span className="pick-because">{text}</span>
+      <span className="pick-rows">
+        <FactRows rows={winnerRows(w)} />
+      </span>
       <span className="pick-odds">ML {fmtOdds(w.price)}</span>
       <ResultCorner grade={grade} />
     </Holdable>
@@ -123,20 +136,25 @@ const WinnerPick = ({ w, leg, grade }) => {
 const RoundsPick = ({ r, grade }) => {
   const word = r.side === 'over' ? 'OVER' : 'UNDER';
   const price = r.side === 'over' ? r.overOdds : r.underOdds;
+  const rows = [
+    {
+      cat: 'OUR CHANCE',
+      text: r.side === 'over' ? `${pct(r.chance)} to go past ${r.line} rounds` : `${pct(r.chance)} to end before ${r.line} rounds`,
+      tone: r.chance >= 0.6 ? 'for' : null,
+    },
+    { cat: 'RECORD', text: 'Right 60% on the last year of fights (64% at 60%+)', tone: null },
+    ...(r.posted ? [] : [{ cat: 'LINE', text: 'None posted yet: against the usual line', tone: null }]),
+  ];
   return (
-    <div className="pick-line lean">
+    <div className="pick-line">
       <span className="pick-title-row">
-        <span className="pick-kind lean">LEAN</span>
+        <span className="pick-kind pick">PICK</span>
         <span className="pick-headline">
           {word} {r.line} ROUNDS
         </span>
       </span>
-      <span className="pick-because">
-        {r.side === 'over'
-          ? `About ${pct(r.chance)} to go past ${r.line} rounds: these two have gone long and don't get finished often.`
-          : `About ${pct(r.chance)} to end before ${r.line} rounds: there's finishing power and chins that have been cracked.`}{' '}
-        {!r.posted && 'No rounds line is posted yet, so this is against the usual line. '}
-        Right 60% of the time on the last year of fights (64% when the model was 60%+ sure).
+      <span className="pick-rows">
+        <FactRows rows={rows} />
       </span>
       {price !== null && price !== undefined && Math.abs(price) >= 100 && (
         <span className="pick-odds">{fmtOdds(price)}</span>
@@ -147,14 +165,22 @@ const RoundsPick = ({ r, grade }) => {
 };
 
 const MethodPick = ({ m, grade }) => (
-  <div className="pick-line lean">
+  <div className="pick-line">
     <span className="pick-title-row">
-      <span className="pick-kind lean">LEAN</span>
+      <span className="pick-kind pick">PICK</span>
       <span className="pick-headline">ENDS BY {METHOD_LABEL[m.method]}</span>
     </span>
-    <span className="pick-because">
-      {`KO/TKO ${pct(m.probs.KO || 0)} · submission ${pct(m.probs.SUB || 0)} · decision ${pct(m.probs.DEC || 0)}. `}
-      Right 49% of the time on the last year of fights, against 42% for always picking a decision.
+    <span className="pick-rows">
+      <FactRows
+        rows={[
+          {
+            cat: 'OUR CHANCES',
+            text: `KO/TKO ${pct(m.probs.KO || 0)} · sub ${pct(m.probs.SUB || 0)} · decision ${pct(m.probs.DEC || 0)}`,
+            tone: null,
+          },
+          { cat: 'RECORD', text: 'Right 49% on the last year (always a decision: 42%)', tone: null },
+        ]}
+      />
     </span>
     <ResultCorner grade={grade} />
   </div>
@@ -247,6 +273,7 @@ const FightPanel = ({ eventId, fight, details }) => {
           </div>
           {picks && (
             <div className="pick-lines">
+              <ModelTag of={found} />
               <WinnerPick
                 w={picks.winner}
                 grade={grades?.winner}
@@ -823,8 +850,8 @@ const UfcPage = () => {
                   model={
                     event ? (
                       <ModelPanel marketOptions={UFC_MARKET_OPTIONS} embedded>
-                        {({ unit, scope, filter, minOdds }) => (
-                          <UfcModelResults event={event} stake={unit} scope={scope} filter={filter} minOdds={minOdds} />
+                        {({ unit, filter, minOdds }) => (
+                          <UfcModelResults event={event} stake={unit} filter={filter} minOdds={minOdds} />
                         )}
                       </ModelPanel>
                     ) : null

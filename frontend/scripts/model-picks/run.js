@@ -123,8 +123,10 @@ const main = async () => {
   const started = Date.now();
   process.env.MODEL_RESULTS_PUBLIC = path.join(__dirname, '..', '..', 'public');
   // --parlays reads the stored model picks and the NFL's SportsGameOdds
-  // slate (the same cached slate the pages get) through the live site
-  if (flag('parlays') && !process.env.MODEL_RESULTS_SOURCE) process.env.MODEL_RESULTS_SOURCE = 'https://jonathanrainey.dev';
+  // slate (the same cached slate the pages get) through the live site; the
+  // picks run reads the stored grades there too (betting model 1.1: each
+  // pick's history rows use the lines stored for past games)
+  if (!process.env.MODEL_RESULTS_SOURCE) process.env.MODEL_RESULTS_SOURCE = 'https://jonathanrainey.dev';
   log(dry ? 'dry run: nothing is read or written' : `writing to D1 database ${database.slice(0, 8)}…`);
   // eslint-disable-next-line global-require, import/no-dynamic-require
   const app = require(process.env.MODEL_PICKS_BUNDLE || (await bundle()));

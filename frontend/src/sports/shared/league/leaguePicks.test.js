@@ -48,10 +48,13 @@ describe('league picks (NBA / MLB / NHL)', () => {
     expect(picks.spread).toMatchObject({ side: 'home', bet: false, title: 'SPREAD' });
     // no opening total to compare with: lean the under
     expect(picks.total).toMatchObject({ side: 'under', bet: false, headline: 'UNDER 221.5' });
-    // a -250 favourite, a 221.5 total, no openers: none of the MLB spots apply, so leans
+    // a -250 favourite, a 221.5 total, no openers: none of the MLB spots apply, so leans;
+    // the home team to win and the underdog's points would split the teams with the
+    // favourite winning by less than the line too unlikely (betting model 1.1), so the
+    // run line follows the winner pick
     const mlb = buildLeaguePicks({ lg: 'mlb', game: game(), odds, predictor: null });
     expect(mlb.winner).toMatchObject({ side: 'home', bet: false });
-    expect(mlb.spread).toMatchObject({ title: 'RUN LINE', side: 'away', bet: false });
+    expect(mlb.spread).toMatchObject({ title: 'RUN LINE', side: 'home', bet: false });
     expect(mlb.total).toMatchObject({ side: 'under', bet: false });
   });
 

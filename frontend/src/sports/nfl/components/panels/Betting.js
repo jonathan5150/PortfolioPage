@@ -14,6 +14,7 @@ import { BOOK, getBookOdds, playerMarketsFor } from '../../../shared/api/sportsb
 import { fmtLine, fmtOdds } from '../../../shared/api/betting';
 import { picksForGame } from '../../../shared/api/modelGrading';
 import PicksStamp from '../../../shared/components/PicksStamp';
+import ModelTag from '../../../shared/components/ModelTag';
 import {
   gradeLinePicks,
   buildPlayerPicks,
@@ -219,19 +220,23 @@ const teamPillStyle = (team) => {
 const GRADE_TITLE = { W: 'The pick was right', L: 'The pick was wrong', P: 'A push: the bet comes back' };
 const GRADE_CORNER = { W: 'right', L: 'wrong', P: 'dnp' };
 
+// Every pick is just our PICK (betting model 1.1): its reason rows under it,
+// the history first (an older model's picks keep their paragraph).
 const PickLine = ({ pick, leg, game, grade }) => {
   if (!pick) return null;
-  // BET: one of the rules that made money fired. LEAN: just the likelier side.
-  const isBet = pick.bet !== false;
   return (
-    <Holdable className={`pick-line ${pick.strong ? 'strong' : ''} ${isBet ? 'is-bet' : 'lean'}`} leg={leg}>
+    <Holdable className="pick-line" leg={leg}>
       <span className="pick-title-row">
-        <span className={`pick-kind ${isBet ? 'bet' : 'lean'}${pick.upset ? ' upset' : ''}`}>
-          {isBet ? 'BET' : pick.upset ? 'UPSET' : 'LEAN'}
-        </span>
+        <span className="pick-kind pick">PICK</span>
         <PickHeadline pick={pick} game={game} />
       </span>
-      <span className="pick-because">{pick.summary}</span>
+      {pick.rows ? (
+        <span className="pick-rows">
+          <FactRows rows={pick.rows} />
+        </span>
+      ) : (
+        <span className="pick-because">{pick.summary}</span>
+      )}
       {pick.odds && (
         <span className="pick-odds" style={pick.key !== 'total' ? teamPillStyle(game[pick.side]?.team) : undefined}>
           {pick.odds}
@@ -297,6 +302,7 @@ const LinesTab = ({ game, lines, live, linePicks, grades, found, picksLoading })
       )}
       <WinProbability game={game} predictor={chance} />
       <div className="pick-lines">
+        <ModelTag of={found} />
         {linePicks ? (
           ['winner', 'spread', 'total'].map((key) => (
             <PickLine
@@ -743,6 +749,7 @@ const TdParlay = ({ game, teamSide, boxData, boxLoaded }) => {
         live={state === 'in'}
         result={result}
         note={setNote(set, game)}
+        madeBy={set}
         renderLeg={(leg, { n, actions, open, toggle }) => (
           <TdLegCard
             key={leg.key}
@@ -801,6 +808,7 @@ const TdLongshots = ({ game, teamSide, boxData, boxLoaded }) => {
           toggle={() => cycle(e.key)}
         />
       ))}
+      <ModelTag of={set} />
       <div className="parlay-note">{setNote(set, game)}</div>
     </div>
   );

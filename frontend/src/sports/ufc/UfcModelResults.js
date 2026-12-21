@@ -24,8 +24,7 @@ import { MODEL_NOTES } from '../shared/components/modelNotes';
 // reads the stored grades.
 //
 // Markets: the winner pick is a flat bet at its price; the rounds over/under
-// and method picks have no price, so they count in the record only. BETS ONLY
-// keeps just the winner picks that were the model's value bets.
+// and method picks have no price, so they count in the record only.
 export const UFC_MARKETS = [
   { key: 'winner', label: 'Winner' },
   { key: 'rounds', label: 'Rounds O/U' },
@@ -42,14 +41,14 @@ const grader = graderFor('ufc');
 const loadYear = seasonLoaderFor('ufc');
 
 // a market's record (and the winner's profit) over graded fights, with the
-// PICKS, MARKET and ML LIMIT filters applied
-const records = (grades, { stake, scope, filter, minOdds }) => {
-  const markets = UFC_MARKETS.filter((m) => (filter === 'all' || m.key === filter) && (scope === 'all' || m.key === 'winner'));
+// MARKET and ML LIMIT filters applied
+const records = (grades, { stake, filter, minOdds }) => {
+  const markets = UFC_MARKETS.filter((m) => filter === 'all' || m.key === filter);
   const rows = markets.map(({ key, label }) => {
     const rec = { key, label, W: 0, L: 0, profit: key === 'winner' ? 0 : null };
     grades.forEach((g) => {
       if (key === 'winner') {
-        const bet = inScope(g.bets, scope).find((b) => b.key === 'winner');
+        const bet = inScope(g.bets).find((b) => b.key === 'winner');
         if (!bet || !allowed(bet, minOdds)) return;
         if (bet.result === 'W' || bet.result === 'L') rec[bet.result] += 1;
         rec.profit += betReturn(stake, bet.price, bet.result) - stake;
@@ -70,10 +69,10 @@ const records = (grades, { stake, scope, filter, minOdds }) => {
   return rows.length > 1 ? [...rows, total] : rows;
 };
 
-const skippedIn = (grades, scope, filter, minOdds) =>
+const skippedIn = (grades, filter, minOdds) =>
   filter === 'all' || filter === 'winner'
     ? countSkipped(
-        grades.flatMap((g) => inScope(g.bets, scope)),
+        grades.flatMap((g) => inScope(g.bets)),
         minOdds,
       )
     : 0;
@@ -114,14 +113,14 @@ const PeriodTotals = ({ title, fights, settings, from = null }) => {
       )}
       <SkippedNote
         minOdds={settings.minOdds}
-        skipped={skippedIn(fights, settings.scope, settings.filter, settings.minOdds)}
+        skipped={skippedIn(fights, settings.filter, settings.minOdds)}
       />
     </div>
   );
 };
 
-const UfcModelResults = ({ event, stake, scope = 'all', filter = 'all', minOdds = null }) => {
-  const settings = { stake, scope, filter, minOdds };
+const UfcModelResults = ({ event, stake, filter = 'all', minOdds = null }) => {
+  const settings = { stake, filter, minOdds };
   // this card's finished fights, each knowing its card (for grading)
   const finished = useMemo(
     () =>
@@ -163,12 +162,12 @@ const UfcModelResults = ({ event, stake, scope = 'all', filter = 'all', minOdds 
 
   const cardGrades = card.data || [];
   const byId = Object.fromEntries(cardGrades.map((g) => [g.id, g]));
-  const days = betDays(finished, byId, filter === 'all' || filter === 'winner' ? 'all' : '-', stake, minOdds, scope);
+  const days = betDays(finished, byId, filter === 'all' || filter === 'winner' ? 'all' : '-', stake, minOdds);
 
   return (
     <>
       <ModelSection title="THIS CARD'S RESULTS">
-        <div className="prediction-record-title">PREDICTION RECORD{scope === 'bets' ? ' · BETS ONLY' : ''}</div>
+        <div className="prediction-record-title">PREDICTION RECORD</div>
         {!finished.length ? (
           <div className="prediction-record-loading">No finished fights on this card yet.</div>
         ) : !card.data ? (
@@ -193,7 +192,7 @@ const UfcModelResults = ({ event, stake, scope = 'all', filter = 'all', minOdds 
               period="CARD"
               stake={stake}
               minOdds={minOdds}
-              skipped={skippedIn(cardGrades, scope, filter, minOdds)}
+              skipped={skippedIn(cardGrades, filter, minOdds)}
             />
           </>
         )}

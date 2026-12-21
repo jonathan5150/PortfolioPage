@@ -27,6 +27,8 @@ import { buildLeaguePicks, restDays } from '../league/leaguePicks';
 import { loadNbaScoring, scoringFor } from '../league/nbaScoring';
 import { gradeFightFromPicks, makeFightPicks } from '../../ufc/api/ufcGrading';
 import { etDay } from '../../ufc/api/ufcApi';
+import { gameFacts, pickRows } from './gameReasons';
+import { MODEL_VERSION, isOlderModel } from './modelVersion';
 
 // Bump a league's version when its pick rules or grading change: picks and
 // grades stored under an old version are ignored (and the hourly job makes
@@ -54,15 +56,29 @@ const leagueLinePicks = async (lg, game) => {
   const rest = lg === 'nba' ? restDays(game, earlier) : null;
   const scoring = lg === 'nba' ? scoringFor(scoringData, game) : null;
   const picks = buildLeaguePicks({ lg, game, odds, predictor, rest, scoring });
-  return picks ? { picks, lines: odds } : null;
+  return picks ? { picks, lines: odds, predictor } : null;
 };
 
 // A game's picks and the lines they were made against: { picks, lines }
 // (a UFC fight's lines are its odds; { noOdds: true } when ESPN has none), or
 // null when there's nothing to pick from yet.
-export const makePicks = (lg, game) => {
-  if (lg === 'ufc') return makeFightPicks(game); // a fight, with its eventId
-  return lg === 'nfl' ? getNflLinePicks(game) : leagueLinePicks(lg, game);
+// Stamped with the betting model's version (modelVersion.js); every pick
+// carries its reason rows (gameReasons.js: the history first, then the model's).
+export const makePicks = async (lg, game) => {
+  if (lg === 'ufc') {
+    const fight = await makeFightPicks(game); // a fight, with its eventId
+    return fight && !fight.noOdds ? { ...fight, model: fight.model || MODEL_VERSION } : fight;
+  }
+  const found = await (lg === 'nfl' ? getNflLinePicks(game) : leagueLinePicks(lg, game));
+  if (!found) return found;
+  const { predictor = null, ...rest } = found;
+  if (rest.model) return rest; // a saved copy, made earlier
+  const facts = await gameFacts(lg, game, { grader: graderFor(lg) }).catch(() => null);
+  const picks = {};
+  Object.entries(rest.picks || {}).forEach(([key, pick]) => {
+    picks[key] = pick ? { ...pick, rows: pickRows(lg, game, facts, pick, rest.lines, predictor) } : pick;
+  });
+  return { ...rest, picks, model: MODEL_VERSION };
 };
 
 // A finished game graded from its picks: { winner, spread, total: 'W' | 'L' |
@@ -189,11 +205,14 @@ export const getStoredPicks = (lg, gameId) =>
 // Kept for a minute, so a game's LINES opens at once on picks loaded in the
 // background (the pages' useBackgroundPrefetch asks for every game's together).
 const picksMemo = new Map(); // `${lg}:${id}:${state}` -> { at, promise }
+// (The dev server also previews the current model on an upcoming game whose
+// stored picks an older model made, until the job remakes them.)
 const loadPicksForGame = async (lg, game) => {
   const found = await getStoredPicks(lg, game.id);
-  if (found || process.env.NODE_ENV !== 'development') return found;
+  if (process.env.NODE_ENV !== 'development') return found;
+  if (found && !(isOlderModel(found) && game.status?.state === 'pre')) return found;
   const local = await makePicks(lg, game).catch(() => null);
-  return local && !local.noOdds ? { ...local, local: true } : null;
+  return local && !local.noOdds ? { ...local, local: true } : found;
 };
 export const picksForGame = (lg, game) => {
   const key = `${lg}:${game.id}:${game.status?.state}`;

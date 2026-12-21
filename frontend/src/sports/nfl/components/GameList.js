@@ -24,6 +24,7 @@ import SectionCount from '../../shared/components/SectionCount';
 import SlideOpen from '../../shared/components/SlideOpen';
 import LastUpdated from '../../shared/components/LastUpdated';
 import useGameFocus, { teamLineColor } from '../../shared/hooks/useGameFocus';
+import useSectionHold, { keepSections } from '../../shared/hooks/useSectionHold';
 import useBackgroundPrefetch, { byPriority } from '../../shared/hooks/useBackgroundPrefetch';
 import useEntering from '../../shared/motion/useEntering';
 import { getGameSummary, getStartingQb } from '../api/nflDataService';
@@ -87,6 +88,8 @@ const SECTIONS = [
   { key: 'in', label: 'LIVE' },
   { key: 'pre', label: 'UPCOMING' },
 ];
+// the section a game's state puts it in
+const sectionOf = (g) => (g.status?.state === 'in' || g.status?.state === 'post' ? g.status.state : 'pre');
 
 // Which sections are collapsed only lasts while you stay on a week: every
 // week (and every visit) starts from the default view.
@@ -288,6 +291,19 @@ const GameList = ({
     panelRef,
   });
 
+  // an open game keeps its section until it's closed (a live game going
+  // final stays put), then moves to its own (see useSectionHold)
+  const { placeOf } = useSectionHold({
+    games: shownGames,
+    allGames: weekGames || games,
+    sectionOf,
+    openId: openGameId,
+    settled: !focusSpace,
+    panelRef,
+    resetKey: weekKey,
+    onRelease: (moves, keysAfter) => setSavedCollapsed(keepSections(collapsed, moves, keysAfter)),
+  });
+
   // The user's own open / closed choice for this week (null until they make one).
   const cookieName = collapsedCookie(season, seasonType, week);
   const [savedCollapsed, setSavedCollapsed] = useState(null);
@@ -311,8 +327,7 @@ const GameList = ({
   // each section with its shown games and how many of its games the FILTER
   // hides (by game or by team), out of the whole week's
   const sections = useMemo(() => {
-    const inSection = (key) => (g) =>
-      key === 'pre' ? !['post', 'in'].includes(g.status.state) : g.status.state === key;
+    const inSection = (key) => (g) => placeOf(g) === key;
     const week = weekGames || games;
     return SECTIONS.map((section) => {
       const shown = shownGames.filter(inSection(section.key));
@@ -320,7 +335,7 @@ const GameList = ({
       const hidden = week.filter(inSection(section.key)).length - shown.length;
       return { ...section, days, slots: days.flatMap((d) => d.slots), hidden };
     }).filter((section) => section.slots.length > 0 || section.hidden > 0);
-  }, [shownGames, weekGames, games]);
+  }, [shownGames, weekGames, games, placeOf]);
 
   // Until the user opens or closes a section themselves, only one is open: LIVE
   // when games are on, otherwise UPCOMING, otherwise FINISHED.
@@ -414,7 +429,11 @@ const GameList = ({
             ) : (
               sections.map((section) => (
                 // the gold box holds the heading and, when open, that section's games
-                <div key={section.key} className={`game-section ${collapsed.has(section.key) ? 'collapsed' : ''}`}>
+                <div
+                  key={section.key}
+                  data-section={section.key}
+                  className={`game-section ${collapsed.has(section.key) ? 'collapsed' : ''}`}
+                >
                   <button
                     type="button"
                     className={`game-section-label ${section.key} ${collapsed.has(section.key) ? 'collapsed' : ''}`}
@@ -457,7 +476,7 @@ const GameList = ({
                             />
                             {slot.games.map((game) => (
                               // game-cell: one game (one cell of the grid on a wide screen)
-                              <div key={game.id} className="game-cell">
+                              <div key={game.id} className="game-cell" data-game={game.id}>
                                 {game.date && (
                                   // every game (finished too, Dec 14): start time | TV
                                   // network on the left, temperature | wind on the right
@@ -498,11 +517,10 @@ const GameList = ({
                 patterns={<PatternsPanel lg="nfl" games={patternGames} embedded />}
                 model={
                   <ModelPanel embedded>
-                    {({ unit, scope, filter, minOdds }) => (
+                    {({ unit, filter, minOdds }) => (
                       <ModelResults
                         games={weekGames || games}
                         stake={unit}
-                        scope={scope}
                         filter={filter}
                         minOdds={minOdds}
                         note={MODEL_NOTES.nfl}

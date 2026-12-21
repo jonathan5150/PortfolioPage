@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { usePersistentMapEntry } from '../hooks/usePersistentState';
 import { fmtOdds } from '../api/betting';
+import ModelTag from './ModelTag';
 import {
   LEG_KINDS,
   PARLAY_MIN,
@@ -125,6 +126,7 @@ const Parlay = ({
   kinds = null,
   onToggleKind = null,
   note = null,
+  madeBy = null, // the stored set: tagged when an older betting model made it
   preferSwaps = false,
   modelRules = null,
   legLocked = null,
@@ -307,6 +309,7 @@ const Parlay = ({
           <span aria-hidden="true">↺</span> RESET TO MODEL
         </button>
       )}
+      <ModelTag of={madeBy} />
       {note && <div className="parlay-note">{note}</div>}
     </div>
   );

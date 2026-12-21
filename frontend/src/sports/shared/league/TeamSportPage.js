@@ -52,6 +52,7 @@ import useBackgroundPrefetch, { byPriority } from '../hooks/useBackgroundPrefetc
 import { loadTeamModel } from '../api/teamModels';
 import { preloadOdds } from '../utils/preloadOdds';
 import useGameFocus, { teamLineColor } from '../hooks/useGameFocus';
+import useSectionHold, { keepSections } from '../hooks/useSectionHold';
 import TeamGameCard from './TeamGameCard';
 import { getTeamStatsTable } from '../components/TeamStatsCompare';
 import '../styles/sports.scss';
@@ -121,6 +122,8 @@ const SECTIONS = [
   { key: 'in', label: 'LIVE' },
   { key: 'pre', label: 'UPCOMING' },
 ];
+// the section a game's state puts it in
+const sectionOf = (g) => (g.status?.state === 'in' || g.status?.state === 'post' ? g.status.state : 'pre');
 // a live day's scoreboard: every 10 s for the NBA (points come every few
 // seconds; ESPN's own pages refresh about that often, one small request per
 // open page), 20 s for the rest
@@ -348,11 +351,23 @@ const TeamSportPage = ({ lg }) => {
     onClose: () => setOpenGameId(null),
     panelRef,
   });
+  // an open game keeps its section until it's closed (a live game going
+  // final stays put), then moves to its own (see useSectionHold)
+  const { placeOf } = useSectionHold({
+    games: shownGames,
+    allGames: games,
+    sectionOf,
+    openId: openGameId,
+    settled: !focusSpace,
+    panelRef,
+    resetKey: `${lg}|${day}`,
+    onRelease: (moves, keysAfter) => setSavedCollapsed(keepSections(collapsed, moves, keysAfter)),
+  });
 
   // ---- sections ----
   // each with its shown games and how many of its games the FILTER hides (a
   // section whose games are all hidden still shows its heading and count)
-  const inSection = (key) => (g) => (key === 'pre' ? !['post', 'in'].includes(g.status.state) : g.status.state === key);
+  const inSection = (key) => (g) => placeOf(g) === key;
   const sections = useMemo(
     () =>
       SECTIONS.map((s) => {
@@ -362,7 +377,8 @@ const TeamSportPage = ({ lg }) => {
           days.reduce((n, d) => n + d.slots.reduce((m, sl) => m + sl.games.length, 0), 0);
         return { ...s, days, slots: days.flatMap((d) => d.slots), hidden };
       }).filter((s) => s.slots.length || s.hidden),
-    [shownGames, games],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shownGames, games, placeOf],
   );
   const cookieName = `${lg}Collapsed_${day}`;
   const [savedCollapsed, setSavedCollapsed] = useState(null);
@@ -538,6 +554,7 @@ const TeamSportPage = ({ lg }) => {
                       return (
                         <div
                           key={section.key}
+                          data-section={section.key}
                           className={`game-section ${collapsed.has(section.key) ? 'collapsed' : ''}`}
                         >
                           <button
@@ -574,7 +591,7 @@ const TeamSportPage = ({ lg }) => {
                                     <SlotTime slot={slot} noTime={slot.games.every((g) => g.date)} />
                                     {slot.games.map((game) => (
                                       // game-cell: one game (one cell of the grid on a wide screen)
-                                      <div key={game.id} className="game-cell">
+                                      <div key={game.id} className="game-cell" data-game={game.id}>
                                         {/* like the NFL's: start time | TV network, and the
                                             temperature | wind for baseball (outdoors) */}
                                         {game.date && <GameInfoRow game={game} weather={lg === 'mlb'} />}
@@ -610,12 +627,11 @@ const TeamSportPage = ({ lg }) => {
                     model={
                       day ? (
                         <ModelPanel spreadLabel={SPREAD_LABEL[lg] || 'Spread'} embedded>
-                          {({ unit, scope, filter, minOdds }) => (
+                          {({ unit, filter, minOdds }) => (
                             <>
                               <ModelResults
                                 games={games}
                                 stake={unit}
-                                scope={scope}
                                 filter={filter}
                                 minOdds={minOdds}
                                 gradeGame={graderFor(lg)}

@@ -1,8 +1,9 @@
 import React from 'react';
 
 // The MODEL dropdown's filters (see ModelPanel): one row of small dropdowns at
-// the top: the unit size, every pick or only the bets, which market, and the
-// moneyline limit. They change the results and the season totals.
+// the top: the unit size, which market, and the moneyline limit. They change
+// the results and the season totals. (Betting model 1.1 has one kind of pick,
+// so the old PICKS: ALL / BETS ONLY filter is gone; every pick counts.)
 
 export const UNITS = [10, 25, 50, 100];
 
@@ -19,16 +20,9 @@ export const betFilters = (spreadLabel) => [
 export const MIN_ODDS = [null, -200, -300, -500];
 export const allowed = (bet, minOdds) => !(minOdds && bet.key === 'winner' && bet.price < minOdds);
 
-// PICKS: every pick (ALL) or only the ones the engine marks as bets (BETS
-// ONLY; the rest are leans), in every sport.
-export const SCOPES = [
-  { key: 'all', label: 'ALL' },
-  { key: 'bets', label: 'BETS ONLY' },
-];
-
-// Which picks a record counts: 'all' (every pick) or 'bets' (only the picks
-// marked as bets)
-export const inScope = (bets, scope = 'all') => (bets || []).filter((b) => scope === 'all' || b.bet);
+// Which picks a record counts: every one (the stored grades still say which
+// were an older model's bets, `bet`, but nothing filters on it now)
+export const inScope = (bets) => bets || [];
 
 // One filter: its title above a gold box showing the current choice; tapping
 // the box opens the phone's own list to pick from. Values are kept as strings
@@ -52,13 +46,11 @@ const FilterSelect = ({ title, options, value, onChange }) => (
   </label>
 );
 
-// The row of filters: the same four on every sport. marketOptions replaces the
+// The row of filters: the same three on every sport. marketOptions replaces the
 // MARKET list (UFC: winner, rounds, method).
 export const Filters = ({
   unit,
   setUnit,
-  scope,
-  setScope,
   filter,
   setFilter,
   minOdds,
@@ -73,7 +65,6 @@ export const Filters = ({
       value={unit}
       onChange={setUnit}
     />
-    <FilterSelect title="PICKS" options={SCOPES} value={scope} onChange={setScope} />
     <FilterSelect
       title="MARKET"
       options={marketOptions || betFilters(spreadLabel)}

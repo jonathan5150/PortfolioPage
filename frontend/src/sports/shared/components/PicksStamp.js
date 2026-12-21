@@ -6,7 +6,7 @@ import React from 'react';
 const PicksStamp = ({ found }) => {
   if (!found) return null;
   let text;
-  if (found.local) text = "Local preview: the server hasn't made this game's picks yet.";
+  if (found.local) text = `Local preview of betting model ${found.model || ''}: the server hasn't made this game's picks with it yet.`;
   else if (found.frozen) text = 'Locked when the game started.';
   else {
     const at = found.updatedAt

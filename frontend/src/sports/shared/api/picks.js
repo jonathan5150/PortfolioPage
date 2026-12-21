@@ -226,7 +226,7 @@ export const isDivisionGame = (game) => {
 };
 
 // The winner pick put on `side`, with why.
-const winnerOn = (ctx, side, why) => {
+const winnerOn = (ctx, side, why, basis = null, firm = false) => {
   const [away, home] = sides(ctx);
   const pick = side === 'home' ? home : away;
   const other = side === 'home' ? away : home;
@@ -236,6 +236,8 @@ const winnerOn = (ctx, side, why) => {
     side,
     bet: false,
     upset: dog,
+    basis,
+    firm,
     summary: why(pick, dog),
     strong: false,
     key: 'winner',
@@ -260,6 +262,8 @@ export const matchWinner = (ctx, winner, spread) => {
       spread.side,
       (pick, dog) =>
         `${dog ? 'Upset lean' : 'Lean'} ${pick.name}: with the line at ${fmtLine(Math.abs(line))} this is close to a coin flip, so the team we like to cover is the one to win too (${fmtOdds(pick.ml)}). From 2019 to 2025 that beat the model's own winner in close games.`,
+      `A line of ${CLOSE_LINE} or less: the team we like to cover`,
+      true,
     );
   }
   if (isPrimetime(ctx.game) && away.ml !== null && home.ml !== null) {
@@ -270,6 +274,8 @@ export const matchWinner = (ctx, winner, spread) => {
         dog.side,
         (pick) =>
           `Upset lean ${pick.name} (${fmtOdds(pick.ml)}): primetime underdogs at +150 or shorter win more often than their price says, from 2019 to 2025. A lean, not a bet.`,
+        'Primetime underdog at +150 or shorter: wins more than its price says',
+        true,
       );
     }
   }
@@ -318,7 +324,9 @@ export const pickWinner = (ctx) => {
         headline: `${lean.nickname} TO WIN`,
         side: lean.side,
         bet: false,
+        firm: true,
         upset: dog,
+        basis: `Team model has them ${Math.round(v.p * 100)}%; the price needs ${needs}%`,
         summary: sentences.join(' '),
         strong: false,
         key: 'winner',
@@ -347,6 +355,7 @@ export const pickWinner = (ctx) => {
       headline: `${lean.nickname} TO WIN`,
       side: lean.side,
       bet: false,
+      basis: `The favourite: about ${chance}% to win`,
       summary: `Lean ${lean.name}: we have them about ${chance}% to win, but at ${fmtOdds(lean.ml)} the price already says so. No value, so not a bet.${h2hText ? ` ${h2hText}` : ''}`,
       strong: false,
       key: 'winner',
@@ -374,6 +383,7 @@ export const pickWinner = (ctx) => {
     headline: `${pick.nickname} TO WIN`,
     side: pick.side,
     bet: true,
+    basis: `Our ${chance}% beats the price's ${implied}% by 2+ points`,
     summary: sentences.join(' '),
     strong: value.edge >= 5,
     key: 'winner',
@@ -401,6 +411,7 @@ export const pickSpread = (ctx) => {
       headline: `${dog.nickname} TO COVER ${fmtLine(dog.line)}`,
       side: dog.side,
       bet: false,
+      basis: 'Division underdog: covered 53.1% from 2019 to 2025',
       summary: `Lean ${dog.name} ${fmtLine(dog.line)}: division rivals know each other, and the underdog covered 53.1% of division games from 2019 to 2025. Not strong enough to bet.`,
       strong: false,
       key: 'spread',
@@ -419,6 +430,7 @@ export const pickSpread = (ctx) => {
       headline: `${away.nickname} TO COVER ${fmtLine(away.line)}`,
       side: 'away',
       bet: false,
+      basis: 'Road team: covered 52% since 2019',
       summary: `Lean ${away.name} ${fmtLine(away.line)}: road teams have covered 52% of the time since 2019 when nothing else stands out. Not strong enough to bet.`,
       strong: false,
       key: 'spread',
@@ -459,6 +471,12 @@ export const pickSpread = (ctx) => {
     headline: `${pick.nickname} TO COVER ${fmtLine(pick.line)}`,
     side: pick.side,
     bet: true,
+    basis:
+      bet.reason === 'homeDog'
+        ? 'Home underdog of 6.5+ that FPI has close: 58.8% covers'
+        : bet.reason === 'fpiFade'
+          ? "FPI 3+ points off the line: its other side covered 57.9%"
+          : 'Primetime underdog: covered 55.1% since 2019',
     summary: sentences.join(' '),
     strong: bet.reason === 'homeDog',
     key: 'spread',
@@ -507,6 +525,24 @@ export const totalLean = ({ game, odds, awayTrends, homeTrends }) => {
   return { side: score > 0 ? 'over' : 'under', score, proj };
 };
 
+// the lean's basis: whichever part of its score pushed hardest toward its side
+const totalLeanBasis = (lean, line, game) => {
+  const over = lean.side === 'over';
+  const parts = [
+    {
+      v: lean.proj ? LEAN_GAP_WEIGHT * (lean.proj.total - line) : 0,
+      text: lean.proj ? `Scoring averages say ${Math.round(lean.proj.total)} vs ${line}: gaps like that close the other way` : '',
+    },
+    {
+      v: LEAN_LINE_WEIGHT * (line - LEAN_LINE_PIVOT),
+      text: over ? `A low total (${line}): low totals go over more often` : `A big total (${line}): big totals go under more often`,
+    },
+    { v: game?.indoor ? LEAN_DOME : 0, text: 'A dome game: helps scoring' },
+  ].filter((x) => x.text && (over ? x.v > 0 : x.v < 0));
+  parts.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  return parts[0]?.text || `The ${lean.side}: our total lean`;
+};
+
 export const pickTotal = (ctx) => {
   const { odds } = ctx;
   const line = odds?.total?.line;
@@ -531,6 +567,7 @@ export const pickTotal = (ctx) => {
       headline: `${leanOver ? 'OVER' : 'UNDER'} ${line}`,
       side: lean.side,
       bet: false,
+      basis: totalLeanBasis(lean, line, ctx.game),
       summary: `Lean ${lean.side}${why.length ? `: ${why.join('; ')}` : ''}. Not strong enough to bet.`,
       strong: false,
       key: 'total',
@@ -564,6 +601,9 @@ export const pickTotal = (ctx) => {
     headline: `${over ? 'OVER' : 'UNDER'} ${line}`,
     side: bet.side,
     bet: true,
+    basis: bet.byProjection
+      ? `Scoring averages say ${Math.round(bet.proj.total)} vs ${line}: gaps that big close (59.6%)`
+      : `Their games went ${over ? 'under' : 'over'} ${over ? bet.form.U : bet.form.O} of ${bet.form.O + bet.form.U}: fade it (59.6%)`,
     summary: sentences.join(' '),
     strong: Boolean(bet.byProjection && bet.byForm),
     key: 'total',
@@ -868,10 +908,92 @@ export const touchdownChance = ({ games, position, season, oppId, oppAbbr, ranki
 // ---------- everything ----------
 
 // Winner, spread and total for the LINES tab.
+// ---------- one team or the other (BETTING MODEL 1.1, Dec 21) ----------
+// A winner pick on one team and a spread pick on the other only make sense
+// together when both can come in:
+//   - the underdog to win with the favourite's spread: never (if the underdog
+//     wins, the favourite didn't cover), nor the other team with a pick'em;
+//   - the favourite to win with the underdog's points: only if the favourite
+//     wins by less than the spread. Kept only when that's a real chance, at
+//     least SPLIT_MIDDLE of the favourite's wins by the game's own prices (its
+//     no-vig moneyline against its no-vig spread price): a heavy favourite to
+//     win and the underdog +10.5 (about 4 in 10 of its wins), not a team to win
+//     and the other +3 (about 1 in 7). In hockey and baseball, where the line is
+//     always 1.5, it's whether one-goal / one-run wins are common at these
+//     prices (hockey's usually are).
+// Otherwise the two picks go on one team: the weaker pick follows the
+// stronger one. A backtested rule is strongest, then a model lean with a
+// reason of its own (`firm`: the NFL team model's value side, a primetime
+// underdog, the NHL's money move), then a plain lean; with the two even, the
+// spread pick follows the winner pick. (NFL lines of 3 or less are matched
+// the other way already, by matchWinner, which beat the model's own winner
+// there, 2019-25.)
+export const SPLIT_MIDDLE = 0.3;
+const noVigShare = (mine, theirs) => {
+  if (!realPrice(mine) || !realPrice(theirs)) return null;
+  const a = impliedProbability(mine);
+  const b = impliedProbability(theirs);
+  return a / (a + b);
+};
+// the chance the winner side wins but by less than the spread side's points,
+// as a share of the winner side's wins (null when the prices aren't there)
+export const splitMiddle = (winnerSide, spreadSide, odds) => {
+  const other = spreadSide === 'home' ? 'away' : 'home';
+  if (winnerSide !== other) return null;
+  const points = odds?.[spreadSide]?.spreadLine ?? (spreadSide === 'home' ? odds?.homeSpread : -odds?.homeSpread);
+  if (points === null || points === undefined || !(Number(points) > 0)) return 0;
+  const win = noVigShare(odds?.[winnerSide]?.moneyLine, odds?.[spreadSide]?.moneyLine);
+  if (win === null || win <= 0) return null;
+  const cover = noVigShare(odds?.[winnerSide]?.spreadOdds, odds?.[spreadSide]?.spreadOdds) ?? 0.5;
+  return Math.max(0, win - cover) / win;
+};
+export const splitMakesSense = (winner, spread, odds) => {
+  if (!winner?.side || !spread?.side || winner.side === spread.side) return true;
+  const middle = splitMiddle(winner.side, spread.side, odds);
+  return middle !== null && middle >= SPLIT_MIDDLE;
+};
+// which pick moves: 'winner' or 'spread'
+const weightOf = (p) => (p?.bet ? 2 : p?.firm ? 1 : 0);
+export const splitMover = (winner, spread) => (weightOf(spread) > weightOf(winner) ? 'winner' : 'spread');
+
+// the NFL spread pick put on `side` (to go with the winner pick)
+const spreadOn = (ctx, side) => {
+  const [away, home] = sides(ctx);
+  const pick = side === 'home' ? home : away;
+  if (pick.line === null || pick.line === undefined) return null;
+  return {
+    headline: `${pick.nickname} TO COVER ${fmtLine(pick.line)}`,
+    side,
+    bet: false,
+    basis: 'Same team as the winner pick: one team, not a split',
+    summary: `Lean ${pick.name} ${fmtLine(pick.line)}: the same team as the winner pick.`,
+    strong: false,
+    key: 'spread',
+    title: 'SPREAD',
+    pick: `${pick.abbr} ${fmtLine(pick.line)}`,
+    pickAbbr: pick.abbr,
+    odds: realPrice(pick.spreadOdds) ? fmtOdds(pick.spreadOdds) : null,
+    confidence: 50,
+    reasons: [],
+  };
+};
+
 export const buildLinePicks = ({ game, odds, predictor, awayTrends, homeTrends, teamModel = null }) => {
   const ctx = { game, odds, predictor, awayTrends, homeTrends, teamModel };
-  const spread = pickSpread(ctx);
-  return { winner: matchWinner(ctx, pickWinner(ctx), spread), spread, total: pickTotal(ctx) };
+  let spread = pickSpread(ctx);
+  let winner = matchWinner(ctx, pickWinner(ctx), spread);
+  if (winner && spread && !splitMakesSense(winner, spread, odds)) {
+    if (splitMover(winner, spread) === 'spread') spread = spreadOn(ctx, winner.side) || spread;
+    else {
+      winner = winnerOn(
+        ctx,
+        spread.side,
+        (pick, dog) => `${dog ? 'Upset lean' : 'Lean'} ${pick.name}: the same team as the spread pick (${fmtOdds(pick.ml)}).`,
+        'Same team as the spread pick: one team, not a split',
+      );
+    }
+  }
+  return { winner, spread, total: pickTotal(ctx) };
 };
 
 // The line a pick is graded against: the opening line for picks made at the
@@ -891,6 +1013,17 @@ export const pickLine = (pick, odds) => {
 
 // How a line pick did once the game is final: 'W', 'L', 'P' (push) or null
 // when there's no score or line to grade it against.
+// The side of the game the picked team is on now. ESPN can swap home and
+// away after the picks are made (a neutral-site game, Dec 20: OTT @ CHI was
+// picked with OTT at home, then listed as the road team), so a pick follows
+// its team (pickAbbr) when the sides have swapped. Its line and price stay
+// those of the side it was stored on.
+export const scoreSide = (pick, game) => {
+  const other = pick.side === 'away' ? 'home' : 'away';
+  const ab = (s) => game?.[s]?.team?.abbreviation;
+  return pick.pickAbbr && ab(pick.side) !== pick.pickAbbr && ab(other) === pick.pickAbbr ? other : pick.side;
+};
+
 export const gradeLinePick = (pick, game, odds) => {
   if (!pick || !pick.side || game?.status?.state !== 'post') return null;
   const score = { away: Number(game.away?.score), home: Number(game.home?.score) };
@@ -898,14 +1031,14 @@ export const gradeLinePick = (pick, game, odds) => {
   const result = (n) => (n > 0 ? 'W' : n < 0 ? 'L' : 'P');
 
   if (pick.key === 'winner') {
-    const other = pick.side === 'away' ? 'home' : 'away';
-    return result(score[pick.side] - score[other]);
+    const mine = scoreSide(pick, game);
+    return result(score[mine] - score[mine === 'away' ? 'home' : 'away']);
   }
   if (pick.key === 'spread') {
     const line = pickLine(pick, odds);
     if (line === null || line === undefined) return null;
-    const other = pick.side === 'away' ? 'home' : 'away';
-    return result(score[pick.side] - score[other] + Number(line));
+    const mine = scoreSide(pick, game);
+    return result(score[mine] - score[mine === 'away' ? 'home' : 'away'] + Number(line));
   }
   if (pick.key === 'total') {
     const line = pickLine(pick, odds);
@@ -967,7 +1100,7 @@ export const linePickTickets = (linePicks, game, odds) => {
       (real(odds?.[winner.side]?.moneyLine) || (winner.atOpen && real(odds?.[winner.side]?.openMoneyLine))) &&
       bet(
         'winner',
-        `${abbr(winner.side)} ML`,
+        `${winner.pickAbbr || abbr(winner.side)} ML`,
         winner.atOpen && real(odds?.[winner.side]?.openMoneyLine)
           ? odds[winner.side].openMoneyLine
           : odds[winner.side].moneyLine,
@@ -975,7 +1108,7 @@ export const linePickTickets = (linePicks, game, odds) => {
     spread &&
       bet(
         'spread',
-        `${abbr(spread.side)} ${fmtLine(pickLine(spread, odds))}`,
+        `${spread.pickAbbr || abbr(spread.side)} ${fmtLine(pickLine(spread, odds))}`,
         openOr(spread, odds?.[spread.side]?.openSpreadOdds, odds?.[spread.side]?.spreadOdds),
       ),
     total &&

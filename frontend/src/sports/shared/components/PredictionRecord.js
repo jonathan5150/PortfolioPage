@@ -46,12 +46,12 @@ const dayLabel = (date) =>
   new Date(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
 
 // Finished games' bets, oldest start first, grouped by the day they were played.
-export const betDays = (finished, gradedById, filter, stake, minOdds, scope) => {
+export const betDays = (finished, gradedById, filter, stake, minOdds) => {
   const days = [];
   [...finished]
     .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0))
     .forEach((game) => {
-      const bets = inScope(gradedById[game.id]?.bets, scope)
+      const bets = inScope(gradedById[game.id]?.bets)
         .filter((b) => (filter === 'all' || b.key === filter) && allowed(b, minOdds))
         .map((b) => {
           const back = betReturn(stake, b.price, b.result);
@@ -143,7 +143,7 @@ const useSeasonGrades = (loadSeason, gradeGame) => {
 };
 
 // The model's season record and flat-bet profit for each market, at `stake`.
-const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, scope, lg }) => {
+const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, lg }) => {
   const { grades, done, total, error, lastSeason } = useSeasonGrades(loadSeason, gradeGame);
   if (error && !grades) return <div className="prediction-record-loading">Couldn't load the season's games.</div>;
   if (!grades) {
@@ -154,14 +154,14 @@ const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, 
     );
   }
   const skipped = countSkipped(
-    grades.flatMap((g) => inScope(g.bets, scope).filter((b) => filter === 'all' || b.key === filter)),
+    grades.flatMap((g) => inScope(g.bets).filter((b) => filter === 'all' || b.key === filter)),
     minOdds,
   );
   const rows = markets.map(({ key, label }) => {
     const rec = { W: 0, L: 0, profit: 0 };
     // record and profit both come from the simulated bets, so the odds filter applies to both
     grades.forEach((g) => {
-      const bet = inScope(g.bets, scope).find((b) => b.key === key);
+      const bet = inScope(g.bets).find((b) => b.key === key);
       if (!bet || !allowed(bet, minOdds)) return;
       if (bet.result === 'W' || bet.result === 'L') rec[bet.result] += 1;
       rec.profit += betReturn(stake, bet.price, bet.result) - stake;
@@ -280,14 +280,13 @@ export const PeriodProfit = ({ days, period, stake, minOdds, skipped, showTotal 
 // games: the games on screen (a week / a day). gradeGame(game) -> { winner,
 // spread, total, bets } (cached); loadSeason() -> the season's finished games.
 // period: 'WEEK' or 'DAY'. note: an optional explanation (ABOUT THE MODEL).
-// stake, scope, filter, minOdds: the MODEL dropdown's FILTERS (see ModelPanel).
+// stake, filter, minOdds: the MODEL dropdown's FILTERS (see ModelPanel).
 // These are the dropdown's results sections: the period's results, SEASON TO
 // DATE and ABOUT THE MODEL, each collapsible. Mounted only while the dropdown
 // is open, so nothing is graded until then.
 export const ModelResults = ({
   games,
   stake,
-  scope = 'all',
   filter = 'all',
   minOdds = null,
   gradeGame = nflGrade,
@@ -316,11 +315,11 @@ export const ModelResults = ({
   const rows = markets.map(({ key, label }) => {
     const rec = { W: 0, L: 0, profit: 0 };
     (graded.data || []).forEach((g) => {
-      const result = scope === 'all' ? g[key] : inScope(g.bets, scope).find((b) => b.key === key)?.result;
+      const result = g[key];
       if (result === 'W' || result === 'L') rec[result] += 1;
       // each market's profit, at the unit size (the ML limit leaves out the
       // moneylines priced shorter than it)
-      const bet = inScope(g.bets, scope).find((b) => b.key === key);
+      const bet = inScope(g.bets).find((b) => b.key === key);
       if (bet && allowed(bet, minOdds)) rec.profit += betReturn(stake, bet.price, bet.result) - stake;
     });
     return { key, label, ...rec };
@@ -332,16 +331,16 @@ export const ModelResults = ({
     profit: 0,
   });
   const word = period.toLowerCase();
-  const days = betDays(finished, gradedById, filter, stake, minOdds, scope);
+  const days = betDays(finished, gradedById, filter, stake, minOdds);
   const skipped = countSkipped(
-    (graded.data || []).flatMap((g) => inScope(g.bets, scope).filter((b) => filter === 'all' || b.key === filter)),
+    (graded.data || []).flatMap((g) => inScope(g.bets).filter((b) => filter === 'all' || b.key === filter)),
     minOdds,
   );
 
   return (
     <>
       <ModelSection title={`THIS ${period}'S RESULTS`}>
-        <div className="prediction-record-title">PREDICTION RECORD{scope === 'bets' ? ' · BETS ONLY' : ''}</div>
+        <div className="prediction-record-title">PREDICTION RECORD</div>
         {!finished.length ? (
           <div className="prediction-record-loading">No finished games this {word} yet.</div>
         ) : !graded.data ? (
@@ -395,7 +394,6 @@ export const ModelResults = ({
           loadSeason={loadSeason}
           gradeGame={gradeGame}
           markets={markets}
-          scope={scope}
           lg={lg}
         />
       </ModelSection>

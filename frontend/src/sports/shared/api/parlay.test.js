@@ -1,3 +1,4 @@
+import { MODEL_VERSION } from './modelVersion';
 import {
   americanOdds,
   buildParlay,
@@ -386,7 +387,7 @@ describe('parlay', () => {
     const H = 3600 * 1000;
     const now = Date.UTC(2026, 11, 18, 12);
     const game = (hours) => ({ status: { state: 'pre' }, date: new Date(now + hours * H).toISOString() });
-    const made = (hoursAgo) => ({ madeAt: new Date(now - hoursAgo * H).toISOString() });
+    const made = (hoursAgo) => ({ madeAt: new Date(now - hoursAgo * H).toISOString(), model: MODEL_VERSION });
     expect(wantsSet('nba', game(30), null, now)).toBe(true); // first look
     expect(wantsSet('nba', game(48), null, now)).toBe(false); // too far off
     expect(wantsSet('nba', game(30), made(5), now)).toBe(false); // made today
@@ -398,5 +399,9 @@ describe('parlay', () => {
     expect(wantsSet('nba', { ...game(2), status: { state: 'in' } }, null, now)).toBe(false);
     expect(wantsSet('nfl', game(100), null, now)).toBe(true);
     expect(wantsSet('nba', game(30), { ...made(2), thin: true }, now)).toBe(true); // no player lines yet
+    // a set an older betting model made: made again at once, but not once it's locked
+    expect(wantsSet('nba', game(30), { madeAt: made(1).madeAt }, now)).toBe(true);
+    expect(wantsSet('nba', game(30), { ...made(1), model: '1.0' }, now)).toBe(true);
+    expect(wantsSet('nba', game(2), { madeAt: made(1).madeAt }, now)).toBe(false);
   });
 });

@@ -3,12 +3,12 @@ import SlideOpen from './SlideOpen';
 import { Filters, UNITS } from './modelFilters';
 
 // The MODEL dropdown under each sport's games: one gold box with the filters
-// always across its top (a row of small dropdowns: unit size, all picks or
-// bets only, market, moneyline limit) and, under them, collapsible sections that
+// always across its top (a row of small dropdowns: unit size, market,
+// moneyline limit) and, under them, collapsible sections that
 // are all shut when it opens.
 //
 // children(settings) renders the sections; settings is
-// { unit, scope, filter, minOdds }. They're mounted only while the dropdown is
+// { unit, filter, minOdds }. They're mounted only while the dropdown is
 // open, so nothing is loaded or graded until it's opened.
 // marketOptions: the MARKET list, when it isn't moneyline / spread / O/U (UFC).
 export { UNITS };
@@ -17,18 +17,15 @@ export { UNITS };
 const ModelPanel = ({ children, spreadLabel = 'Spread', marketOptions = null, embedded = false }) => {
   const [open, setOpen] = useState(false);
   const [unit, setUnit] = useState(100); // $100 a bet to start (the largest unit)
-  const [scope, setScope] = useState('all');
   const [filter, setFilter] = useState('all');
   // ML LIMIT starts at -200: on every sport's graded season it made as much or
-  // more than OFF, -300 or -500 (Dec 2026), all picks and bets only alike
+  // more than OFF, -300 or -500 (Dec 2026)
   const [minOdds, setMinOdds] = useState(-200);
   const content = (
     <div className="model-results-content">
       <Filters
         unit={unit}
         setUnit={setUnit}
-        scope={scope}
-        setScope={setScope}
         filter={filter}
         setFilter={setFilter}
         minOdds={minOdds}
@@ -36,7 +33,7 @@ const ModelPanel = ({ children, spreadLabel = 'Spread', marketOptions = null, em
         spreadLabel={spreadLabel}
         marketOptions={marketOptions}
       />
-      {children({ unit, scope, filter, minOdds })}
+      {children({ unit, filter, minOdds })}
     </div>
   );
   if (embedded) return <div className="model-panel embedded">{content}</div>;

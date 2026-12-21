@@ -28,6 +28,7 @@ import { TUNE, candidatesOf, historiesOf, popularityOf, weigh } from './suggesti
 import { defenseRank, getTeamTable, scoresWithTeam, scoringOutlook } from './patternEvidence';
 import { picksForGame } from './modelGrading';
 import { madeLine } from './playerProps';
+import { historyRows, rowCounts } from './gameReasons';
 
 export const PARLAY_MIN = { legs: 4, decimal: 11 }; // 4 legs and +1000 at least
 export const TD_PARLAY_MIN = { legs: 3, decimal: 11 }; // the TD parlay: 3 legs
@@ -54,6 +55,14 @@ const PARLAY_TUNE = {
   pattern: -0.015,
 };
 const TD_TUNE = { ...PARLAY_TUNE, maxDog: 300 }; // an anytime TD leg can be a little longer
+// BETTING MODEL 1.1 (Dec 21): an underdog to win gets in when its price beats
+// our chance by 2%+ (we have it at 35%+, no longer than +250) and at least two
+// history rows back it (more for it than against it); one a slip at most
+export const DOG = { minChance: 0.35, minEv: 0.02, maxPrice: 250, minFor: 2 };
+// the history rows move our chance a little: half a point for each row more
+// for it than against it, 2 points at most (trends like these are mostly
+// noise, so they never count for much)
+export const HISTORY_NUDGE = { perRow: 0.005, most: 0.02 };
 const ASSUMED_PRICE = -110; // a started game's line with no price kept (the NFL's, often)
 
 const has = (v) => v !== null && v !== undefined && !Number.isNaN(v);
@@ -508,14 +517,34 @@ const fmtSpread = (v) => (v > 0 ? `+${one(v)}` : one(v));
 // odds: parseEventOdds; predictor: { home, away } in percent, or null.
 // -> legs { key, kind 'ml' | 'spread' | 'total', playerId (one result leg and
 // one total leg a slip), team, side, label, line, price, p, fair, ev, rows }
-export const gameLineLegs = ({ lg, game, odds, predictor = null, picks = null }) => {
+// facts (gameReasons.js gameFacts, betting model 1.1): each side's history
+// rows go first on its leg; they decide whether an underdog to win gets in
+// (DOG) and lift a leg a little in the order; the game line slot (buildParlay)
+// takes the best value with reasons behind it (slot), not just the likeliest.
+export const gameLineLegs = ({ lg, game, odds, predictor = null, picks = null, facts = null }) => {
   if (!odds) return [];
   const out = [];
   const homeWin = predictor && has(predictor.home) ? predictor.home / 100 : null;
   const sd = MARGIN_SD[lg] || 10;
   const abbr = (side) => game[side]?.team?.abbreviation || side.toUpperCase();
-  const keep = (leg) => {
-    const ok =
+  const MARKET = { ml: 'winner', spread: 'spread', total: 'total' };
+  const keep = (raw) => {
+    // never against our own LINES pick where a backtested rule made it (a
+    // lean can still be outweighed by the price and the history)
+    const ours = picks?.[MARKET[raw.kind]];
+    if (ours?.bet && ours.side && ours.side !== raw.side) return;
+    const history = facts ? historyRows(lg, game, facts, MARKET[raw.kind], raw.side, odds) : [];
+    const c = rowCounts(history);
+    const lean = c.for - c.against;
+    const nudge = Math.max(-HISTORY_NUDGE.most, Math.min(HISTORY_NUDGE.most, HISTORY_NUDGE.perRow * lean));
+    let leg = raw;
+    if (nudge && has(raw.price)) {
+      const p = Math.max(0.02, Math.min(0.97, raw.p + nudge));
+      const ev = p * decimalOdds(raw.price) - 1;
+      // (the last row is the price row: our chance in it changes too)
+      leg = { ...raw, p, ev, rows: [...raw.rows.slice(0, -1), priceRow(p, raw.fair, raw.price, ev)] };
+    }
+    const usual =
       has(leg.price) &&
       leg.price >= PARLAY_TUNE.maxFav &&
       leg.price <= PARLAY_TUNE.maxDog &&
@@ -523,7 +552,24 @@ export const gameLineLegs = ({ lg, game, odds, predictor = null, picks = null })
       leg.ev >= MIN_EV &&
       leg.ev <= TUNE.maxEv &&
       !(leg.side === 'under' && leg.p < UNDER_SURE);
-    if (ok) out.push({ ...leg, conf: confidenceOf(leg) });
+    const dog =
+      leg.kind === 'ml' &&
+      has(leg.price) &&
+      leg.price > 100 &&
+      leg.price <= DOG.maxPrice &&
+      leg.p >= DOG.minChance &&
+      leg.ev >= DOG.minEv &&
+      leg.ev <= TUNE.maxEv &&
+      c.for >= DOG.minFor &&
+      c.for > c.against;
+    if (!usual && !dog) return;
+    out.push({
+      ...leg,
+      ...(leg.kind === 'ml' && leg.price > 100 ? { dog: true } : {}),
+      rows: [...history, ...leg.rows],
+      conf: confidenceOf(leg) + 0.01 * lean,
+      slot: leg.ev + 0.015 * lean,
+    });
   };
   const priceRow = (p, fair, price, ev) =>
     row('PRICE', `Our ${pct(p)} vs ${pct(fair)} implied (${fmtPrice(price)})`, ev >= 0.02 ? 'for' : ev < -0.02 ? 'against' : null);
@@ -585,6 +631,10 @@ export const gameLineLegs = ({ lg, game, odds, predictor = null, picks = null })
   });
   return out.sort((a, b) => b.p - a.p);
 };
+
+// the game line a slip opens with: the best value with reasons behind it
+// (slot), a leg without one last
+const bySlot = (a, b) => (has(b.slot) ? b.slot : -1) - (has(a.slot) ? a.slot : -1);
 
 // What the write-up draws on beyond the model's own facts: his longer
 // record, the opponent's defense, what the betting lines expect his team to
@@ -659,6 +709,8 @@ const isUnder = (l) => l.side === 'under';
 const fits = (cand, legs, rules) => {
   if (rules.open && !rules.open(cand)) return false;
   if (legs.some((l) => l.playerId === cand.playerId)) return false;
+  // one underdog to win a slip at most (DOG)
+  if (cand.dog && legs.some((l) => l.dog)) return false;
   if (rules.perGame && legs.filter((l) => l.gameId === cand.gameId).length >= rules.perGame) return false;
   // one under at most (and only a very likely one: rankParlayLegs)
   if (isUnder(cand) && legs.filter(isUnder).length >= (rules.maxUnders ?? MAX_UNDERS)) return false;
@@ -761,7 +813,7 @@ export const buildParlay = (
     const td = nextLeg(ranked, legs, dismissed, rules, isTd);
     if (td) legs.push(td);
   }
-  const line = nextLeg(ranked, legs, dismissed, rules, isGameLine);
+  const line = nextLeg([...ranked].filter(isGameLine).sort(bySlot), legs, dismissed, rules, isGameLine);
   if (line) legs.push(line);
   while (legs.length < min.legs) {
     const n = nextLeg(ranked, legs, dismissed, rules, filter);

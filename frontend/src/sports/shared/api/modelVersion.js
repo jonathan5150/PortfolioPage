@@ -1,0 +1,48 @@
+// THE BETTING MODEL'S VERSION (Dec 21). Every game's LINES picks and PARLAY
+// set are stamped with the version of the model that made them (`model` on the
+// stored picks and on the stored parlay set). The hourly job remakes an
+// upcoming game's picks and set on every run, so once a new version is live
+// every game that hasn't started is picked by it; a game picked before (frozen
+// at its start, or locked 3 h before for parlays) keeps its picks and shows
+// which model made them: BETTING MODEL 1.0 (NOW 1.1). Picks stored before
+// versions existed have no stamp: they're 1.0.
+//
+// When how picks or parlays are made changes, bump MODEL_VERSION and add a
+// line to MODEL_HISTORY. (GRADES_KEYS in modelGrading.js is only bumped when
+// the whole season should be picked and graded again under new rules: that
+// throws the stored picks away.)
+
+export const MODEL_VERSION = '1.1';
+
+export const MODEL_HISTORY = [
+  {
+    version: '1.0',
+    from: null,
+    what: 'BET / LEAN / UPSET picks with a paragraph each; PARLAY legs ranked by their chance (favourites).',
+  },
+  {
+    version: '1.1',
+    from: '2026-12-21',
+    what:
+      'One PICK in every market with short reason rows (head-to-head, as favourite / underdog, home / road, form, ' +
+      'after a loss, rest, spots, injuries, line moves); PARLAY game lines chosen by value, so an underdog gets in ' +
+      'when its price beats our chance and the record backs it.',
+  },
+];
+
+const parts = (v) => String(v || '1.0').split('.').map((n) => Number(n) || 0);
+const older = (a, b) => {
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
+    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0);
+  }
+  return false;
+};
+
+// the version that made a stored pick / set (none stamped: 1.0)
+export const modelOf = (stored) => (stored && stored.model) || '1.0';
+// made by an older version than the current one
+export const isOlderModel = (stored) => Boolean(stored) && older(modelOf(stored), MODEL_VERSION);
+// "BETTING MODEL 1.0 (NOW 1.1)", or null when it's the current model
+export const olderModelLabel = (stored) =>
+  isOlderModel(stored) ? `BETTING MODEL ${modelOf(stored)} (NOW ${MODEL_VERSION})` : null;

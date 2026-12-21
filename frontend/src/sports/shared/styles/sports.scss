@@ -2298,8 +2298,8 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   white-space: nowrap;
 }
 
-/* BET / LEAN tag in front of each pick's headline. Leans are quieter: they're
-   the likelier side, not a bet the engine would make. */
+/* PICK tag in front of each pick's headline (betting model 1.1: one kind of
+   pick, no BET / LEAN / UPSET) */
 .nfl-data-container .pick-title-row {
   display: flex;
   align-items: center;
@@ -2316,38 +2316,40 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   letter-spacing: 0.08em;
 }
 
-.nfl-data-container .pick-kind.bet {
+.nfl-data-container .pick-kind.pick {
   border: 1px solid rgb(var(--accent-deep-rgb));
   background: rgba(var(--accent-deep-rgb), 0.25);
   color: rgb(var(--accent-rgb));
 }
 
-.nfl-data-container .pick-kind.lean {
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: rgba(255, 255, 255, 0.6);
+/* a pick's reason rows (gameReasons.js), across the card under its title */
+.nfl-data-container .pick-rows {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
 }
 
-.nfl-data-container .pick-line.lean .pick-because {
-  color: rgba(255, 255, 255, 0.6);
+.nfl-data-container .pick-rows .parlay-facts {
+  margin-top: 3px;
 }
 
-/* PASS: a market the model sits out for this game (leaguePicks.js) */
-.nfl-data-container .pick-kind.pass {
-  border: 1px dashed rgba(255, 255, 255, 0.3);
-  color: rgba(255, 255, 255, 0.5);
+/* picks / a parlay an older betting model made: BETTING MODEL 1.0 (NOW 1.1) */
+.nfl-data-container .model-tag {
+  width: fit-content;
+  margin: 0 auto 1px;
+  padding: 2px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.72);
+  text-align: center;
 }
 
-.nfl-data-container .pick-line.pass {
-  border-style: dashed;
-  background: rgba(255, 255, 255, 0.025);
-}
-
-.nfl-data-container .pick-line.pass .pick-headline {
-  color: rgba(255, 255, 255, 0.55);
-}
-
-.nfl-data-container .pick-line.pass .pick-because {
-  color: rgba(255, 255, 255, 0.5);
+.nfl-data-container .model-tag-now {
+  color: rgb(var(--accent-rgb));
 }
 
 .nfl-data-container .pick-because {
@@ -7555,4 +7557,22 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
   line-height: 1.5;
   text-align: center;
   color: rgba(255, 255, 255, 0.55);
+}
+
+/* a game moving section after it's closed (useSectionHold, Dec 20): the thin
+   line between games under one heading goes and comes with it (or with the
+   next game's, when it was the first under its heading) */
+.nfl-data-container .game-cell[data-leaving]::before,
+.nfl-data-container .game-cell[data-arriving]::before {
+  transition:
+    height 0.42s cubic-bezier(0.45, 0, 0.2, 1),
+    margin 0.42s cubic-bezier(0.45, 0, 0.2, 1),
+    opacity 0.28s ease;
+}
+
+.nfl-data-container .game-cell[data-leaving]::before,
+.nfl-data-container .game-cell[data-arriving='start']::before {
+  height: 0;
+  margin: 0;
+  opacity: 0;
 }
