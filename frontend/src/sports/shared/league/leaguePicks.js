@@ -10,29 +10,21 @@
 //   moneyline - the same rested side: +10.0% over 267 bets - a BET.
 // Otherwise both are leans on the opening favourite (-2.2%, -2.7%).
 //
-// NBA total, MLB and NHL (scripts/backtest/season, December 2026): each market
-// is BET only in the spots that made money at the closing price this season
-// and last season (search.js, combos.js, final.js); every other game still
-// gets a LEAN in that market (see nbaTotal, mlbSpots and nhlSpots for which
-// side and how it did), so every sport has a pick in every market. These look at how the line moved from the opener to
-// game time, so they're made and graded at the line and price at game time,
-// and a pick can still appear or go until the game starts.
-//   NBA total  - the total moved up and the home team has had more rest: over
-//                (20-11 this season, 90-60 last); the total moved down in a
-//                close game (favourite shorter than -150): under (22-14, 63-49).
-//                Together +20.1% over 67 bets and +11.9% over 262.
-//   MLB        - moneyline: the road team when the total is over 8.5 and the
-//                moneyline held within 2 points of win chance of the opener
-//                (+4.6% over 421 in 2026, +8.1% over 230 in 2025); run line: the
-//                road team when the favourite is -150 to -199 and the total is
-//                over 8.5 (+11.3% over 211, +15.0% over 163); total: the under
-//                when a total over 8.5 has moved up (+0.9% over 351, +0.8% over 327).
-//   NHL        - moneyline: the road team in a close game (favourite shorter than
-//                -150) whose moneyline held steady (+3.4% over 103, +6.4% over
-//                349); puck line: the road team +1.5 when the home team is a
-//                favourite shorter than -150 (+4.7% over 132, +5.5% over 448);
-//                total: follow a move of half a goal or more (+18.6% over 79,
-//                +4.3% over 371).
+// NBA total, MLB and NHL (scripts/backtest/season, December 2026). Line
+// movement (how a line or price moved from the opener) is never used, for a
+// pick or as a reason (Dec 21, model 1.2): the spots that read it (the NBA
+// total, MLB's moneyline and total, NHL's moneyline and total) are gone, and
+// those markets get the lean that came closest to break-even. Picked and graded
+// at the line and price at game time.
+//   NBA total  - the under (+4.1%, -1.1%; overs lost 8-13%): a lean.
+//   MLB        - run line: the road team when the favourite is -150 to -199 and
+//                the total is over 8.5 (+11.3% over 211, +15.0% over 163) - a
+//                BET; else the underdog's +1.5. Moneyline: the home team; total:
+//                the under (leans).
+//   NHL        - puck line: the road team +1.5 when the home team is a
+//                favourite shorter than -150 (+4.7% over 132, +5.5% over 448) -
+//                a BET; moneyline: the favourite; total: the side priced
+//                shorter (leans).
 // Markets are close to efficient and these spots are small: one or two
 // seasons of profit is no promise of the next.
 import { fmtLine, fmtOdds } from '../api/betting';
@@ -52,24 +44,6 @@ export const winChance = ({ odds, predictor }) => {
   return { home: 0.25 * model + 0.75 * market, model, market };
 };
 
-// ---------- line movement (the NBA total, MLB, NHL) ----------
-const impliedChance = (price) => (price > 0 ? 100 / (price + 100) : -price / (-price + 100));
-// how far the home team's win chance moved from the opening moneyline to now
-const moneylineMove = (odds) =>
-  real(odds?.home?.openMoneyLine) && real(odds?.home?.moneyLine)
-    ? impliedChance(odds.home.moneyLine) - impliedChance(odds.home.openMoneyLine)
-    : null;
-export const ML_STEADY = 0.02; // a moneyline that moved less than this held steady
-const moneylineSteady = (odds) => {
-  const mv = moneylineMove(odds);
-  return mv !== null && Math.abs(mv) < ML_STEADY;
-};
-// how far the total moved from the opener to now (points / runs / goals)
-const totalMove = (odds) => {
-  const t = odds?.total;
-  return t && Number.isFinite(t.openLine) && Number.isFinite(t.line) ? t.line - t.openLine : null;
-};
-const fmtMove = (n) => `${n > 0 ? 'up' : 'down'} ${Math.abs(n)}`;
 
 
 // NBA rule thresholds (see above)
@@ -161,7 +135,7 @@ export const buildLeaguePicks = ({ lg, game, odds, predictor, rest = null, scori
         : 'Opening favourite: won 68% of games but -2.7% at the prices',
       headline: `${nick(team)} TO WIN`,
       summary: rested && atOpen
-        ? `Bet ${name(team)}${at}: they've had ${rest[side]} days off to their opponent's ${rest[other]}. A team with 2+ more days of rest, once both were 10+ games in, won at prices that paid +10.0% over 267 games from 2024 to 2027, though it swings from season to season. The earlier the better.`
+        ? `Bet ${name(team)}${at}: they've had ${rest[side]} days off to their opponent's ${rest[other]}. A team with 2+ more days of rest, once both were 10+ games in, won at prices that paid +10.0% over 267 games from 2024 to 2027, though it swings from season to season.`
         : `Lean ${name(team)}${at}: the opening favourite, the same team as the spread pick. Favourites won 68% of NBA games from 2024 to 2027 but not often enough for what their prices cost (-2.7%), so it's a lean.`,
       odds: real(price(side)) ? `ML ${fmtOdds(price(side))}` : null,
       pick: team?.displayName || team?.abbreviation,
@@ -186,7 +160,6 @@ export const buildLeaguePicks = ({ lg, game, odds, predictor, rest = null, scori
     const atOpen = opener !== null && opener !== undefined;
     const line = atOpen ? opener : current;
     const price = atOpen && real(odds[side]?.openSpreadOdds) ? odds[side].openSpreadOdds : odds[side]?.spreadOdds;
-    const nowText = atOpen && opener !== current ? ` (opened ${fmtLine(opener)}, now ${fmtLine(current)})` : '';
     out.spread = {
       key: 'spread',
       title: league.lineLabel,
@@ -198,67 +171,35 @@ export const buildLeaguePicks = ({ lg, game, odds, predictor, rest = null, scori
         : 'Opening favourite: covered 51% (-2.2% at the prices)',
       headline: `${nick(team)} ${fmtLine(line)}`,
       summary: rested && atOpen
-        ? `Bet ${name(team)} ${fmtLine(line)}${atOpen ? ' at the opening line' : ''}${nowText}: they've had ${rest[side]} days off to their opponent's ${rest[other]}. At the opening line the better-rested side covered +7.4% over 485 games once both teams were 10+ games in (2016-17 and 2024-2027), and the line moved toward them 67% of the time, so the earlier the better.`
-        : `Lean ${name(team)} ${fmtLine(line)}${atOpen ? ' at the opening line' : ''}${nowText}: the opening favourite, the same team as the moneyline pick. No rest edge here (or it's early in the season), and favourites covered 51% over the six seasons with saved openers, just short of beating the prices (-2.2%), so it's a lean.`,
+        ? `Bet ${name(team)} ${fmtLine(line)}${atOpen ? ' at the opening line' : ''}: they've had ${rest[side]} days off to their opponent's ${rest[other]}. At the opening line the better-rested side covered +7.4% over 485 games once both teams were 10+ games in (2016-17 and 2024-2027).`
+        : `Lean ${name(team)} ${fmtLine(line)}${atOpen ? ' at the opening line' : ''}: the opening favourite, the same team as the moneyline pick. No rest edge here (or it's early in the season), and favourites covered 51% over the six seasons with saved openers, just short of beating the prices (-2.2%), so it's a lean.`,
       odds: real(price) ? fmtOdds(price) : null,
       pick: `${team?.abbreviation} ${fmtLine(line)}`,
       pickAbbr: team?.abbreviation,
     };
   }
 
-  // NBA total: only once the total has moved, in the two spots that held up
-  if (nba && odds.total?.line !== null && odds.total?.line !== undefined) out.total = nbaTotal({ game, odds, rest });
+  // NBA total: the under, a lean
+  if (nba && odds.total?.line !== null && odds.total?.line !== undefined) out.total = nbaTotal({ odds });
   return out;
 };
 
 // ---------- the NBA total ----------
-const nbaTotal = ({ game, odds, rest }) => {
+// The under, always a lean: unders were about even (+4.1% over 259 games this
+// season, -1.1% over 996 last season) while overs lost 13.1% and 8.1%.
+const nbaTotal = ({ odds }) => {
   const tl = odds.total;
-  const mv = totalMove(odds);
-  const homeRested = !!rest && rest.home - rest.away >= 1;
-  const fav = favouriteSide(odds);
-  const close = !!fav && odds[fav].moneyLine > -150;
-  const side = mv > 0 && homeRested ? 'over' : mv < 0 && close ? 'under' : null;
-  if (!side) {
-    // no bet: lean the under (+4.1% over 259 games this season, -1.1% over 996
-    // last season; the over lost 13.1% and 8.1%)
-    let why;
-    if (mv === null) why = "there's no opening total to compare with";
-    else if (mv === 0) why = `it hasn't moved from the opening ${tl.openLine}`;
-    else if (mv > 0) why = `it has moved ${fmtMove(mv)}, but the home team hasn't had more rest`;
-    else why = `it has moved ${fmtMove(mv)}, but the favourite is -150 or more`;
-    return {
-      key: 'total',
-      title: 'OVER/UNDER',
-      side: 'under',
-      bet: false,
-      atOpen: false,
-      basis: 'Unders were about even (+4.1%, -1.1%); overs lost 8-13%',
-      headline: `UNDER ${tl.line}`,
-      summary: `Lean the under ${tl.line}: the total is only bet once it has moved from the opener, up with the home team more rested (the over) or down in a close game (the under), and here ${why}. Otherwise unders were about break-even (+4.1% this season, -1.1% last) while overs lost 8-13%, so it's a lean.`,
-      odds: real(tl.underOdds) ? fmtOdds(tl.underOdds) : null,
-      pick: `UNDER ${tl.line}`,
-    };
-  }
-  const word = side === 'over' ? 'OVER' : 'UNDER';
-  const price = side === 'over' ? tl.overOdds : tl.underOdds;
   return {
     key: 'total',
     title: 'OVER/UNDER',
-    side,
-    bet: true,
+    side: 'under',
+    bet: false,
     atOpen: false,
-    basis:
-      side === 'over'
-        ? `Up from ${tl.openLine} with the home team more rested: over 20-11, 90-60`
-        : `Down from ${tl.openLine} in a close game: under 22-14, 63-49`,
-    headline: `${word} ${tl.line}`,
-    summary:
-      side === 'over'
-        ? `Bet the over ${tl.line}: the total has moved up from the opening ${tl.openLine} and ${name(game.home?.team)} have had more rest (${rest.home} days off to ${rest.away}). Totals that moved up with the home team more rested went over 20-11 this season and 90-60 last season, at the line at game time.`
-        : `Bet the under ${tl.line}: the total has moved down from the opening ${tl.openLine} in a close game (the favourite is ${fmtOdds(odds[fav].moneyLine)}). Totals that moved down in close games went under 22-14 this season and 63-49 last season, at the line at game time.`,
-    odds: real(price) ? fmtOdds(price) : null,
-    pick: `${word} ${tl.line}`,
+    basis: 'Unders were about even (+4.1%, -1.1%); overs lost 8-13%',
+    headline: `UNDER ${tl.line}`,
+    summary: `Lean the under ${tl.line}: unders were about break-even over the last two seasons (+4.1% this season, -1.1% last) while overs lost 8-13%, so it's a lean.`,
+    odds: real(tl.underOdds) ? fmtOdds(tl.underOdds) : null,
+    pick: `UNDER ${tl.line}`,
   };
 };
 
@@ -336,26 +277,14 @@ const mlbSpots = ({ game, odds, league }) => {
   const high = hasTotal(odds) && total > MLB_HIGH_TOTAL;
   const road = name(game.away?.team);
   if (hasMoneyline(odds)) {
-    out.winner =
-      high && moneylineSteady(odds)
-        ? winnerPick(
-            game,
-            odds,
-            'away',
-            `Bet ${road}: the total is ${total} and the moneyline has held steady since it opened. The road team in games like this (a total over 8.5, the price within 2 points of win chance of the opener) returned +4.6% over 421 games in 2026 and +8.1% over 230 in 2025.`,
-            true,
-            'Road team, total over 8.5, steady price: +4.6% (2026), +8.1% (2025)',
-          )
-        : winnerPick(
-            game,
-            odds,
-            'home',
-            `Lean ${name(game.home?.team)}, the home team: the moneyline is only bet in games with a total over 8.5 whose price has held steady (the road team), and ${
-              high ? "this one's price has moved" : `this total is ${hasTotal(odds) ? total : 'not posted'}`
-            }. Otherwise home teams came closest to break-even (-0.4% in 2025, -2.7% in 2026), so it's a lean.`,
-            false,
-            'Home team: closest to even (-0.4%, -2.7%)',
-          );
+    out.winner = winnerPick(
+      game,
+      odds,
+      'home',
+      `Lean ${name(game.home?.team)}, the home team: home teams came closest to break-even on the moneyline (-0.4% in 2025, -2.7% in 2026), so it's a lean.`,
+      false,
+      'Home team: closest to even (-0.4%, -2.7%)',
+    );
   }
   if (hasSpread(odds) && hasMoneyline(odds)) {
     const favPrice = odds[favouriteSide(odds)].moneyLine;
@@ -383,23 +312,13 @@ const mlbSpots = ({ game, odds, league }) => {
           );
   }
   if (hasTotal(odds)) {
-    const mv = totalMove(odds);
-    out.total =
-      high && mv > 0
-        ? totalPick(
-            odds,
-            'under',
-            `Bet the under ${total}: the total opened at ${odds.total.openLine} and has moved up. Unders on totals over 8.5 that moved up went 180-157 in 2026 and 178-149 in 2025, a thin edge (+0.9% and +0.8%).`,
-            true,
-            `Over 8.5 and up from ${odds.total.openLine}: under 180-157, 178-149`,
-          )
-        : totalPick(
-            odds,
-            'under',
-            `Lean the under ${total}: the total is only bet when it is over 8.5 and has moved up from the opener. Otherwise unders came closer to break-even than overs (-1.0% and -4.9% in 2025 and 2026, overs -8.0% and -3.6%), so it's a lean.`,
-            false,
-            'Under: closer to even than overs (-1.0%, -4.9%)',
-          );
+    out.total = totalPick(
+      odds,
+      'under',
+      `Lean the under ${total}: unders came closer to break-even than overs (-1.0% and -4.9% in 2025 and 2026, overs -8.0% and -3.6%), so it's a lean.`,
+      false,
+      'Under: closer to even than overs (-1.0%, -4.9%)',
+    );
   }
   return out;
 };
@@ -407,50 +326,22 @@ const mlbSpots = ({ game, odds, league }) => {
 // NHL leans (scripts/backtest/season, December 2026): where no bet rule
 // applies, every market still gets a pick, like the NFL and NBA. None of
 // these beat the prices over two seasons, so they're leans, not bets:
-//   moneyline - the team the price has moved toward since it opened (else the
-//               favourite): -1.6% over 997 games last season, +0.6% over 371
-//               this season (always the favourite: -9.4%, +5.3%)
-//   puck line - the same team, at its puck line (-3.5%, +4.1%)
+//   moneyline - the favourite (-9.4% last season, +5.3% this season)
+//   puck line - the same team, at its puck line
 //   total     - the side priced shorter (the one the books charge more for):
 //               -1.1% and +0.4% (always the over: -4.5%, -1.5%)
-const nhlLeanSide = (odds) => {
-  const mv = moneylineMove(odds);
-  if (mv === null || mv === 0) return favouriteSide(odds) || 'home';
-  return mv > 0 ? 'home' : 'away';
-};
-const nhlLeanWhy = (odds, side) => {
-  const mv = moneylineMove(odds);
-  return mv === null || mv === 0
-    ? "the favourite, since the price hasn't moved since it opened"
-    : `the price has moved toward them since it opened (${fmtOdds(odds[side].openMoneyLine)} to ${fmtOdds(odds[side].moneyLine)})`;
-};
-
 const nhlSpots = ({ game, odds, league }) => {
   const out = { winner: null, spread: null, total: null };
-  const road = name(game.away?.team);
-  const leanSide = hasMoneyline(odds) ? nhlLeanSide(odds) : null;
+  const leanSide = hasMoneyline(odds) ? favouriteSide(odds) || 'home' : null;
   if (hasMoneyline(odds)) {
-    const favPrice = odds[favouriteSide(odds)].moneyLine;
-    out.winner =
-      favPrice > CLOSE_GAME && moneylineSteady(odds)
-        ? winnerPick(
-            game,
-            odds,
-            'away',
-            `Bet ${road}: a close game (the favourite is ${fmtOdds(favPrice)}) whose moneyline has held steady since it opened. The road team in those games returned +3.4% over 103 games this season and +6.4% over 349 last season.`,
-            true,
-            'Road team in a close game, steady price: +3.4%, +6.4%',
-          )
-        : winnerPick(
-            game,
-            odds,
-            leanSide,
-            `Lean ${name(game[leanSide]?.team)}: ${nhlLeanWhy(odds, leanSide)}. The moneyline is only bet in close games (favourite shorter than -150) whose price has held steady; elsewhere following the money was about break-even over the last two seasons (-1.6%, +0.6%), so it's a lean.`,
-            false,
-            moneylineMove(odds) ? 'Where the money moved: about even (-1.6%, +0.6%)' : "The favourite: the price hasn't moved",
-          );
-    // following the money is a reason of its own (picks.js splitMover)
-    if (!out.winner.bet && moneylineMove(odds)) out.winner.firm = true;
+    out.winner = winnerPick(
+      game,
+      odds,
+      leanSide,
+      `Lean ${name(game[leanSide]?.team)}, the favourite at ${fmtOdds(odds[leanSide].moneyLine)}: always taking the NHL favourite went -9.4% last season and +5.3% this season, so it's a lean.`,
+      false,
+      'The favourite: -9.4% last season, +5.3% this season',
+    );
   }
   if (hasSpread(odds) && hasMoneyline(odds)) {
     const homeFav = favouriteSide(odds) === 'home' && odds.home.moneyLine > CLOSE_GAME;
@@ -471,30 +362,20 @@ const nhlSpots = ({ game, odds, league }) => {
           odds,
           league,
           leanSide,
-          `Lean ${name(game[leanSide]?.team)} on the puck line, the same team as the moneyline pick: ${nhlLeanWhy(odds, leanSide)}. The puck line is only bet when the home team is a favourite shorter than -150; this lean was -3.5% last season and +4.1% this season, so it's a lean.`,
+          `Lean ${name(game[leanSide]?.team)} on the puck line, the same team as the moneyline pick. The puck line is only bet when the home team is a favourite shorter than -150, so it's a lean.`,
           false,
-          'Same team as the moneyline lean (-3.5%, +4.1%)',
+          'Same team as the moneyline lean',
         );
   }
   if (hasTotal(odds)) {
-    const mv = totalMove(odds);
     const shorter = (odds.total.overOdds ?? 0) <= (odds.total.underOdds ?? 0) ? 'over' : 'under';
-    out.total =
-      mv !== null && Math.abs(mv) >= 0.5
-        ? totalPick(
-            odds,
-            mv > 0 ? 'over' : 'under',
-            `Bet the ${mv > 0 ? 'over' : 'under'} ${odds.total.line}: the total has moved ${fmtMove(mv)} from the opening ${odds.total.openLine}. Following a move of half a goal or more went 45-34 this season (+18.6%) and 188-183 last season (+4.3%).`,
-            true,
-            `Moved ${fmtMove(mv)} from ${odds.total.openLine}: following it went 45-34, 188-183`,
-          )
-        : totalPick(
-            odds,
-            shorter,
-            `Lean the ${shorter} ${odds.total.line}: it's the side the books charge more for (${fmtOdds(shorter === 'over' ? odds.total.overOdds : odds.total.underOdds)}), a hint of where the money is. The total is only bet once it has moved half a goal from the opener; this lean was about break-even over the last two seasons (-1.1%, +0.4%), so it's a lean.`,
-            false,
-            'The side the books charge more for: about even (-1.1%, +0.4%)',
-          );
+    out.total = totalPick(
+      odds,
+      shorter,
+      `Lean the ${shorter} ${odds.total.line}: it's the side the books charge more for (${fmtOdds(shorter === 'over' ? odds.total.overOdds : odds.total.underOdds)}). This lean was about break-even over the last two seasons (-1.1%, +0.4%), so it's a lean.`,
+      false,
+      'The side the books charge more for: about even (-1.1%, +0.4%)',
+    );
   }
   return out;
 };

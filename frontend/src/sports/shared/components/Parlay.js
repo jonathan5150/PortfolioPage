@@ -8,7 +8,7 @@ import {
   buildParlay,
   canRemove,
   isGameLine,
-  meetsMinimum,
+  slipShort,
   nextLeg,
   parlaySummary,
   settleParlay,
@@ -233,9 +233,10 @@ const Parlay = ({
             </span>
           )}
           {!sum.priced && sum.odds !== null && <span className="parlay-sub">PRICED LEGS ONLY</span>}
-          {legs.length > 0 && !edited && !meetsMinimum(legs, min) && (
+          {legs.length > 0 && !edited && slipShort(legs, min) && (
             <span className="parlay-sub">
-              NOT ENOUGH LEGS YET FOR {min.legs} AND +{Math.round((min.decimal - 1) * 100)}
+              NOT ENOUGH LEGS YET FOR {min.legs}
+              {min.max ? '' : ` AND +${Math.round((min.decimal - 1) * 100)}`}
             </span>
           )}
         </div>

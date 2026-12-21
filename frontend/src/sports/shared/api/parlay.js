@@ -14,9 +14,10 @@
 // Left out: a player just back from time off or a line far from his numbers
 // (usually news), a price that claims too big an edge, anything under 52%.
 //
-// A parlay always has at least 4 legs and pays at least +1000 (PARLAY_MIN):
-// it starts on the likeliest legs and, short of +1000, swaps or adds the legs
-// that give up the least chance for the most price. It's spread out: one leg
+// A parlay opens at exactly 4 legs (PARLAY_MIN, Dec 21: never 5 unless the
+// person adds one) and aims for +1000: it starts on the likeliest legs and,
+// short of +1000, swaps in the legs that give up the least chance for the most
+// price (the TD PARLAY may also add legs). It's spread out: one leg
 // a player, a few a team at most (TDs: 2 a team, never two at one position),
 // and no two legs that work against each other (an NFL QB's under with his
 // receiver's over). The NFL's always carries one anytime TD leg, the scorer
@@ -30,7 +31,8 @@ import { picksForGame } from './modelGrading';
 import { madeLine } from './playerProps';
 import { historyRows, rowCounts } from './gameReasons';
 
-export const PARLAY_MIN = { legs: 4, decimal: 11 }; // 4 legs and +1000 at least
+// 4 legs (max: never more on an opening slip) aiming for +1000
+export const PARLAY_MIN = { legs: 4, decimal: 11, max: 4 };
 export const TD_PARLAY_MIN = { legs: 3, decimal: 11 }; // the TD parlay: 3 legs
 const MAX_LEGS = 8;
 const MAX_PLAYERS = 20; // the best-known players looked at
@@ -40,6 +42,36 @@ const MIN_CHANCE_DUE = 0.4; // an overdue over at a fair price or better
 // Dec 18: majority overs, "only like one under if you're super confident")
 export const UNDER_SURE = 0.62;
 export const MAX_UNDERS = 1;
+// teammates competing for one stat (Jonathan, Dec 21: no two receivers' yards
+// on one slip): a stat's legs share a family (combos count toward each of
+// theirs); two teammates' overs in one family only when we're very sure of
+// both (SAME_STAT_SURE), and never more than two legs of one stat a slip
+export const SAME_STAT_SURE = 0.65;
+export const SAME_STAT_MAX = 2;
+const STAT_FAMILIES = {
+  // NFL
+  recYds: ['rec'], rec: ['rec'], rushRec: ['rec', 'rush'], rushYds: ['rush'], carries: ['rush'],
+  passYds: ['pass'], comp: ['pass'], att: ['pass'], passTd: ['pass'], passRush: ['pass', 'rush'],
+  // NBA
+  pts: ['pts'], reb: ['reb'], ast: ['ast'], pra: ['pts', 'reb', 'ast'], pr: ['pts', 'reb'], pa: ['pts', 'ast'], ra: ['reb', 'ast'],
+};
+export const statFamilies = (l) => {
+  if (!l || !l.statKey || l.kind === 'td' || l.kind === 'ml' || l.kind === 'spread' || l.kind === 'total') return [];
+  return STAT_FAMILIES[l.statKey] || [l.statKey];
+};
+const shares = (a, b) => {
+  const fa = statFamilies(a);
+  return fa.length > 0 && statFamilies(b).some((f) => fa.includes(f));
+};
+// cand would compete with a teammate's leg for the same stat (or make a third of one stat)
+export const sameStatClash = (cand, legs) => {
+  const same = legs.filter((l) => shares(l, cand));
+  if (!same.length) return false;
+  if (same.length >= SAME_STAT_MAX) return true;
+  const over = (l) => l.side !== 'under';
+  const mates = same.filter((l) => l.team && l.team === cand.team && over(l) && over(cand));
+  return mates.length > 0 && (cand.p < SAME_STAT_SURE || mates.some((l) => !(l.p >= SAME_STAT_SURE)));
+};
 // TD PARLAY: realistic legs only, nothing longer than +600
 export const TD_PARLAY_MAX_PRICE = 600;
 const MIN_EV = -0.04; // a price this much worse than our chance is left out
@@ -664,8 +696,6 @@ export const gameLineLegs = ({ lg, game, odds, predictor = null, picks = null, f
     if (agree) p += agree === side ? 0.03 : -0.03;
     const ev = p * decimalOdds(price) - 1;
     const rows = [row('MARKET', `${side === 'over' ? 'Over' : 'Under'} ${one(t.line)} ${pct(fair)} by the prices`)];
-    if (has(t.openLine) && t.openLine !== t.line)
-      rows.push(row('LINE MOVE', `Opened ${one(t.openLine)}, now ${one(t.line)}`, (t.line > t.openLine) === (side === 'over') ? 'for' : 'against'));
     if (agree) rows.push(row('OUR PICK', `Model leans the ${agree}`, agree === side ? 'for' : 'against'));
     rows.push(priceRow(p, fair, price, ev));
     keep({ key: `game|total|${side}`, kind: 'total', playerId: 'game:total', team: null, side, label: `${side === 'over' ? 'O' : 'U'} ${one(t.line)}`, line: t.line, price, p, fair, ev, rows });
@@ -731,6 +761,9 @@ const contextOf = ({ lg, game, leg, games, table, lines }) => {
 const decOf = (l) => (has(l.price) ? decimalOdds(l.price) : has(l.p) && l.p > 0 ? 1 / l.p : decimalOdds(ASSUMED_PRICE));
 export const slipDecimal = (legs) => legs.reduce((t, l) => t * decOf(l), 1);
 export const meetsMinimum = (legs, min = PARLAY_MIN) => legs.length >= min.legs && slipDecimal(legs) >= min.decimal - 1e-9;
+// an opening slip short of its legs (a capped one, PARLAY_MIN, counts legs
+// only: at its 4 it can't add more to reach the price)
+export const slipShort = (legs, min = PARLAY_MIN) => (min.max ? legs.length < min.legs : !meetsMinimum(legs, min));
 const isTd = (l) => l.kind === 'td';
 
 // the NFL: two legs that work against each other: a QB's passing under with
@@ -763,6 +796,8 @@ const fits = (cand, legs, rules) => {
   if (rules.perTeam && legs.filter((l) => l.team === cand.team).length >= rules.perTeam) return false;
   if (rules.groups && cand.group && legs.some((l) => l.team === cand.team && l.group === cand.group)) return false;
   if (rules.conflict && legs.some((l) => rules.conflict(l, cand))) return false;
+  // teammates competing for one stat (never loosened)
+  if (sameStatClash(cand, legs)) return false;
   return true;
 };
 const sameGame = (a, b) => (a.gameId ?? null) === (b.gameId ?? null);
@@ -804,7 +839,7 @@ const bestMoveFrom = (out, ranked, { dismissed, rules, filter, swaps, locked, mi
     if (!bestMove || ratio < bestMove.ratio) bestMove = { next, ratio };
     if (swap && (!bestSwap || ratio < bestSwap.ratio)) bestSwap = { next, ratio };
   };
-  if (out.length < MAX_LEGS) {
+  if (out.length < Math.min(MAX_LEGS, min.max ?? MAX_LEGS)) {
     openLegs(ranked, out, dismissed, rules, filter).forEach((c) =>
       consider([...out, c], -Math.log(c.p), Math.log(decOf(c))),
     );

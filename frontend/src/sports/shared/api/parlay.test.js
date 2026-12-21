@@ -7,6 +7,9 @@ import {
   legReasons,
   longshotsOf,
   meetsMinimum,
+  slipShort,
+  sameStatClash,
+  statFamilies,
   nflConflict,
   parlaySummary,
   slipDecimal,
@@ -159,7 +162,7 @@ describe('parlay', () => {
     ];
     const keys = buildParlay(ranked, { rules: { perTeam: 3 } });
     const legs = keys.map((k) => ranked.find((l) => l.key === k));
-    expect(legs.length).toBeGreaterThanOrEqual(4);
+    expect(legs.length).toBe(4);
     expect(slipDecimal(legs)).toBeGreaterThanOrEqual(11);
     expect(legs.filter((l) => l.team === 'home').length).toBeLessThanOrEqual(3);
     expect(meetsMinimum(legs)).toBe(true);
@@ -170,6 +173,35 @@ describe('parlay', () => {
     const swapped = swapLeg(ranked, keys, keys[0], { rules: { perTeam: 3 } });
     expect(meetsMinimum(swapped.keys.map((k) => ranked.find((l) => l.key === k)))).toBe(true);
     expect(swapped.keys).not.toContain(keys[0]);
+  });
+
+  test('an opening slip is exactly 4 legs, never 5: short of +1000 it swaps, it never adds', () => {
+    // every leg short: 4 of them can't reach +1000, and a 5th would
+    const ranked = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k, i) => L(k, i % 2 ? 'home' : 'away', -150 + i * 5, 0.6 - i * 0.005));
+    const keys = buildParlay(ranked, { rules: { perTeam: 3 } });
+    expect(keys).toHaveLength(4);
+    expect(slipShort(keys.map((k) => ranked.find((l) => l.key === k)))).toBe(false);
+    // the TD PARLAY isn't capped: it may still add a 4th leg when no swap helps
+    expect(TD_PARLAY_MIN.max).toBeUndefined();
+  });
+
+  test('teammates never compete for one stat unless we are very sure of both; never 3 of one stat', () => {
+    const R = (key, team, p, statKey = 'recYds') => L(key, team, 110, p, { statKey, side: 'over' });
+    // two home receivers' yards (and a home receptions over) at ordinary chances: one of them only
+    const ranked = [R('w1', 'home', 0.6), R('w2', 'home', 0.59), R('w3', 'home', 0.58, 'rec'), R('r1', 'away', 0.55, 'rushYds'), R('p1', 'away', 0.54, 'passYds'), R('x1', 'away', 0.53, 'carries')];
+    const legs = buildParlay(ranked, { rules: { perTeam: 3 } }).map((k) => ranked.find((l) => l.key === k));
+    expect(legs.filter((l) => statFamilies(l).includes('rec') && l.team === 'home')).toHaveLength(1);
+    // the away rusher's yards and carries compete too: one of them, so only 3 legs exist here
+    expect(legs.filter((l) => statFamilies(l).includes('rush'))).toHaveLength(1);
+    expect(legs.map((l) => l.key).sort()).toEqual(['p1', 'r1', 'w1']);
+    // very sure of both: two are fine, a third never
+    const sure = [R('a', 'home', 0.7), R('b', 'home', 0.68), R('c', 'away', 0.69), R('d', 'away', 0.6, 'passYds'), R('e', 'away', 0.55, 'rushYds')];
+    const keys = buildParlay(sure, { rules: { perTeam: 3 } });
+    expect(keys).toEqual(expect.arrayContaining(['a', 'b']));
+    expect(keys).not.toContain('c');
+    // NBA combos count toward each of their stats
+    expect(sameStatClash(L('q', 'home', 100, 0.6, { statKey: 'pra', side: 'over' }), [L('z', 'home', 100, 0.6, { statKey: 'reb', side: 'over' })])).toBe(true);
+    expect(sameStatClash(L('q', 'away', 100, 0.6, { statKey: 'pra', side: 'over' }), [L('z', 'home', 100, 0.6, { statKey: 'reb', side: 'over' })])).toBe(false);
   });
 
   test('ALL GAMES: one leg a game; nothing picked from a started game', () => {

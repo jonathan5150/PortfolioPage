@@ -48,10 +48,12 @@ describe('reason rows', () => {
     expect(historyRows('nba', game, flat, 'spread', 'home', odds).some((x) => x.cat === 'VS NY')).toBe(false);
   });
 
-  test('a total: the meetings went over, the line moved up', () => {
+  test('a total: the meetings went over; the line moved up, but line moves are never a reason', () => {
     const rows = historyRows('nba', game, facts, 'total', 'over', odds);
     expect(rows.find((x) => x.cat === 'NY @ BOS')).toMatchObject({ tone: 'for' });
-    expect(rows.find((x) => x.cat === 'LINE MOVE')).toMatchObject({ text: 'Opened 218.5, now 220.5', tone: 'for' });
+    expect(rows.some((x) => x.cat === 'LINE MOVE')).toBe(false);
+    // nor on the spread (opened 3.5, now 5.5) or the winner
+    ['spread', 'winner'].forEach((m) => expect(historyRows('nba', game, facts, m, 'home', odds).some((x) => x.cat === 'LINE MOVE')).toBe(false));
     // NY's games all went over
     expect(rows.find((x) => x.text.startsWith('NY games'))).toMatchObject({ tone: 'for' });
   });

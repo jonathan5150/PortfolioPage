@@ -12,7 +12,7 @@
 // the whole season should be picked and graded again under new rules: that
 // throws the stored picks away.)
 
-export const MODEL_VERSION = '1.1';
+export const MODEL_VERSION = '1.2';
 
 export const MODEL_HISTORY = [
   {
@@ -27,6 +27,15 @@ export const MODEL_HISTORY = [
       'One PICK in every market with short reason rows (head-to-head, as favourite / underdog, home / road, form, ' +
       'after a loss, rest, spots, injuries, line moves); PARLAY game lines chosen by value, so an underdog gets in ' +
       'when its price beats our chance and the record backs it.',
+  },
+  {
+    version: '1.2',
+    from: '2026-12-21',
+    what:
+      'Line movement left out everywhere: no LINE MOVE reason rows, and no pick rule reads how a line or price ' +
+      'moved from the opener (the NBA total, MLB moneyline and total, NHL moneyline and total now take their ' +
+      'closest-to-even lean). PARLAY opens at exactly 4 legs (more only when the person adds them; TD PARLAY unchanged), ' +
+      'and teammates never share a stat in a slip (two receivers\' yards) unless we\'re very sure of both (65%+).',
   },
 ];
 

@@ -92,7 +92,7 @@ export const getNflLinePicks = async (game) => {
   const started = game.status?.state !== 'pre';
   const savedPicks = started ? frozenOdds(game, PICKS_SNAPSHOT) : null;
   const savedLines = started ? frozenOdds(game, 'lines') : null;
-  if (savedPicks && savedLines) return { picks: savedPicks, lines: savedLines, model: savedPicks.winner?.rows ? '1.1' : '1.0' };
+  if (savedPicks && savedLines) return { picks: savedPicks, lines: savedLines, model: savedPicks.model || (savedPicks.winner?.rows ? '1.1' : '1.0') };
   const quiet = (p) => p.catch(() => null);
   const [odds, predictor, awayTrends, homeTrends, teamModel] = await Promise.all([
     quiet(getEventOdds(game.id, { final: started })),

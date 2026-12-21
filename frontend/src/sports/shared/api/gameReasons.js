@@ -8,18 +8,18 @@
 //   AFTER A LOSS / AFTER A WIN   this season after the same result
 //   REST          back-to-backs, extra days off; the NFL: a bye, a short week
 //   INJURIES      a team's season leader listed out (ESPN's injury report)
-//   LINE MOVE     where the line has gone since it opened
 // Everything comes from real data: ESPN's team schedules (scores), the lines
 // the model stored for each finished game this season (the stored grades: one
 // spread and one total per game, with the line), the NFL / NBA head-to-head
 // files (public/models, every game since 2020 / 2024 with who covered and
-// whether it went over), ESPN's injury report and season leaders, and the
-// game's own opening and current lines. A row only shows with enough games
-// behind it and a clear lean; nothing is filled in when the data isn't there.
+// whether it went over), and ESPN's injury report and season leaders. Line
+// movement (where a line has gone since it opened) is never a reason and never
+// weighs on a pick (Dec 21). A row only shows with enough games behind it and
+// a clear lean; nothing is filled in when the data isn't there.
 import { fetchJson } from './http';
 import { espnUrls } from './endpoints';
 import { getTeamSchedule } from './espnService';
-import { fmtLine, fmtOdds, impliedProbability } from './betting';
+import { impliedProbability } from './betting';
 import { dataAbbr, loadTeamModel } from './teamModels';
 import { getLeagueTeamSchedule, LEAGUES } from '../league/leagueApi';
 
@@ -384,21 +384,6 @@ const teamRows = (lg, game, facts, market, side, odds) => {
     if (out.length) add(row('INJURIES', `${facts[s].abbr} without ${out.slice(0, 2).map((p) => `${p.name} (${p.what})`).join(', ')}`, tone));
   });
 
-  // line move since the open
-  if (market === 'spread' && lg !== 'mlb' && lg !== 'nhl') {
-    const open = odds?.[side]?.openSpreadLine;
-    const now = odds?.[side]?.spreadLine;
-    if (has(open) && has(now) && Math.abs(now - open) >= 1) {
-      add(row('LINE MOVE', `${T.abbr} opened ${fmtLine(open)}, now ${fmtLine(now)}`, now < open ? 'for' : 'against'));
-    }
-  } else {
-    const open = odds?.[side]?.openMoneyLine;
-    const now = odds?.[side]?.moneyLine;
-    if (has(open) && has(now) && Math.abs(open) >= 100 && Math.abs(now) >= 100) {
-      const moved = impliedProbability(now) - impliedProbability(open);
-      if (Math.abs(moved) >= 3) add(row('LINE MOVE', `${T.abbr} opened ${fmtOdds(open)}, now ${fmtOdds(now)}`, moved > 0 ? 'for' : 'against'));
-    }
-  }
   return rows;
 };
 
@@ -425,12 +410,6 @@ const totalRows = (lg, game, facts, side, odds) => {
   });
   const scorers = ['away', 'home'].flatMap((s) => (facts.out?.[s] || []).filter((p) => /scorer|goals|points|passing|receiving|rushing/.test(p.what)).map((p) => `${facts[s].abbr} ${p.name}`));
   if (scorers.length) add(row('INJURIES', `Out: ${scorers.slice(0, 2).join(', ')}`, over ? 'against' : 'for'));
-  const open = odds?.total?.openLine;
-  const now = odds?.total?.line;
-  const step = lg === 'mlb' || lg === 'nhl' ? 0.5 : 1;
-  if (has(open) && has(now) && Math.abs(now - open) >= step) {
-    add(row('LINE MOVE', `Opened ${open}, now ${now}`, (now > open) === over ? 'for' : 'against'));
-  }
   return rows;
 };
 
