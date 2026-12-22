@@ -431,10 +431,11 @@ describe('parlay', () => {
     expect(wantsSet('nba', { ...game(2), status: { state: 'in' } }, null, now)).toBe(false);
     expect(wantsSet('nfl', game(100), null, now)).toBe(true);
     expect(wantsSet('nba', game(30), { ...made(2), thin: true }, now)).toBe(true); // no player lines yet
-    // a set an older betting model made: made again at once, but not once it's locked
+    // a set an older betting model made: made again at once, even inside the lock, until the start
     expect(wantsSet('nba', game(30), { madeAt: made(1).madeAt }, now)).toBe(true);
     expect(wantsSet('nba', game(30), { ...made(1), model: '1.0' }, now)).toBe(true);
-    expect(wantsSet('nba', game(2), { madeAt: made(1).madeAt }, now)).toBe(false);
+    expect(wantsSet('nba', game(2), { madeAt: made(1).madeAt }, now)).toBe(true);
+    expect(wantsSet('nba', { ...game(2), status: { state: 'in' } }, { madeAt: made(1).madeAt }, now)).toBe(false);
   });
 
   test('FILL legs only once no usual leg is left, so a slip still gets its 4 legs', () => {

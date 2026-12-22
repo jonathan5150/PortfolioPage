@@ -281,12 +281,14 @@ export const wantsSet = (lg, game, stored, now = Date.now()) => {
   if (start <= now) return false;
   if (start - now > (HORIZON_HOURS[lg] || 36) * HOUR) return false;
   if (!stored) return true;
+  // made by an older betting model: again, right up to the start (a new
+  // model reaches every game that hasn't started, Dec 21)
+  if (isOlderModel(stored)) return true;
   const lock = start - LOCK_HOURS * HOUR;
   if (now >= lock) return false;
   // made before DraftKings had the player lines (or the NFL's TD prices):
   // again every run until it has them
   if (stored.thin) return true;
-  if (isOlderModel(stored)) return true;
   const made = new Date(stored.madeAt).getTime();
   if (now - made >= REFRESH_HOURS * HOUR) return true;
   return lock - now <= (LAST_LOOK_HOURS - LOCK_HOURS) * HOUR && lock - made > (LAST_LOOK_HOURS - LOCK_HOURS) * HOUR;
