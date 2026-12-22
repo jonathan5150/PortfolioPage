@@ -12,6 +12,7 @@ import usePersistentState from '../../shared/hooks/usePersistentState';
 import { ParlayProvider } from '../../shared/components/ParlayContext';
 import ParlayBar from '../../shared/components/ParlayBar';
 import ModelResults, { prefetchSeasonGrades } from '../../shared/components/PredictionRecord';
+import ParlayResults from '../../shared/components/ParlayResults';
 import { graderFor, picksForGame, seasonLoaderFor } from '../../shared/api/modelGrading';
 import preloadImages from '../../shared/utils/preloadImages';
 import { headshotUrl } from '../../shared/api/endpoints';
@@ -524,6 +525,7 @@ const GameList = ({
                         filter={filter}
                         minOdds={minOdds}
                         note={MODEL_NOTES.nfl}
+                        parlays={<ParlayResults lg="nfl" games={weekGames || games} stake={unit} />}
                       />
                     )}
                   </ModelPanel>

@@ -3,9 +3,8 @@ import { playerMarketsFor } from './sportsbookOdds';
 import { pickPlayer, impliedTeamPoints, newToTeam } from './picks';
 import { tdAngles } from './parlay';
 
-// The NFL's anytime touchdown players for a game (TDs: ALL, TD PARLAY and
-// LONGSHOTS), shared by the page (Betting.js TdScorers) and the model-picks
-// job, which makes TD PARLAY and LONGSHOTS once for everyone (parlaySets.js).
+// The NFL's anytime touchdown players for a game (DATA > TDs), each with the
+// angles for him (tdAngles): the page's list (Betting.js TdScorers).
 
 // the season-leader lists the picks come from (picks.js buildPlayerPicks)
 export const TD_FROM = ['qb', 'rb', 'wr'];

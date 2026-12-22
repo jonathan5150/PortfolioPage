@@ -24,6 +24,7 @@ import TitleText from '../components/TitleText';
 import { ParlayProvider } from '../components/ParlayContext';
 import ParlayBar from '../components/ParlayBar';
 import { ModelResults } from '../components/PredictionRecord';
+import ParlayResults from '../components/ParlayResults';
 import ModelPanel from '../components/ModelPanel';
 import PatternsPanel from '../components/PatternsPanel';
 import { dayPatternsKey, loadDayPatterns } from '../api/dayPatterns';
@@ -640,6 +641,7 @@ const TeamSportPage = ({ lg }) => {
                                 period="DAY"
                                 spreadLabel={SPREAD_LABEL[lg] || 'Spread'}
                                 note={MODEL_NOTES[lg]}
+                                parlays={lg === 'ufc' ? null : <ParlayResults lg={lg} games={games} stake={unit} />}
                               />
                             </>
                           )}

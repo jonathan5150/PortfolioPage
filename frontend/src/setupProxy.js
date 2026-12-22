@@ -184,7 +184,7 @@ const liveBuildInfo = (req, res) => {
 module.exports = function setupProxy(app) {
   app.get('/build-info.json', liveBuildInfo);
   app.use('/api/model-picks', modelApi('model-picks'));
-  // PARLAY / TD PARLAY / LONGSHOTS: the live site's (one set for everyone,
+  // PARLAY's STARS / ALL PLAYERS: the live site's (one set for everyone,
   // made by the model-picks job into the live database), so the dev server
   // shows the same picks as the live site
   app.use('/api/parlays', modelApi('parlays', LIVE_SITE));

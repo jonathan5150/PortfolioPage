@@ -8,8 +8,8 @@ import { applyPreference, readPreference, setPreferenceWriteListener } from '../
 // selectedTeams:<league> for the others), and the site's FONT, COLORS and
 // STYLE (siteFont, siteColor, siteLook: utils/siteLook.js), SHOW SCOREBOARDS,
 // WINNER STYLE (winnerStyle: utils/winnerStyle.js) and SHOW RESULTS
-// (showResults: utils/showResults.js), PARLAY's leg types (parlayKindsOff:
-// utils/parlayKinds.js) and edited parlays (parlaySlips: Parlay.js). When someone signs
+// (showResults: utils/showResults.js). (PARLAY's leg types and edited parlays,
+// parlayKindsOff / parlaySlips, went with BETTING MODEL 1.3.) When someone signs
 // in, what's in their account replaces this device's choices; anything the
 // account doesn't have yet is copied up from this device (so a new account
 // starts with the choices already made). After that every change is saved to
@@ -27,9 +27,7 @@ export const isSyncedPreference = (key) =>
   key === 'showResults' ||
   key === 'defaultGameTab' ||
   key === 'defaultPlayerMode' ||
-  key === 'tieDye' ||
-  key === 'parlayKindsOff' ||
-  key === 'parlaySlips';
+  key === 'tieDye';
 
 // status: 'checking' (first look), 'out', 'in', or 'unavailable' (no accounts
 // on this copy of the site, or the server can't be reached)

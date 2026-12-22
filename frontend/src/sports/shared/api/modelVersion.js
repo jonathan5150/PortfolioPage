@@ -12,7 +12,7 @@
 // the whole season should be picked and graded again under new rules: that
 // throws the stored picks away.)
 
-export const MODEL_VERSION = '1.2';
+export const MODEL_VERSION = '1.3';
 
 export const MODEL_HISTORY = [
   {
@@ -36,6 +36,15 @@ export const MODEL_HISTORY = [
       'moved from the opener (the NBA total, MLB moneyline and total, NHL moneyline and total now take their ' +
       'closest-to-even lean). PARLAY opens at exactly 4 legs (more only when the person adds them; TD PARLAY unchanged), ' +
       'and teammates never share a stat in a slip (two receivers\' yards) unless we\'re very sure of both (65%+).',
+  },
+  {
+    version: '1.3',
+    from: '2026-12-22',
+    what:
+      'PARLAY rebuilt for hitting more often: a leg\'s chance is its price\'s own, moved only by what held up in a ' +
+      'backtest of every stored DraftKings line (the NHL\'s short prices, two-season hit rates, the NFL\'s last 10); ' +
+      'no DUE push, no +1000 target. Two slips, STARS and ALL PLAYERS: the 4 likeliest legs that still pay +300, ' +
+      'at least half of them overs. TD PARLAY and LONGSHOTS are gone; USER keeps a person\'s own parlay.',
   },
 ];
 

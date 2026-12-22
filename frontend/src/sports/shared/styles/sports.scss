@@ -2619,18 +2619,38 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   transition: transform 0.45s linear;
 }
 
-.nfl-data-container .holdable.selected {
+.nfl-data-container .holdable.selected:not(.hold-card) {
   background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.95), rgba(var(--accent-deep-rgb), 0.95)) !important;
   border-color: rgb(var(--accent-rgb)) !important;
   color: #1a1a1a;
 }
 
-.nfl-data-container .holdable.selected * {
+.nfl-data-container .holdable.selected:not(.hold-card) * {
   color: #1a1a1a !important;
 }
 
-.nfl-data-container .holdable.selected .pick-odds,
-.nfl-data-container .holdable.selected .pick-market-verdict {
+/* a held card (a leg, a CHARTS card): a gold ring, its colours kept */
+.nfl-data-container .holdable.hold-card.selected {
+  border-color: rgb(var(--accent-rgb)) !important;
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--accent-rgb)),
+    0 0 10px rgba(var(--accent-rgb), 0.35);
+}
+
+/* (the hold's gold fill keeps to the card's rounded corners) */
+.nfl-data-container .holdable.hold-card::after {
+  border-radius: inherit;
+}
+
+/* a PLAYERS card's O / U prices: each held on its own */
+.nfl-data-container .side-price.holdable {
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.nfl-data-container .holdable.selected:not(.hold-card) .pick-odds,
+.nfl-data-container .holdable.selected:not(.hold-card) .pick-market-verdict {
   background: rgba(0, 0, 0, 0.18);
 }
 
@@ -5152,13 +5172,10 @@ html[data-theme] .nfl-data-container .kickoff-bar {
   will-change: opacity;
 }
 
-/* (not UFC's: its name layer must stay open so the headshot can sit between
-   the name and the odds, see Ufc.scss) */
-.nfl-data-container
-  :is(.game-slot.open, .game-slot[data-focus-target], .game-slot[data-focus-settling]):not(.ufc-fight)
-  .team-text {
-  will-change: opacity;
-}
+/* The team names / scores (.team-text) used to get a layer of their own here
+   too. Removed Dec 22: on the phone a live open game's cell sometimes showed
+   its background and logo with no name, record or score (that layer never
+   painted, the data was there). They're drawn with the cell now. */
 
 .nfl-data-container
   :is(.game-slot.open, .game-slot[data-focus-target], .game-slot[data-focus-settling])
@@ -6665,13 +6682,7 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   color: #5fd38a;
 }
 
-/* ---------- PLAYER STATS > PARLAY, TDs > PARLAY / LONGSHOTS (Dec 17) ---------- */
-
-/* TDs' ALL / TD PARLAY / LONGSHOTS, at the top of its list: a box like
-   CHARTS' row (player-stats-mode-box), its buttons styled the same */
-.nfl-data-container .player-stats-mode-box.td-views-box {
-  margin-bottom: 8px;
-}
+/* ---------- DATA > PARLAY (Dec 17; STARS / ALL PLAYERS / USER since Dec 22) ---------- */
 
 .nfl-data-container .parlay {
   display: flex;
@@ -6681,8 +6692,7 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 
 /* the slip's head: legs and payout on the left, the price on the right with
    the result (or how many are in, live) under it */
-.nfl-data-container .parlay-head,
-.nfl-data-container .longshots-head {
+.nfl-data-container .parlay-head {
   position: relative;
   overflow: hidden;
   display: flex;
@@ -6693,12 +6703,6 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   border-radius: 8px;
   background: rgba(var(--accent-deep-rgb), 0.12);
   text-align: left;
-}
-
-.nfl-data-container .longshots-head {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
 }
 
 .nfl-data-container .parlay-head-left {
@@ -6863,7 +6867,7 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   color: rgba(255, 255, 255, 0.9);
 }
 
-/* SWAP and ✕ at the foot of each leg */
+/* ✕ on a leg of the person's own parlay (USER) */
 .nfl-data-container .parlay-leg-actions {
   display: grid;
   grid-template-columns: 1fr 46px;
@@ -6885,11 +6889,6 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   touch-action: manipulation;
 }
 
-.nfl-data-container .parlay-leg-btn.swap span {
-  color: rgb(var(--accent-rgb));
-  font-size: 12px;
-}
-
 .nfl-data-container .parlay-leg-btn.remove {
   color: #ff6b6b;
   font-size: 12px;
@@ -6897,43 +6896,6 @@ html[data-font] body .nfl-data-container .setting-font-icon {
 
 .nfl-data-container .parlay-leg-btn:disabled {
   opacity: 0.35;
-  cursor: default;
-}
-
-/* the wide + under the legs: adds the next best */
-.nfl-data-container .parlay-add {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 48px;
-  padding: 4px 0;
-  border: 1.5px dashed rgba(var(--accent-rgb), 0.6);
-  border-radius: 8px;
-  background: rgba(var(--accent-deep-rgb), 0.08);
-  color: rgb(var(--accent-rgb));
-  font: inherit;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.nfl-data-container .parlay-add-plus {
-  font-size: 30px;
-  font-weight: 300;
-  line-height: 1;
-}
-
-.nfl-data-container .parlay-add-none {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-.nfl-data-container .parlay-add:disabled {
-  border-color: rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.03);
-  color: rgba(255, 255, 255, 0.4);
   cursor: default;
 }
 
@@ -7395,11 +7357,40 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
 
 /* ---------- PARLAY's leg types, card sizes, note (Dec 18) ---------- */
 
-/* OVERS / UNDERS / ML / SPREAD / O/U: a lit background means the type is in */
+/* STARS / ALL PLAYERS / USER (ALL GAMES: STARS / ALL PLAYERS): the lit one is open */
 .nfl-data-container .parlay-kinds {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
+}
+
+.nfl-data-container .parlay-kinds.two {
+  grid-template-columns: 1fr 1fr;
+}
+
+.nfl-data-container .parlay-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+/* how many legs the person holds for the game, beside USER */
+.nfl-data-container .parlay-view-count {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: rgb(var(--accent-rgb));
+  color: #111;
+  font-size: 9px;
+  line-height: 15px;
+  text-align: center;
+}
+
+.nfl-data-container .parlay-kind.on .parlay-view-count {
+  background: #111;
+  color: rgb(var(--accent-rgb));
 }
 
 .nfl-data-container .parlay-kind {
@@ -7458,7 +7449,6 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
   letter-spacing: 0.06em;
 }
 
-.nfl-data-container .parlay-leg-actions.small .parlay-leg-btn.swap span,
 .nfl-data-container .parlay-leg-actions.small .parlay-leg-btn.remove {
   font-size: 10px;
 }
@@ -7511,35 +7501,6 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
   color: rgba(255, 255, 255, 0.62);
 }
 
-/* RESET TO MODEL, under an edited slip's + */
-.nfl-data-container .parlay-reset {
-  display: block;
-  margin: 2px auto 0;
-  padding: 6px 12px;
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.78);
-  font: inherit;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.nfl-data-container .parlay-reset span {
-  color: rgb(var(--accent-rgb));
-  font-size: 12px;
-}
-
-/* YOURS / MODEL (an edited slip) */
-.nfl-data-container .parlay-whose {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-}
-
 .nfl-data-container .game-line-logo {
   flex: none;
   width: 34px;
@@ -7575,4 +7536,190 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
   height: 0;
   margin: 0;
   opacity: 0;
+}
+
+/* ---------- USER legs and SETTINGS > MODEL > PARLAY RESULTS (Dec 22) ---------- */
+
+/* a held leg's ✕ at the card's right, level with the bet */
+.nfl-data-container .held-leg .held-leg-actions {
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.parlay-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.parlay-results-games {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.parlay-results-game {
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+}
+
+.parlay-results-game.open {
+  border-color: rgba(var(--accent-rgb), 0.7);
+}
+
+/* the game, then its STARS and ALL slips: price and result */
+.parlay-results-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.parlay-results-head:disabled {
+  cursor: default;
+}
+
+.parlay-results-matchup {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.parlay-results-state {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.parlay-results-none {
+  grid-column: 2 / 4;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.parlay-results-slip {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 4px;
+  align-items: baseline;
+  min-width: 82px;
+  padding: 3px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.parlay-results-kind {
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: rgb(var(--accent-rgb));
+}
+
+.parlay-results-odds {
+  text-align: right;
+}
+
+.parlay-results-status {
+  grid-column: 1 / 3;
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.parlay-results-slip.won {
+  border-color: rgba(95, 211, 138, 0.7);
+  background: rgba(95, 211, 138, 0.12);
+}
+
+.parlay-results-slip.won .parlay-results-status {
+  color: #5fd38a;
+}
+
+.parlay-results-slip.lost {
+  border-color: rgba(255, 107, 107, 0.55);
+  background: rgba(255, 107, 107, 0.08);
+}
+
+.parlay-results-slip.lost .parlay-results-status {
+  color: #ff6b6b;
+}
+
+.parlay-results-slip.live .parlay-results-status {
+  color: rgb(var(--accent-rgb));
+}
+
+/* a game's legs, tapped open */
+.parlay-results-legs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 8px 8px;
+}
+
+.parlay-results-slip-title {
+  margin-bottom: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgb(var(--accent-rgb));
+}
+
+.parlay-results-leg {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: baseline;
+  padding: 2px 0;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.parlay-results-mark {
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.parlay-results-leg.won .parlay-results-mark {
+  color: #5fd38a;
+}
+
+.parlay-results-leg.lost .parlay-results-mark {
+  color: #ff6b6b;
+}
+
+.parlay-results-who {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+
+.parlay-results-bet {
+  font-size: 9.5px;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.parlay-results-price {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.6);
 }

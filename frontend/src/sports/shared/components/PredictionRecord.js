@@ -280,6 +280,7 @@ export const PeriodProfit = ({ days, period, stake, minOdds, skipped, showTotal 
 // games: the games on screen (a week / a day). gradeGame(game) -> { winner,
 // spread, total, bets } (cached); loadSeason() -> the season's finished games.
 // period: 'WEEK' or 'DAY'. note: an optional explanation (ABOUT THE MODEL).
+// parlays: PARLAY RESULTS (ParlayResults.js), shown before it.
 // stake, filter, minOdds: the MODEL dropdown's FILTERS (see ModelPanel).
 // These are the dropdown's results sections: the period's results, SEASON TO
 // DATE and ABOUT THE MODEL, each collapsible. Mounted only while the dropdown
@@ -295,6 +296,7 @@ export const ModelResults = ({
   lg = 'nfl',
   spreadLabel = 'Spread',
   note = null,
+  parlays = null,
 }) => {
   const finished = useMemo(() => (games || []).filter((g) => g.status?.state === 'post'), [games]);
   const ids = finished.map((g) => g.id).join(',');
@@ -397,6 +399,8 @@ export const ModelResults = ({
           lg={lg}
         />
       </ModelSection>
+      {/* PARLAY RESULTS (ParlayResults.js), before ABOUT THE MODEL */}
+      {parlays}
       {note && (
         <ModelSection title="ABOUT THE MODEL">
           <div className="league-model-note">{note}</div>

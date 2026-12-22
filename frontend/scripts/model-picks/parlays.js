@@ -1,6 +1,6 @@
 // Bundled with entry.js and run by run.js --parlays (the hourly job, live
-// database only): makes each upcoming NFL / NBA / MLB / NHL game's PARLAY,
-// TD PARLAY and LONGSHOTS once for everyone (src/sports/shared/api/
+// database only): makes each upcoming NFL / NBA / MLB / NHL game's PARLAY
+// (STARS and ALL PLAYERS) once for everyone (src/sports/shared/api/
 // parlaySets.js) into D1 (migrations/0006_parlay_sets.sql; the table is
 // created here too). A game gets its first set as soon as it's within
 // HORIZON_HOURS of the start, a new one about once a day and once more in
@@ -56,26 +56,23 @@ export const recordParlays = async ({ db = null, leagues = PARLAY_LEAGUES, deadl
       if (db && games.length) {
         // eslint-disable-next-line no-await-in-loop
         const rows = await db.query(
-          `SELECT game_id, made_at,
-             (SELECT COUNT(*) FROM json_each(data, '$.legs') WHERE json_extract(value, '$.kind') != 'td') AS props,
-             (SELECT COUNT(*) FROM json_each(data, '$.legs')
-               WHERE json_extract(value, '$.kind') != 'td' AND json_extract(value, '$.fill') IS NULL) AS usual,
-             json_array_length(data, '$.td.parlay') AS tds, json_extract(data, '$.noBook') AS no_book,
-             json_extract(data, '$.model') AS model
+          `SELECT game_id, made_at, json_array_length(data, '$.legs') AS props,
+             json_array_length(data, '$.slips.stars') AS stars, json_array_length(data, '$.slips.all') AS all_legs,
+             json_extract(data, '$.noBook') AS no_book, json_extract(data, '$.model') AS model
            FROM parlay_sets WHERE league = ? AND game_id IN (${games.map(() => '?').join(', ')})`,
           [lg, ...games.map((g) => String(g.id))],
         );
         rows.forEach((r) => {
           const counts = {
             props: Number(r.props) || 0,
-            usual: Number(r.usual) || 0,
-            tds: Number(r.tds) || 0,
+            stars: Number(r.stars) || 0,
+            all: Number(r.all_legs) || 0,
             noBook: Boolean(Number(r.no_book)),
           };
           stored.set(String(r.game_id), {
             madeAt: r.made_at,
             counts,
-            // too few legs for a full slip (or the NFL's without prices / TDs):
+            // a slip short of 4 legs (or the NFL's without prices):
             // made again every run until the lock (thinSet)
             thin: thinSet(lg, counts),
             model: r.model || null, // the betting model that made it (none: 1.0)
@@ -121,8 +118,7 @@ export const recordParlays = async ({ db = null, leagues = PARLAY_LEAGUES, deadl
           }
           totals.made += 1;
           log(
-            `${lg} ${game.id}: ${set.legs.length} player legs, ${set.lines.length} game lines` +
-              `${set.td ? `, ${set.td.parlay.length} TD legs, ${set.td.longshots.length} longshots` : ''} (${Math.round(data.length / 1024)} KB)`,
+            `${lg} ${game.id}: ${set.legs.length} player legs, STARS ${set.slips.stars.length} / ALL PLAYERS ${set.slips.all.length} legs (${Math.round(data.length / 1024)} KB)`,
           );
         } catch (error) {
           totals.failed += 1;
