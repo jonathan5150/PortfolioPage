@@ -21,7 +21,8 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS parlay_sets (league TEXT NOT NULL, ga
   made_at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (league, game_id))`;
 
 // the games that might want a set: the NFL's current week (and the next
-// one's first days), the others' today and the next two days
+// one's first days), the others' yesterday (by the runner's UTC date: an
+// evening game in the US is already tomorrow there), today and the next two days
 const upcomingGames = async (lg) => {
   if (lg === 'nfl') {
     const current = await getScoreboard();
@@ -33,7 +34,7 @@ const upcomingGames = async (lg) => {
     }
     return games;
   }
-  const keys = [0, 1, 2].map((d) => dayKey(new Date(Date.now() + d * DAY)));
+  const keys = [-1, 0, 1, 2].map((d) => dayKey(new Date(Date.now() + d * DAY)));
   const days = await runWithConcurrency(
     keys.map((k) => () => getDayGames(lg, k)),
     2,
