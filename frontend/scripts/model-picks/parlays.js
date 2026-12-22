@@ -12,6 +12,7 @@ import { keepStored, makeParlaySet, setCounts, thinSet, wantsSet } from '../../s
 import { getScoreboard } from '../../src/sports/shared/api/espnService';
 import { dayKey, getDayGames } from '../../src/sports/shared/league/leagueApi';
 import { runWithConcurrency } from '../../src/sports/shared/api/http';
+import { isOlderModel } from '../../src/sports/shared/api/modelVersion';
 
 const DAY = 24 * 3600 * 1000;
 const KEEP_DAYS = 30;
@@ -97,7 +98,8 @@ export const recordParlays = async ({ db = null, leagues = PARLAY_LEAGUES, deadl
           // had less this time): the stored one stays, and a thin new one is
           // tried again next run
           const had = stored.get(String(game.id));
-          if (had && keepStored(lg, had.counts, setCounts(set))) {
+          // (an older model's set is always replaced: a new model reaches every game)
+          if (had && !isOlderModel(had) && keepStored(lg, had.counts, setCounts(set))) {
             totals.kept += 1;
             log(`${lg} ${game.id}: kept the stored set (${had.counts.props} player legs; the new one has ${setCounts(set).props})`);
             continue;
