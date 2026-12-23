@@ -1,4 +1,5 @@
-// NBA scoring ratings for the totals bet (scripts/backtest/nba, November 2026).
+// NBA scoring ratings for the totals pick (scripts/backtest/nba, November 2026;
+// shooting luck taken out since December 22, model 1.4).
 //
 // Every team gets an offence and a defence rating, fitted to this season's
 // finished games before the day of the game being picked:
@@ -6,8 +7,17 @@
 //   away points = mu + offence(away) - defence(home) - homeEdge/2
 // shrunk toward half of last season's final ratings (public/models/
 // nba-od-prior.json), so a team's first weeks lean on last season. The game's
-// projected total is the two projected scores added up; the NBA total bet
-// (leaguePicks.js) takes the under when it's 2+ points below the opening total.
+// projected total is the two projected scores added up; the NBA total pick
+// (leaguePicks.js) takes its side of the opening total.
+//
+// The scores are fitted without shooting luck (withoutLuck): three quarters of
+// what each team made on 3-pointers and free throws above (or below) the
+// league's percentages, on the shots it took, is taken out first. A hot
+// shooting night says little about the next one, but it moves the books'
+// opening totals. Against the opener, 8+ points off, over six seasons: 532
+// totals, 60.7% right, +13.8% (every season ahead); the same idea on the plain
+// scores about +6%, and behind this season. By the closing line it's gone
+// (about even): the edge is only at the opening number.
 import { fetchJson } from '../api/http';
 import { getSeasonFinished } from './leagueApi';
 
@@ -39,10 +49,38 @@ const solve = (A, b) => {
   return x;
 };
 
+const LUCK_SHARE = 0.75;
+const THREE = { pct: 0.36, after: 500 }; // the league's percentages until it has this many attempts
+const FREE = { pct: 0.78, after: 300 };
+
 const score = (v) => {
   const n = Number(v?.value ?? v);
   return Number.isFinite(n) ? n : null;
 };
+
+// The season's finished games with each side's points as they'd be without
+// most of its shooting luck (`points`; a game with no shots kept: its score),
+// each against the league's percentages up to that day.
+export const withoutLuck = (games) => {
+  const lg = { tpm: 0, tpa: 0, ftm: 0, fta: 0 };
+  const lucky = (s) => {
+    const three = lg.tpa > THREE.after ? lg.tpm / lg.tpa : THREE.pct;
+    const free = lg.fta > FREE.after ? lg.ftm / lg.fta : FREE.pct;
+    return LUCK_SHARE * (3 * (s.tpm - s.tpa * three) + (s.ftm - s.fta * free));
+  };
+  const side = (s) => {
+    const pts = score(s?.score);
+    return pts === null || !s.shots ? s : { ...s, points: pts - lucky(s.shots) };
+  };
+  return [...games]
+    .sort((a, b) => new Date(a.date) - new Date(b.date))
+    .map((g) => {
+      const out = { ...g, home: side(g.home), away: side(g.away) };
+      [g.home?.shots, g.away?.shots].filter(Boolean).forEach((s) => Object.keys(lg).forEach((k) => (lg[k] += s[k])));
+      return out;
+    });
+};
+const pointsOf = (s) => (Number.isFinite(s?.points) ? s.points : score(s?.score));
 
 // Offence / defence ratings from finished games ({ homeId, awayId, home: { score },
 // away: { score } }), shrunk toward prior.teams (scaled by PRIOR_SHARE).
@@ -73,7 +111,7 @@ export const fitScoring = (games, prior) => {
         [MU, 1],
         [HP, 0.5],
       ]),
-      score(g.home.score),
+      pointsOf(g.home),
     );
     add(
       new Map([
@@ -82,7 +120,7 @@ export const fitScoring = (games, prior) => {
         [MU, 1],
         [HP, -0.5],
       ]),
-      score(g.away.score),
+      pointsOf(g.away),
     );
     count.set(g.homeId, (count.get(g.homeId) || 0) + 1);
     count.set(g.awayId, (count.get(g.awayId) || 0) + 1);
@@ -128,7 +166,7 @@ let dataLoad = null;
 export const loadNbaScoring = () => {
   if (!dataLoad) {
     dataLoad = Promise.all([loadPrior(), getSeasonFinished('nba')])
-      .then(([prior, games]) => ({ prior, games: games.filter((g) => g.seasonType !== 3) }))
+      .then(([prior, games]) => ({ prior, games: withoutLuck(games.filter((g) => g.seasonType !== 3)) }))
       .catch((error) => {
         dataLoad = null;
         throw error;

@@ -3,7 +3,7 @@ import { fmtOdds } from '../api/betting';
 import ModelTag from './ModelTag';
 import { parlaySummary } from '../api/parlay';
 
-// A parlay as one bet (DATA > PARLAY's STARS, ALL PLAYERS and USER; SETTINGS
+// A parlay as one bet (DATA > PARLAY's MODEL and USER; SETTINGS
 // > ALL GAMES > PARLAY): its price, what $100 pays and our chance at the top,
 // WON / LOST once it's decided, then the legs. The model's slips are read
 // only (BETTING MODEL 1.3, Dec 22: no SWAP, ✕ or + any more); a person's own

@@ -6,17 +6,24 @@
 // NBA moneyline and spread (scripts/backtest/nba/opening, November 2026): every
 // game, made and graded at the opening line and price (atOpen):
 //   spread    - the side with 2+ more days of rest, both teams 10+ games in:
-//               +7.4% over 485 bets (2016-17, 2024-2027) - a BET.
-//   moneyline - the same rested side: +10.0% over 267 bets - a BET.
-// Otherwise both are leans on the opening favourite (-2.2%, -2.7%).
+//               +6.3% over 510 bets (2016-17, 2024-2027) - a BET.
+//   moneyline - the same rested side: +9.1% over 292 bets - a BET.
+// Otherwise both are leans on the opening favourite (-2.8%, -2.5%).
+//   total     - our side of the opening total, from scoring ratings with
+//               shooting luck taken out (nbaScoring.js, December 22, model
+//               1.4): 8+ points off, +13.8% over 532 bets - a BET; closer, a
+//               lean (-2.8% over 5,033; always the under -4.4%). Before both teams
+//               are 10+ games in: the under, a lean.
+// 93 ideas were tried on 2016, 2017, 2024 and 2025 (team ratings, hot shooting,
+// blowouts, close-game luck, rest, travel, spots) and the shortlist scored once
+// on 2025-26 and this season: nothing beat the opening spread but rest.
 //
-// NBA total, MLB and NHL (scripts/backtest/season, December 2026). Line
+// MLB and NHL (scripts/backtest/season, December 2026). Line
 // movement (how a line or price moved from the opener) is never used, for a
-// pick or as a reason (Dec 21, model 1.2): the spots that read it (the NBA
-// total, MLB's moneyline and total, NHL's moneyline and total) are gone, and
-// those markets get the lean that came closest to break-even. Picked and graded
-// at the line and price at game time.
-//   NBA total  - the under (+4.1%, -1.1%; overs lost 8-13%): a lean.
+// pick or as a reason (Dec 21, model 1.2): the spots that read it (MLB's
+// moneyline and total, NHL's moneyline and total) are gone, and those markets
+// get the lean that came closest to break-even. Picked and graded at the line
+// and price at game time.
 //   MLB        - run line: the road team when the favourite is -150 to -199 and
 //                the total is over 8.5 (+11.3% over 211, +15.0% over 163) - a
 //                BET; else the underdog's +1.5. Moneyline: the home team; total:
@@ -131,12 +138,12 @@ export const buildLeaguePicks = ({ lg, game, odds, predictor, rest = null, scori
       atOpen,
       upset: dog,
       basis: rested && atOpen
-        ? `${rest[side]} days off to ${rest[other]}: the rested side paid +10.0% over 267 games`
-        : 'Opening favourite: won 68% of games but -2.7% at the prices',
+        ? `${rest[side]} days off to ${rest[other]}: the rested side paid +9.1% over 292 games`
+        : 'Opening favourite: won 68% of games but -2.5% at the prices',
       headline: `${nick(team)} TO WIN`,
       summary: rested && atOpen
-        ? `Bet ${name(team)}${at}: they've had ${rest[side]} days off to their opponent's ${rest[other]}. A team with 2+ more days of rest, once both were 10+ games in, won at prices that paid +10.0% over 267 games from 2024 to 2027, though it swings from season to season.`
-        : `Lean ${name(team)}${at}: the opening favourite, the same team as the spread pick. Favourites won 68% of NBA games from 2024 to 2027 but not often enough for what their prices cost (-2.7%), so it's a lean.`,
+        ? `Bet ${name(team)}${at}: they've had ${rest[side]} days off to their opponent's ${rest[other]}. A team with 2+ more days of rest, once both were 10+ games in, won at prices that paid +9.1% over 292 games from 2024 to 2027, though it swings from season to season.`
+        : `Lean ${name(team)}${at}: the opening favourite, the same team as the spread pick. Favourites won 68% of NBA games from 2024 to 2027 but not often enough for what their prices cost (-2.5%), so it's a lean.`,
       odds: real(price(side)) ? `ML ${fmtOdds(price(side))}` : null,
       pick: team?.displayName || team?.abbreviation,
       pickAbbr: team?.abbreviation,
@@ -167,39 +174,69 @@ export const buildLeaguePicks = ({ lg, game, odds, predictor, rest = null, scori
       bet: rested && atOpen,
       atOpen,
       basis: rested && atOpen
-        ? `${rest[side]} days off to ${rest[other]}: the rested side covered +7.4% over 485 games`
-        : 'Opening favourite: covered 51% (-2.2% at the prices)',
+        ? `${rest[side]} days off to ${rest[other]}: the rested side covered +6.3% over 510 games`
+        : 'Opening favourite: covered 51% (-2.8% at the prices)',
       headline: `${nick(team)} ${fmtLine(line)}`,
       summary: rested && atOpen
-        ? `Bet ${name(team)} ${fmtLine(line)}${atOpen ? ' at the opening line' : ''}: they've had ${rest[side]} days off to their opponent's ${rest[other]}. At the opening line the better-rested side covered +7.4% over 485 games once both teams were 10+ games in (2016-17 and 2024-2027).`
-        : `Lean ${name(team)} ${fmtLine(line)}${atOpen ? ' at the opening line' : ''}: the opening favourite, the same team as the moneyline pick. No rest edge here (or it's early in the season), and favourites covered 51% over the six seasons with saved openers, just short of beating the prices (-2.2%), so it's a lean.`,
+        ? `Bet ${name(team)} ${fmtLine(line)}${atOpen ? ' at the opening line' : ''}: they've had ${rest[side]} days off to their opponent's ${rest[other]}. At the opening line the better-rested side covered +6.3% over 510 games once both teams were 10+ games in (2016-17 and 2024-2027).`
+        : `Lean ${name(team)} ${fmtLine(line)}${atOpen ? ' at the opening line' : ''}: the opening favourite, the same team as the moneyline pick. No rest edge here (or it's early in the season), and favourites covered 51% over the six seasons with saved openers, short of beating the prices (-2.8%), so it's a lean.`,
       odds: real(price) ? fmtOdds(price) : null,
       pick: `${team?.abbreviation} ${fmtLine(line)}`,
       pickAbbr: team?.abbreviation,
     };
   }
 
-  // NBA total: the under, a lean
-  if (nba && odds.total?.line !== null && odds.total?.line !== undefined) out.total = nbaTotal({ odds });
+  // NBA total: our side of the opening total
+  if (nba && odds.total?.line !== null && odds.total?.line !== undefined) {
+    out.total = nbaTotal({ odds, projected: ready ? scoring.total : null });
+  }
   return out;
 };
 
 // ---------- the NBA total ----------
-// The under, always a lean: unders were about even (+4.1% over 259 games this
-// season, -1.1% over 996 last season) while overs lost 13.1% and 8.1%.
-const nbaTotal = ({ odds }) => {
+// Our projected total (nbaScoring.js, shooting luck taken out) against the
+// opening total: the side it's on, a BET at NBA_TOTAL_EDGE or more points. Made
+// and graded at the opening line, the only place the edge was (it holds to
+// about NBA_TOTAL_SLIDE points worse, and is gone by the closing line). With no
+// projection (a team under 10 games in), the under, a lean.
+export const NBA_TOTAL_EDGE = 8;
+export const NBA_TOTAL_SLIDE = 2;
+const nbaTotal = ({ odds, projected = null }) => {
   const tl = odds.total;
+  const atOpen = tl.openLine !== null && tl.openLine !== undefined;
+  const line = atOpen ? tl.openLine : tl.line;
+  const known = projected !== null && Number.isFinite(projected);
+  const gap = known ? projected - line : 0;
+  const side = known && gap > 0 ? 'over' : 'under';
+  const bet = known && atOpen && Math.abs(gap) >= NBA_TOTAL_EDGE;
+  const word = side.toUpperCase();
+  const ours = known ? projected.toFixed(1) : null;
+  const off = Math.abs(gap).toFixed(1);
+  const [openPrice, price] = side === 'over' ? [tl.openOverOdds, tl.overOdds] : [tl.openUnderOdds, tl.underOdds];
+  const shown = atOpen && real(openPrice) ? openPrice : price;
+  const where = atOpen ? ' at the opening line' : '';
+  let basis = 'Early in the season: unders about even (-1.2% over 895), overs -8.3%';
+  let summary = `Lean the under ${line}${where}: until both teams have played 10 games our scoring ratings aren't settled, and early unders were about break-even (-1.2% over 895 games) while overs lost 8.3%, so it's a lean.`;
+  if (known) {
+    const relation = `${off} points ${gap > 0 ? 'above' : 'below'}`;
+    basis = bet
+      ? `Our number is ${ours}, ${off} off the opener: 8+ off was right 61% (+13.8% over 532)`
+      : `Our number is ${ours} against ${line}: under 8 points apart it's a lean (-2.8%)`;
+    summary = bet
+      ? `Bet the ${side} ${line}${where}: our scoring ratings, with hot and cold shooting taken out, project ${ours}, ${relation} it. Totals 8+ points off our number were right 61% of the time (+13.8% over 532 games, ahead in all six seasons checked). It's worth it to ${gap > 0 ? line + NBA_TOTAL_SLIDE : line - NBA_TOTAL_SLIDE}: by tip-off the line has usually caught up and the edge is gone.`
+      : `Lean the ${side} ${line}${where}: our scoring ratings, with hot and cold shooting taken out, project ${ours}, ${relation} it. Only gaps of 8+ points beat the prices; closer ones came to -2.8%, so it's a lean.`;
+  }
   return {
     key: 'total',
     title: 'OVER/UNDER',
-    side: 'under',
-    bet: false,
-    atOpen: false,
-    basis: 'Unders were about even (+4.1%, -1.1%); overs lost 8-13%',
-    headline: `UNDER ${tl.line}`,
-    summary: `Lean the under ${tl.line}: unders were about break-even over the last two seasons (+4.1% this season, -1.1% last) while overs lost 8-13%, so it's a lean.`,
-    odds: real(tl.underOdds) ? fmtOdds(tl.underOdds) : null,
-    pick: `UNDER ${tl.line}`,
+    side,
+    bet,
+    atOpen,
+    basis,
+    headline: `${word} ${line}`,
+    summary,
+    odds: real(shown) ? fmtOdds(shown) : null,
+    pick: `${word} ${line}`,
   };
 };
 

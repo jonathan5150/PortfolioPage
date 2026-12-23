@@ -1,7 +1,14 @@
-// DATA > PARLAY (every sport with player stats): two 4-leg same game parlays
-// of player props, STARS (each team's three biggest names) and ALL PLAYERS
-// (everyone DraftKings has a line for), each made of the legs most likely to
-// come in; and SETTINGS > ALL GAMES > PARLAY (one leg from each of 4 games).
+// DATA > PARLAY (every sport with player stats): MODEL, a 4-leg same game
+// parlay of player props made of the legs most likely to come in, from the
+// stars (each team's three biggest names) with one lesser name at most when
+// his line is better value than any star's (modelSlip); and SETTINGS > ALL
+// GAMES > PARLAY (one leg from each of 4 games). USER is the person's own.
+//
+// BETTING MODEL 1.4 (Dec 22): the NBA stars' legs can come from DraftKings'
+// ladders ("15+ points"). NBA lines all sit near -110, so 4 of them paid
+// about +450 and hit about 12%; with rungs near -240 a slip lands at +300 and
+// should hit about 21% (37 games with whole ladders stored so far: 8 won
+// against 6 without them, on the same nights: too few to prove it).
 //
 // BETTING MODEL 1.3 (Dec 22, Jonathan: "I want higher hitting results").
 // Backtested on every DraftKings player line stored since April (82,000 NBA,
@@ -22,8 +29,9 @@
 // multiply to the most while it still pays at least +300 (SLIP.floor); the
 // old slips aimed for +1000 and swapped in long legs to get there. In the
 // forward test (games after the ones fitted on, $100 a slip):
-//   NHL  STARS 59 of 301 won (20%), paying about +330; old 0 of 8
-//   NBA  STARS 25 of 212 (12%), ALL PLAYERS 31 of 213 (15%), about +400
+// (stars only)
+//   NHL  59 of 301 won (20%), paying about +330; old 0 of 8
+//   NBA  25 of 212 (12%), about +450 (everyone: 31 of 213, 15%, about +400)
 //        (NBA lines all sit near -110: 4 legs can't hit much more often)
 //   NFL  9 of 98 (9%) at about +1100 (no NFL prices stored: -110 assumed)
 // Teammates never share a stat the same way (two receivers' yards overs)
@@ -35,7 +43,7 @@
 import { TUNE, candidatesOf, historiesOf, popularityOf, weigh } from './suggestions';
 import { defenseRank, getTeamTable, scoresWithTeam, scoringOutlook } from './patternEvidence';
 import { picksForGame } from './modelGrading';
-import { madeLine } from './playerProps';
+import { PLAYER_STATS, madeLine } from './playerProps';
 
 // A leg's chance: sigmoid(price * logit(the price's own chance, the book's
 // cut taken out) + h10 * (last-10 hit rate - 0.5) + hL * (last-60 hit rate -
@@ -50,9 +58,14 @@ export const LEG_MODEL = {
 // the slip: 4 legs, paying +300 at least (decimal 4), each leg -500 to +250,
 // the most likely `look` legs searched
 export const SLIP = { legs: 4, floor: 4, minPrice: -500, maxPrice: 250, look: 24 };
-// STARS: each team's three biggest names (starRanks)
+// the stars: each team's three biggest names (starRanks)
 export const STARS_PER_TEAM = 3;
-// ALL PLAYERS looks at everyone with a line (the most a game)
+// a lesser name gets on the MODEL slip only when his line is attractive: worth
+// more for its price than every star's line in the game, by this much a dollar
+// (attractiveLegs), and at most LESSER_MAX of them a slip (Jonathan, Dec 22)
+export const ATTRACTIVE_EDGE = 0.005;
+export const LESSER_MAX = 1;
+// everyone with a line is looked at (the most a game)
 const ALL_PLAYERS_MAX = 40;
 // teammates competing for one stat (Jonathan, Dec 21: no two receivers' yards
 // on one slip): a stat's legs share a family (combos count toward each of
@@ -251,7 +264,27 @@ export const tdAngles = ({
 
 // ---------- the leg model ----------
 
-export const legKey = (playerId, statKey, side) => `${playerId}|${statKey}|${side}`;
+// (rung: a ladder leg's number, "15+ points")
+export const legKey = (playerId, statKey, side, rung = null) => `${playerId}|${statKey}|${side}${has(rung) ? `|${rung}+` : ''}`;
+
+// A ladder rung's chance from its price alone: rungs have no other side to
+// take DraftKings' cut out with, so it's fitted (10,800 NBA rungs, Dec 17-21,
+// each night checked with a fit on the others). Nothing in a player's last 10
+// or 60 games added to it. Short rungs cost the least (-600 to -150: 2-5% a
+// bet, against about 6% on a standard line) and long ones by far the most
+// (+800 and up lost half the money and more), so only RUNG.min to RUNG.max is used.
+export const RUNG = { a: -0.139, b: 1.013, min: -500, max: 100 };
+export const rungChance = (price) => sigmoid(RUNG.a + RUNG.b * logit(impliedOf(price)));
+// the rung nearest the price 4 even legs need to pay +300 (about -240)
+const rungNear = (rungs) => {
+  const want = Math.log(SLIP.floor) / SLIP.legs;
+  return (
+    rungs
+      .filter(([, price]) => has(price) && price >= RUNG.min && price <= RUNG.max)
+      .map((r) => ({ r, off: Math.abs(Math.log(decimalOdds(r[1])) - want) }))
+      .sort((x, y) => x.off - y.off)[0]?.r || null
+  );
+};
 
 // how often this side of the line came in: his last 10 and last 60 games
 // (two seasons), newest first; null with fewer than 5
@@ -291,7 +324,7 @@ export const seasonOf = (lg, game) => {
   return y;
 };
 
-// STARS: each team's players ranked by their biggest line in the league's
+// The stars: each team's players ranked by their biggest line in the league's
 // headline stats (a star's points line is his team's biggest), then by how
 // many lines DraftKings has for them. cands: [{ player, stat, prop }] ->
 // Map(player id -> rank, 1 = the biggest)
@@ -334,7 +367,8 @@ const FACTS_TUNE = { ...TUNE, maxFav: -100000, maxDog: 100000, form: [0.15, 0.25
 // (the NFL). assumePrices: weigh lines without prices at -110 before the
 // start too (the NFL when SportsGameOdds, its only source of prices, can't
 // be reached). maxPlayers: how many players' games are looked at (the
-// best-known first).
+// best-known first). rungsOf(player, stat): his ladder ([[15, -240], ...], the
+// NBA): each star's legs get one rung a stat too (rung: 15), an over.
 export const rankParlayLegs = async ({
   lg,
   game: rawGame,
@@ -344,6 +378,7 @@ export const rankParlayLegs = async ({
   onProgress = null,
   assumePrices = false,
   maxPlayers = ALL_PLAYERS_MAX,
+  rungsOf = null,
 }) => {
   const game = { ...rawGame, season: seasonOf(lg, rawGame) };
   const started = game.status?.state && game.status.state !== 'pre';
@@ -412,6 +447,52 @@ export const rankParlayLegs = async ({
         context: contextOf({ lg, game, leg: x, games, table, lines }),
       });
     });
+  // the stars' ladder rungs
+  const known = new Map(cands.map((c) => [c.player.id, c.player]));
+  if (rungsOf) {
+    [...known.values()]
+      .filter((player) => (stars.get(player.id) || 99) <= STARS_PER_TEAM && histories.has(player.id))
+      .forEach((player) => {
+        const games = histories.get(player.id);
+        (PLAYER_STATS[lg] || []).forEach((stat) => {
+          const rung = rungNear(rungsOf(player, stat) || []);
+          if (!rung) return;
+          const [target, price] = rung;
+          const x = weigh({
+            lg,
+            player,
+            stat,
+            prop: { line: target - 0.5, atLeast: target, over: price, under: null },
+            side: 'over',
+            games,
+            opponent: game[oppSideOf(player)]?.team?.abbreviation || null,
+            popularity: pop.get(player.id) || 0,
+            game,
+            T: FACTS_TUNE,
+          });
+          if (!x) return;
+          const p = rungChance(price);
+          legs.push({
+            ...x,
+            p,
+            fair: p,
+            ev: p * decimalOdds(price) - 1,
+            rates: sideRates(games, stat, x.prop, 'over'),
+            key: legKey(player.id, stat.key, 'over', target),
+            rung: target,
+            playerId: String(player.id),
+            kind: 'prop',
+            team: player.teamSide,
+            group: groupOf(player.position),
+            statKey: stat.key,
+            price,
+            star: stars.get(player.id),
+            games,
+            context: contextOf({ lg, game, leg: x, games, table, lines }),
+          });
+        });
+      });
+  }
   legs.sort((a, b) => b.p - a.p);
   return { legs, lines: cands.length, looked: histories.size };
 };
@@ -456,21 +537,25 @@ const fits = (cand, legs, { perGame = false } = {}) => {
 
 // The slip: `size` legs whose chances multiply to the most, paying `floor`
 // (decimal) at least, at least half of them overs (tooManyUnders), from the
-// `look` likeliest legs and the likeliest overs (half as many). Short of the
+// `look` likeliest legs, the likeliest of those priced to reach the floor, and
+// the likeliest overs (half as many each). Short of the
 // floor at full size: the likeliest slip without it; short of legs: as many
 // as fit. -> keys, likeliest leg first
 export const buildSlip = (
   legs,
-  { size = SLIP.legs, floor = SLIP.floor, perGame = false, look = SLIP.look } = {},
+  { size = SLIP.legs, floor = SLIP.floor, perGame = false, look = SLIP.look, maxLesser = Infinity } = {},
 ) => {
   const ranked = [...legs].filter((l) => has(l.p)).sort((a, b) => b.p - a.p);
   const overs = ranked.filter((l) => !isUnderLeg(l)).slice(0, Math.ceil(look / 2));
-  const pool = [...new Set([...ranked.slice(0, look), ...overs])].sort((a, b) => b.p - a.p);
+  // (all short prices would never add up to the floor)
+  const longer = ranked.filter((l) => decOf(l) >= floor ** (1 / size)).slice(0, Math.ceil(look / 2));
+  const pool = [...new Set([...ranked.slice(0, look), ...longer, ...overs])].sort((a, b) => b.p - a.p);
   const search = (n, needFloor) => {
     let best = null;
     let bestP = -1;
     const walk = (from, chosen, prod) => {
       if (chosen.filter(isUnderLeg).length > Math.floor(n / 2)) return;
+      if (chosen.filter((l) => !isStar(l)).length > maxLesser) return;
       if (chosen.length === n) {
         if (needFloor && slipDecimal(chosen) < floor - 1e-9) return;
         if (prod > bestP) {
@@ -494,6 +579,29 @@ export const buildSlip = (
     if (found) return found.map((l) => l.key);
   }
   return [];
+};
+
+// the lesser names whose lines are attractive: worth more (ev, our chance
+// times what it pays) than every star's line in the same game (standard lines
+// against standard lines: only the stars' ladder rungs are looked at)
+export const attractiveLegs = (legs) => {
+  const best = new Map();
+  legs.filter((l) => isStar(l) && has(l.ev) && !has(l.rung)).forEach((l) => {
+    best.set(l.gameId, Math.max(best.get(l.gameId) ?? -Infinity, l.ev));
+  });
+  return legs.filter((l) => !isStar(l) && has(l.ev) && best.has(l.gameId) && l.ev >= best.get(l.gameId) + ATTRACTIVE_EDGE);
+};
+
+// The MODEL slip (DATA > PARLAY): the stars' likeliest legs, with one lesser
+// name at most and only on an attractive line. Short of legs that way (few
+// stars have lines yet): anyone. -> keys, likeliest leg first
+export const modelSlip = (legs, options = {}) => {
+  const size = options.size || SLIP.legs;
+  const pool = [...legs.filter(isStar), ...attractiveLegs(legs)];
+  const slip = buildSlip(pool, { ...options, maxLesser: LESSER_MAX });
+  if (slip.length >= size) return slip;
+  const anyone = buildSlip(legs, options);
+  return anyone.length > slip.length ? anyone : slip;
 };
 
 
@@ -733,7 +841,9 @@ export const legReasons = (leg) => {
   if (c.backToBack) rows.push(row('REST', 'Second night of a back-to-back', over ? 'against' : 'for'));
   if (f.ofS < 8 && f.of10 < 8) rows.push(row('SAMPLE', `Only ${f.of10} games`, 'against'));
 
-  if (has(price)) {
+  if (has(price) && has(leg.rung)) {
+    rows.push(row('PRICE', `${pct(p)} with DraftKings' cut taken out (${fmtPrice(price)})`));
+  } else if (has(price)) {
     const ev = leg.ev;
     rows.push(row('PRICE', `Our ${pct(p)} vs ${pct(fair)} implied (${fmtPrice(price)})`, ev >= 0.02 ? 'for' : ev < -0.02 ? 'against' : null));
   } else rows.push(row('OUR CHANCE', `${pct(p)} (no price kept after the start)`));

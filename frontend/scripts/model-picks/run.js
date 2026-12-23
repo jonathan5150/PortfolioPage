@@ -14,7 +14,7 @@
 // lines), and past games as far back as ESPN keeps them, up to --past of them
 // a league a run.
 //
-// --parlays makes each upcoming game's PARLAY (STARS and ALL PLAYERS) once for
+// --parlays makes each upcoming game's PARLAY (MODEL) once for
 // everyone (parlays.js; the live database only), reading the stored model
 // picks and the NFL's SportsGameOdds prices through the live site.
 //

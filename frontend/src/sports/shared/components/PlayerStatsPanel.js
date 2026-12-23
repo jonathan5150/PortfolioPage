@@ -36,7 +36,7 @@ import {
 } from '../api/suggestions';
 import { getGamePlayers } from '../api/gamePlayers';
 import { addEvidence } from '../api/patternEvidence';
-import { buildSlip, isStar, legKey, legReasons, lineLegResult } from '../api/parlay';
+import { legKey, legReasons, lineLegResult, modelSlip } from '../api/parlay';
 import { loadParlaySet, setNote, withBookPrice } from '../api/parlaySets';
 import { canBet, legsOfGame, propLeg, tdLeg } from '../utils/parlayLegs';
 import Parlay, { FactRows, LegMiniBars } from './Parlay';
@@ -714,7 +714,7 @@ const PatternList = ({ lg, game, players, lineFor, tdPrice, linesReady, boxData,
   );
 };
 
-// ---------- PARLAY: STARS, ALL PLAYERS and USER ----------
+// ---------- PARLAY: MODEL and USER ----------
 
 const LEG_CORNER = { won: 'right', lost: 'wrong', dnp: 'dnp' };
 const LEG_WORD = { won: 'HIT', lost: 'MISSED', dnp: 'DID NOT PLAY' };
@@ -907,15 +907,19 @@ const HeldLegCard = ({ lg, game, leg, n, result, onRemove }) => {
 };
 
 const HELD_HINT =
-  'Your own parlay for this game. Hold any line in the game to add it: a price on a PLAYERS card, a CHARTS card, a STARS or ALL PLAYERS leg, a TD, a LINES pick. Hold it again to take it out.';
+  'Your own parlay for this game. Hold any line in the game to add it: a price on a PLAYERS card, a CHARTS card, a MODEL leg, a TD, a LINES pick. Hold it again to take it out.';
 
 const UserParlay = ({ lg, game, held, set, boxData, boxLoaded }) => {
   const { remove } = useParlay();
   // our chance for a leg the model weighed too (its likelier side)
-  const chances = useMemo(() => new Map((set?.legs || []).map((l) => [l.key, l.p])), [set]);
+  // (the same number too: a ladder's "15+" isn't the over 21.5)
+  const chances = useMemo(
+    () => new Map((set?.legs || []).map((l) => [`${legKey(l.playerId, l.statKey, l.side)}|${l.prop.atLeast ?? l.prop.line}`, l.p])),
+    [set],
+  );
   const legs = held.map((l) => {
     const b = l.bet;
-    const p = b && (b.kind === 'prop' || b.kind === 'td') ? chances.get(legKey(b.playerId, b.statKey, b.side)) : null;
+    const p = b && (b.kind === 'prop' || b.kind === 'td') ? chances.get(`${legKey(b.playerId, b.statKey, b.side)}|${b.atLeast ?? b.line}`) : null;
     return { ...l, key: l.id, price: l.odds ?? null, p: p ?? null };
   });
   if (!legs.length) return <div className="bet-message small">{HELD_HINT}</div>;
@@ -946,24 +950,20 @@ const UserParlay = ({ lg, game, held, set, boxData, boxLoaded }) => {
 
 // a stored set's slip as legs: both teams, the slip as it was made (what
 // everyone was shown); one team, made again from that team's legs
-export const slipLegsOf = (set, view, teamSide = 'all') => {
+export const slipLegsOf = (set, teamSide = 'all') => {
   if (!set) return [];
   const byKey = new Map(set.legs.map((l) => [l.key, l]));
-  const keys =
-    teamSide === 'all'
-      ? set.slips?.[view] || []
-      : buildSlip(set.legs.filter((l) => l.team === teamSide && (view === 'all' || isStar(l))));
+  const keys = teamSide === 'all' ? set.slips?.model || [] : modelSlip(set.legs.filter((l) => l.team === teamSide));
   return keys.map((k) => byKey.get(k)).filter(Boolean);
 };
 
-// PARLAY's three buttons (Dec 22): STARS (the default: each team's three
-// biggest names), ALL PLAYERS (everyone with a line), USER (the person's own)
+// PARLAY's two buttons (Dec 22): MODEL (the default: our 4 legs, the stars'
+// unless a lesser name's line is attractive), USER (the person's own)
 const PARLAY_VIEWS = [
-  { key: 'stars', label: 'STARS' },
-  { key: 'all', label: 'ALL PLAYERS' },
+  { key: 'model', label: 'MODEL' },
   { key: 'user', label: 'USER' },
 ];
-let lastParlayView = 'stars';
+let lastParlayView = 'model';
 
 const ParlayPicks = ({ lg, game, boxData, boxLoaded, teamSide }) => {
   const state = game.status?.state;
@@ -976,7 +976,7 @@ const ParlayPicks = ({ lg, game, boxData, boxLoaded, teamSide }) => {
   const { legs: allHeld } = useParlay();
   const held = useMemo(() => legsOfGame(allHeld, lg, game), [allHeld, lg, game]);
   const set = result.data;
-  const legs = useMemo(() => (view === 'user' ? [] : slipLegsOf(set, view, teamSide)), [set, view, teamSide]);
+  const legs = useMemo(() => (view === 'user' ? [] : slipLegsOf(set, teamSide)), [set, view, teamSide]);
   const resultOf = (leg) => legResult(leg, game, boxData, boxLoaded);
 
   let body;
@@ -987,14 +987,14 @@ const ParlayPicks = ({ lg, game, boxData, boxLoaded, teamSide }) => {
     body = (
       <div className="bet-message small">
         {state === 'pre'
-          ? "This game's parlays aren't made yet. They're made once for everyone, as soon as DraftKings has the game's player lines, then about daily, final 3 hours before the start."
+          ? "This game's parlay isn't made yet. It's made once for everyone, as soon as DraftKings has the game's player lines, then about daily, final 3 hours before the start."
           : 'No parlay was made for this game before it started.'}
       </div>
     );
   } else if (!legs.length) {
     body = (
       <div className="bet-message small">
-        No leg was likely enough when this game's parlays were made
+        No leg was likely enough when this game's parlay was made
         {state === 'pre' ? ' (DraftKings may not have its player lines yet)' : ''}.
       </div>
     );
@@ -1006,7 +1006,7 @@ const ParlayPicks = ({ lg, game, boxData, boxLoaded, teamSide }) => {
         result={resultOf}
         final={state === 'post'}
         live={state === 'in'}
-        label={view === 'stars' ? 'STARS PARLAY' : 'PARLAY'}
+        label="PARLAY"
         note={setNote(set, game)}
         madeBy={set}
         renderLeg={(leg, { n, open, toggle }) => (
@@ -1027,7 +1027,7 @@ const ParlayPicks = ({ lg, game, boxData, boxLoaded, teamSide }) => {
   }
   return (
     <div className="suggest-list parlay-list">
-      <div className="parlay-kinds parlay-views" role="tablist">
+      <div className="parlay-kinds parlay-views two" role="tablist">
         {PARLAY_VIEWS.map((v) => (
           <button
             key={v.key}
@@ -1058,12 +1058,11 @@ const RUN_NONE = {
 // SETTINGS > ALL GAMES > PARLAY (Dec 18; Dec 22: the 1.3 model): one 4-leg
 // parlay across every game shown (the day; the NFL: the week; FILTER
 // respected), one leg a game, from each game's stored legs (loadParlaySet),
-// STARS or ALL PLAYERS, made the same way as a game's (the 4 likeliest that
-// pay +300 or more, at least half overs). Read only; settled leg by leg as the games finish.
+// made the same way as a game's (modelSlip). Read only; settled leg by leg as
+// the games finish.
 const ALL_GAMES_LOOK = 60;
 
 export const AllGamesParlay = ({ lg, games }) => {
-  const [view, setView] = useState('stars');
   const gamesKey = games.map((g) => `${g.id}:${g.status?.state}`).join(',');
   const sets = useAsyncData(
     () => Promise.all(games.map((g) => loadParlaySet(lg, g).catch(() => null))),
@@ -1094,10 +1093,9 @@ export const AllGamesParlay = ({ lg, games }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sets.data]);
   const legs = useMemo(() => {
-    const pool = view === 'stars' ? tagged.filter(isStar) : tagged;
-    const byKey = new Map(pool.map((l) => [l.key, l]));
-    return buildSlip(pool, { perGame: true, look: ALL_GAMES_LOOK }).map((k) => byKey.get(k));
-  }, [tagged, view]);
+    const byKey = new Map(tagged.map((l) => [l.key, l]));
+    return modelSlip(tagged, { perGame: true, look: ALL_GAMES_LOOK }).map((k) => byKey.get(k));
+  }, [tagged]);
 
   if (!games.length) return <div className="bet-message small">No games shown.</div>;
   const count = (sets.data || []).filter(Boolean).length;
@@ -1116,7 +1114,7 @@ export const AllGamesParlay = ({ lg, games }) => {
         result={resultOf}
         final={states.every((st) => st === 'post')}
         live={states.some((st) => st === 'in')}
-        label={view === 'stars' ? 'STARS PARLAY' : 'PARLAY'}
+        label="PARLAY"
         note={`ONE LEG A GAME, FROM ${count} GAMES' PICKS · SAME FOR EVERYONE`}
         renderLeg={(leg, { n, open, toggle }) => {
           const game = byId.get(leg.gameId);
@@ -1139,23 +1137,7 @@ export const AllGamesParlay = ({ lg, games }) => {
     );
   }
   return (
-    <div className="suggest-list parlay-list all-games-parlay">
-      <div className="parlay-kinds parlay-views two" role="tablist">
-        {PARLAY_VIEWS.filter((v) => v.key !== 'user').map((v) => (
-          <button
-            key={v.key}
-            type="button"
-            role="tab"
-            aria-selected={view === v.key}
-            className={`parlay-kind ${view === v.key ? 'on' : ''}`}
-            onClick={() => setView(v.key)}
-          >
-            {v.label}
-          </button>
-        ))}
-      </div>
-      {body}
-    </div>
+    <div className="suggest-list parlay-list all-games-parlay">{body}</div>
   );
 };
 

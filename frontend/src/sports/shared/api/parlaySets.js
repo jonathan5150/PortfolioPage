@@ -1,24 +1,25 @@
 import { fetchJson } from './http';
 import { getGamePlayers } from './gamePlayers';
-import { PLAYER_STATS, getPlayerProps, getPregameProps, propFor } from './playerProps';
+import { PLAYER_STATS, getPlayerProps, getPregameProps, propFor, rungsFor } from './playerProps';
 import { getBookOdds, playerMarketsFor } from './sportsbookOdds';
 import { MODEL_VERSION, isOlderModel } from './modelVersion';
 import { NFL_TD } from './suggestions';
-import { SLIP, buildSlip, isStar, legReasons, rankParlayLegs } from './parlay';
+import { SLIP, legReasons, modelSlip, rankParlayLegs } from './parlay';
 
-// DATA > PARLAY's STARS and ALL PLAYERS slips, made once, centrally, for
-// everyone (Dec 18: two devices used to build different parlays from the
+// DATA > PARLAY's MODEL slip, made once, centrally, for everyone (Dec 18: two devices used to build different parlays from the
 // prices each had saved). The model-picks job (scripts/model-picks/
 // parlays.js) makes a game's set as soon as DraftKings has its lines, makes
 // it again about once a day (and once more in the last hours before the
-// lock), and never after LOCK_HOURS before the start. The set stores both
-// slips as they were made (slips.stars / slips.all), so a finished game's
-// parlays (and MODEL > PARLAY RESULTS) are what everyone was shown. Pages
-// read it at /api/parlays/<league>/<game id>.
+// lock), and never after LOCK_HOURS before the start. The set stores the
+// slip as it was made (slips.model), so a finished game's parlay (and MODEL >
+// PARLAY RESULTS) is what everyone was shown. Pages read it at
+// /api/parlays/<league>/<game id>.
 //
 // Version 2 (BETTING MODEL 1.3, Dec 22): player legs for everyone with a line
-// (each with his STARS rank) and the two slips; no game lines, no TD PARLAY
-// or LONGSHOTS. Version 1 sets aren't read any more.
+// (each with his star rank) and the slips; no game lines, no TD PARLAY or
+// LONGSHOTS. Version 1 sets aren't read any more. 1.3 stored two slips, STARS
+// and ALL PLAYERS; since 1.4 there's one, MODEL (modelSlip), and a 1.3 set's
+// STARS slip, the one it opened on, is read as its MODEL slip.
 
 export const PARLAY_SET_VERSION = 2;
 export const LOCK_HOURS = 3; // picks are final this long before the start
@@ -41,12 +42,8 @@ export const withBookPrice = (espn, bookOdds, p, s) => {
   return book.line === espn.line ? { ...espn, over: book.over, under: book.under } : espn;
 };
 
-// the two slips from a set's legs (or one team's): STARS from each team's
-// three biggest names, ALL PLAYERS from everyone
-export const slipsOf = (legs) => ({
-  stars: buildSlip(legs.filter(isStar)),
-  all: buildSlip(legs),
-});
+// the slip from a set's legs (or one team's)
+export const slipsOf = (legs) => ({ model: modelSlip(legs) });
 
 // ---------- making a set (the job) ----------
 
@@ -95,10 +92,10 @@ const slimProp = (prop) => ({
   ...(prop.assumed ? { assumed: true } : {}),
 });
 
-const LEGS_KEEP = 40; // the likeliest legs kept (a slip's are always kept)
+const LEGS_KEEP = 40; // the likeliest legs kept (a slip's and the stars' ladder rungs always are)
 
 // A game's set: { v, model, lg, gameId, start, madeAt, players, legs, slips:
-// { stars, all } (leg keys), lineCount, looked, noBook? }.
+// { model } (leg keys), lineCount, looked, noBook? }.
 export const makeParlaySet = async (lg, game, { now = Date.now() } = {}) => {
   const nfl = lg === 'nfl';
   const [players, props] = await Promise.all([
@@ -114,11 +111,20 @@ export const makeParlaySet = async (lg, game, { now = Date.now() } = {}) => {
   const lineFor = (p, s) => withBookPrice(propFor(props, p.id, s), bookOdds, p, s);
   const tdPrice = nfl && bookOdds ? (p) => playerMarketsFor(bookOdds, p.name)?.anytimeTd?.yes?.price ?? null : null;
   const ranked = players.length
-    ? await rankParlayLegs({ lg, game, players, lineFor, tdPrice, assumePrices: noBook })
+    ? await rankParlayLegs({
+        lg,
+        game,
+        players,
+        lineFor,
+        tdPrice,
+        assumePrices: noBook,
+        rungsOf: (p, s) => rungsFor(props, p.id, s),
+      })
     : { legs: [], lines: 0, looked: 0 };
   const slips = slipsOf(ranked.legs);
-  const inSlip = new Set([...slips.stars, ...slips.all]);
-  const kept = ranked.legs.filter((l, i) => i < LEGS_KEEP || inSlip.has(l.key));
+  const inSlip = new Set(slips.model);
+  const standard = new Set(ranked.legs.filter((l) => !l.rung).slice(0, LEGS_KEEP));
+  const kept = ranked.legs.filter((l) => l.rung || standard.has(l) || inSlip.has(l.key));
 
   // each player once, with his games (only the stats his legs read)
   const playerOut = {};
@@ -154,6 +160,7 @@ export const makeParlaySet = async (lg, game, { now = Date.now() } = {}) => {
     fair: l.fair ?? null,
     ev: l.ev ?? null,
     star: l.star,
+    ...(l.rung ? { rung: l.rung } : {}),
     rows: legReasons(l).rows,
   }));
   return {
@@ -172,20 +179,22 @@ export const makeParlaySet = async (lg, game, { now = Date.now() } = {}) => {
   };
 };
 
-// How full a set is: its player legs and the size of its two slips. A set is
-// thin when a slip has fewer than 4 legs or it was made without the NFL's
-// prices (noBook): the job makes it again every run until the lock, and the
-// page makes its own meanwhile.
-// counts: { props, stars, all, noBook } (the job reads them from the
-// database; setCounts from a set)
+// a stored set's slip (leg keys): MODEL, or a 1.3 set's STARS
+const slipKeys = (set) => set?.slips?.model || set?.slips?.stars || [];
+
+// How full a set is: its player legs and the size of its slip. A set is thin
+// when the slip has fewer than 4 legs or it was made without the NFL's prices
+// (noBook): the job makes it again every run until the lock, and the page
+// makes its own meanwhile.
+// counts: { props, model, noBook } (the job reads them from the database;
+// setCounts from a set)
 export const setCounts = (set) => ({
   props: (set?.legs || []).length,
-  stars: (set?.slips?.stars || []).length,
-  all: (set?.slips?.all || []).length,
+  model: slipKeys(set).length,
   noBook: Boolean(set?.noBook),
 });
-export const thinSet = (lg, c) => !c || c.all < SLIP.legs || c.stars < SLIP.legs || Boolean(c.noBook);
-// can it open full slips?
+export const thinSet = (lg, c) => !c || c.model < SLIP.legs || Boolean(c.noBook);
+// can it open a full slip?
 export const opensFull = (set) => Boolean(set) && !thinSet(set.lg, setCounts(set));
 // The job keeps the stored set rather than write a thinner new one (DraftKings
 // or SportsGameOdds had less this time): stored and made are counts.
@@ -238,7 +247,7 @@ export const hydrateParlaySet = (set) => {
       return { ...l, player, games: player.games || [], stat };
     })
     .filter(Boolean);
-  return { ...set, legs, slips: set.slips || { stars: [], all: [] } };
+  return { ...set, legs, slips: { model: slipKeys(set) } };
 };
 
 const SET_FRESH_MS = 2 * 60 * 1000;
@@ -248,7 +257,7 @@ const SET_FRESH_MS = 2 * 60 * 1000;
 const DEV_PREVIEW = process.env.NODE_ENV === 'development';
 const sets = new Map();
 // { set (hydrated) | null } for a game; null when none is stored. An
-// upcoming game whose stored set can't open full slips (made before
+// upcoming game whose stored set can't open a full slip (made before
 // DraftKings posted most of its lines, or without the NFL's prices) gets one
 // made on the device until the job's next run, kept when it's fuller
 // (marked `local`).

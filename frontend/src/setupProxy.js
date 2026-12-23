@@ -131,9 +131,10 @@ const tripsApi = (req, res) => {
 };
 
 // Model picks and results (/api/model-picks, /api/model-results): read from a
-// deployed copy of the site, whose database the hourly job fills (the test
-// site by default; MODEL_API in .env.development.local picks another).
-const MODEL_API = process.env.MODEL_API || 'https://test.jonathanrainey.dev';
+// deployed copy of the site, whose database the hourly job fills: the live
+// site (since Dec 22; the test site's code, and so its picks, stopped at model
+// 1.0). MODEL_API in .env.development.local picks another.
+const MODEL_API = process.env.MODEL_API || 'https://jonathanrainey.dev';
 const modelApi = (prefix, base = MODEL_API) => (req, res) => {
   const target = new URL(`/api/${prefix}${req.url}`, base);
   const client = target.protocol === 'https:' ? https : http;
@@ -184,7 +185,7 @@ const liveBuildInfo = (req, res) => {
 module.exports = function setupProxy(app) {
   app.get('/build-info.json', liveBuildInfo);
   app.use('/api/model-picks', modelApi('model-picks'));
-  // PARLAY's STARS / ALL PLAYERS: the live site's (one set for everyone,
+  // PARLAY's MODEL slip: the live site's (one set for everyone,
   // made by the model-picks job into the live database), so the dev server
   // shows the same picks as the live site
   app.use('/api/parlays', modelApi('parlays', LIVE_SITE));

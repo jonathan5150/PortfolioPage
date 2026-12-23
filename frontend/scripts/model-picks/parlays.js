@@ -1,6 +1,6 @@
 // Bundled with entry.js and run by run.js --parlays (the hourly job, live
 // database only): makes each upcoming NFL / NBA / MLB / NHL game's PARLAY
-// (STARS and ALL PLAYERS) once for everyone (src/sports/shared/api/
+// (MODEL) once for everyone (src/sports/shared/api/
 // parlaySets.js) into D1 (migrations/0006_parlay_sets.sql; the table is
 // created here too). A game gets its first set as soon as it's within
 // HORIZON_HOURS of the start, a new one about once a day and once more in
@@ -57,7 +57,7 @@ export const recordParlays = async ({ db = null, leagues = PARLAY_LEAGUES, deadl
         // eslint-disable-next-line no-await-in-loop
         const rows = await db.query(
           `SELECT game_id, made_at, json_array_length(data, '$.legs') AS props,
-             json_array_length(data, '$.slips.stars') AS stars, json_array_length(data, '$.slips.all') AS all_legs,
+             COALESCE(json_array_length(data, '$.slips.model'), json_array_length(data, '$.slips.stars')) AS slip,
              json_extract(data, '$.noBook') AS no_book, json_extract(data, '$.model') AS model
            FROM parlay_sets WHERE league = ? AND game_id IN (${games.map(() => '?').join(', ')})`,
           [lg, ...games.map((g) => String(g.id))],
@@ -65,8 +65,7 @@ export const recordParlays = async ({ db = null, leagues = PARLAY_LEAGUES, deadl
         rows.forEach((r) => {
           const counts = {
             props: Number(r.props) || 0,
-            stars: Number(r.stars) || 0,
-            all: Number(r.all_legs) || 0,
+            model: Number(r.slip) || 0,
             noBook: Boolean(Number(r.no_book)),
           };
           stored.set(String(r.game_id), {
@@ -118,7 +117,7 @@ export const recordParlays = async ({ db = null, leagues = PARLAY_LEAGUES, deadl
           }
           totals.made += 1;
           log(
-            `${lg} ${game.id}: ${set.legs.length} player legs, STARS ${set.slips.stars.length} / ALL PLAYERS ${set.slips.all.length} legs (${Math.round(data.length / 1024)} KB)`,
+            `${lg} ${game.id}: ${set.legs.length} player legs, MODEL slip ${set.slips.model.length} legs (${Math.round(data.length / 1024)} KB)`,
           );
         } catch (error) {
           totals.failed += 1;

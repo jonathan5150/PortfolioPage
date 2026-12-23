@@ -6682,7 +6682,7 @@ html[data-font] body .nfl-data-container .setting-font-icon {
   color: #5fd38a;
 }
 
-/* ---------- DATA > PARLAY (Dec 17; STARS / ALL PLAYERS / USER since Dec 22) ---------- */
+/* ---------- DATA > PARLAY (Dec 17; MODEL / USER since Dec 22) ---------- */
 
 .nfl-data-container .parlay {
   display: flex;
@@ -7357,7 +7357,7 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
 
 /* ---------- PARLAY's leg types, card sizes, note (Dec 18) ---------- */
 
-/* STARS / ALL PLAYERS / USER (ALL GAMES: STARS / ALL PLAYERS): the lit one is open */
+/* MODEL / USER: the lit one is open */
 .nfl-data-container .parlay-kinds {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -7569,10 +7569,10 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
   border-color: rgba(var(--accent-rgb), 0.7);
 }
 
-/* the game, then its STARS and ALL slips: price and result */
+/* the game, then its slip: price and result */
 .parlay-results-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
   width: 100%;
@@ -7607,7 +7607,6 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
 }
 
 .parlay-results-none {
-  grid-column: 2 / 4;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -7615,11 +7614,11 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
 }
 
 .parlay-results-slip {
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 4px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   align-items: baseline;
-  min-width: 82px;
+  min-width: 96px;
   padding: 3px 6px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 5px;
@@ -7627,18 +7626,8 @@ html[data-tie-dye] .nfl-data-container .pinned-header .nfl-title::before {
   font-weight: 800;
 }
 
-.parlay-results-kind {
-  font-size: 8px;
-  letter-spacing: 0.08em;
-  color: rgb(var(--accent-rgb));
-}
-
-.parlay-results-odds {
-  text-align: right;
-}
 
 .parlay-results-status {
-  grid-column: 1 / 3;
   font-size: 8.5px;
   letter-spacing: 0.08em;
   color: rgba(255, 255, 255, 0.6);

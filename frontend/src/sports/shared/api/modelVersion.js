@@ -12,7 +12,7 @@
 // the whole season should be picked and graded again under new rules: that
 // throws the stored picks away.)
 
-export const MODEL_VERSION = '1.3';
+export const MODEL_VERSION = '1.4';
 
 export const MODEL_HISTORY = [
   {
@@ -45,6 +45,16 @@ export const MODEL_HISTORY = [
       'backtest of every stored DraftKings line (the NHL\'s short prices, two-season hit rates, the NFL\'s last 10); ' +
       'no DUE push, no +1000 target. Two slips, STARS and ALL PLAYERS: the 4 likeliest legs that still pay +300, ' +
       'at least half of them overs. TD PARLAY and LONGSHOTS are gone; USER keeps a person\'s own parlay.',
+  },
+  {
+    version: '1.4',
+    from: '2026-12-22',
+    what:
+      'The NBA total takes our side of the opening total, from scoring ratings with shooting luck taken out (8+ points ' +
+      'off is the strong spot: 61% over 532 games), instead of always the under. PARLAY has one slip, MODEL: the ' +
+      'stars\' likeliest legs, with one lesser name at most and only when his line is better value than any star\'s; ' +
+      'NBA stars\' legs can come from DraftKings\' ladders ("15+ points"), so a slip lands near +300 and hits about 21% ' +
+      'instead of 12%.',
   },
 ];
 

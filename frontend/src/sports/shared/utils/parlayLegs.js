@@ -77,7 +77,8 @@ export const propLeg = (lg, game, player, stat, prop, side = 'over') => {
     atLeast !== null ? (side === 'over' ? `${atLeast}+` : `Under ${atLeast}`) : `${side === 'over' ? 'Over' : 'Under'} ${lineText(line)}`;
   const market = `${lg}:${game.id}:prop:${player.id}:${stat.key}`;
   return {
-    id: `${market}:${side}`,
+    // (a ladder's "15+" is its own leg, though it replaces the over: one market)
+    id: `${market}:${side}${atLeast !== null ? `:${atLeast}+` : ''}`,
     market,
     gameId: `${lg}:${game.id}`,
     matchup: matchupOf(lg, game),

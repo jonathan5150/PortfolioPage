@@ -131,15 +131,24 @@ describe('league picks (NBA / MLB / NHL)', () => {
     expect(opener.spread).toMatchObject({ side: 'away', headline: 'BUCKS -1.5', atOpen: true });
   });
 
-  it('NBA totals: always the under, a lean, wherever the total opened', () => {
-    const moved = (openLine) => ({ ...odds, total: { ...odds.total, openLine } });
-    const pick = (o, rest, extra = {}) => buildLeaguePicks({ lg: 'nba', game: game(), odds: { ...o, ...extra }, predictor: null, rest }).total;
-    const close = { home: { ...odds.home, moneyLine: -130 }, away: { ...odds.away, moneyLine: 110 } };
-    [
-      pick(moved(219.5), { home: 2, away: 1 }),
-      pick(moved(223.5), { home: 1, away: 1 }, close),
-      pick(moved(221.5), { home: 3, away: 1 }),
-    ].forEach((t) => expect(t).toMatchObject({ side: 'under', bet: false, atOpen: false, headline: 'UNDER 221.5' }));
+  it('NBA totals: our side of the opening total, a bet at 8+ points; early in the season the under', () => {
+    const moved = (openLine) => ({ ...odds, total: { ...odds.total, openLine, openOverOdds: -105, openUnderOdds: -115 } });
+    const pick = (total, o = moved(219.5), games = 12) =>
+      buildLeaguePicks({ lg: 'nba', game: game(), odds: o, predictor: null, scoring: { total, homeGames: games, awayGames: 12 } }).total;
+    // measured from the opener (219.5), not the line now (221.5)
+    expect(pick(227.6)).toMatchObject({ side: 'over', bet: true, atOpen: true, headline: 'OVER 219.5', odds: '-105' });
+    expect(pick(227.4)).toMatchObject({ side: 'over', bet: false, atOpen: true });
+    expect(pick(210)).toMatchObject({ side: 'under', bet: true, headline: 'UNDER 219.5', odds: '-115' });
+    // how far it's worth taking: 2 points worse than the opener
+    expect(pick(230).summary).toContain("worth it to 221.5");
+    expect(pick(208).summary).toContain("worth it to 217.5");
+    // no opener kept: never a bet
+    expect(pick(235, odds)).toMatchObject({ side: 'over', bet: false, atOpen: false, headline: 'OVER 221.5' });
+    // a team under 10 games in: the under, a lean, whatever our number says
+    expect(pick(235, moved(219.5), 9)).toMatchObject({ side: 'under', bet: false, headline: 'UNDER 219.5' });
+    // graded at the opener: 108-112 = 220, over 219.5
+    const over = buildLeaguePicks({ lg: 'nba', game: game(), odds: moved(219.5), predictor: null, scoring: { total: 230, homeGames: 12, awayGames: 12 } });
+    expect(linePickBets(over, game('post', 108, 112), moved(219.5)).find((t) => t.key === 'total')).toMatchObject({ label: 'OVER 219.5', price: -105, result: 'W', bet: true });
     // graded like any pick (108-112 = 220, under 221.5)
     const tickets = linePickBets(
       buildLeaguePicks({ lg: 'nba', game: game(), odds: moved(221.5), predictor: null }),

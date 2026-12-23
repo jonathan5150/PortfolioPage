@@ -4,11 +4,14 @@ import {
   buildSlip,
   decimalOdds,
   isUnderLeg,
+  attractiveLegs,
   legChance,
   legReasons,
   lineLegResult,
+  modelSlip,
   nflConflict,
   parlaySummary,
+  rungChance,
   sameStatClash,
   seasonOf,
   sideRates,
@@ -19,7 +22,7 @@ import {
   tdAngles,
   tooManyUnders,
 } from './parlay';
-import { keepStored, opensFull, setCounts, slipsOf, thinSet, wantsSet } from './parlaySets';
+import { hydrateParlaySet, keepStored, opensFull, setCounts, slipsOf, thinSet, wantsSet } from './parlaySets';
 import { pregameFromItems } from './playerProps';
 
 // a leg: key, team, price, our chance, the rest
@@ -204,6 +207,24 @@ describe('parlay', () => {
     expect(buildSlip(games, { perGame: true }).sort()).toEqual(['w1', 'x1', 'y1', 'z1']);
   });
 
+  test("ladder rungs: a chance from the price alone, and slips that land near +300 instead of far past it", () => {
+    // DraftKings' cut out: -240 says 70.6%, really about 68%; long rungs lose far more
+    expect(rungChance(-240)).toBeGreaterThan(0.66);
+    expect(rungChance(-240)).toBeLessThan(0.7);
+    expect(rungChance(100)).toBeLessThan(0.48);
+    const main = ['a', 'b', 'c', 'd', 'e'].map((k, i) => L(k, i % 2 ? 'home' : 'away', -115, 0.51, { star: 1, statKey: `s${i}`, side: 'over' }));
+    const rungs = main.map((l) => ({ ...l, key: `${l.key}+`, price: -240, p: rungChance(-240), rung: 15 }));
+    const all = [...main, ...rungs];
+    const slip = legsOf(modelSlip(all), all);
+    expect(slip.every((l) => l.rung)).toBe(true);
+    expect(slipDecimal(slip)).toBeGreaterThanOrEqual(4);
+    expect(slipDecimal(slip)).toBeLessThan(4.2);
+    // lots of shorter prices don't push the floor out of reach
+    const short = Array.from({ length: 40 }, (_, i) => L(`z${i}`, 'home', -500, 0.82, { star: 1, statKey: `t${i}`, side: 'over' }));
+    const pool = [...short, ...rungs, ...main.map((l) => ({ ...l, price: 100, p: 0.47 }))];
+    expect(slipDecimal(legsOf(buildSlip(pool), pool))).toBeGreaterThanOrEqual(4);
+  });
+
   test('at least half of a slip is overs (a TD or 1+ leg counts as one)', () => {
     const U = (key, p) => L(key, 'home', -200, p, { side: 'under', statKey: `u${key}` });
     const O = (key, p, extra = {}) => L(key, 'away', -150, p, { side: 'over', statKey: `o${key}`, ...extra });
@@ -317,39 +338,52 @@ describe('parlay', () => {
     expect(wantsSet('nba', { ...game(2), status: { state: 'in' } }, { madeAt: made(1).madeAt }, now)).toBe(false);
   });
 
-  test('a set keeps both slips; STARS only from the three biggest names a team', () => {
-    const legs = [
-      L('s1', 'home', -200, 0.66, { star: 1 }),
-      L('bench', 'home', -400, 0.8, { star: 7 }),
-      L('s2', 'home', -150, 0.6, { star: 2 }),
-      L('s3', 'away', -150, 0.59, { star: 1 }),
-      L('s4', 'away', -150, 0.58, { star: 3 }),
-      L('role', 'away', -300, 0.75, { star: 5 }),
+  test('the MODEL slip: the stars, and one lesser name at most on an attractive line', () => {
+    const V = (key, team, price, p, star) => L(key, team, price, p, { star, ev: p * decimalOdds(price) - 1 });
+    const stars = [
+      V('s1', 'home', -200, 0.64, 1), // -4%
+      V('s2', 'home', -150, 0.57, 2), // -5%
+      V('s3', 'away', -150, 0.57, 1),
+      V('s4', 'away', -150, 0.56, 3),
     ];
-    const slips = slipsOf(legs);
-    expect([...slips.stars].sort()).toEqual(['s1', 's2', 's3', 's4']);
-    expect(slips.all).toEqual(expect.arrayContaining(['bench', 'role']));
+    // likelier than the stars but no better value: not on the slip
+    const plain = [V('bench', 'home', -400, 0.76, 7), V('role', 'away', -300, 0.71, 5)];
+    expect(attractiveLegs([...stars, ...plain])).toEqual([]);
+    expect(slipsOf([...stars, ...plain]).model).toEqual(['s1', 's2', 's3', 's4']);
+    // worth more for the price than any star's line: on it, but only one of them
+    const good = [V('good1', 'home', -200, 0.68, 5), V('good2', 'away', -200, 0.67, 6)];
+    expect(attractiveLegs([...stars, ...good]).map((l) => l.key)).toEqual(['good1', 'good2']);
+    expect(modelSlip([...stars, ...good])).toEqual(['good1', 's1', 's2', 's3']);
+    // too few stars with lines: anyone, rather than a short slip
+    expect(modelSlip([...stars.slice(0, 2), ...plain]).sort()).toEqual(['bench', 'role', 's1', 's2']);
+    // across games a line is measured against its own game's stars
+    const other = V('x1', 'home', -110, 0.5, 1);
+    const lines = [...stars.map((l) => ({ ...l, gameId: 1 })), { ...good[0], gameId: 2 }, { ...other, gameId: 2 }];
+    expect(attractiveLegs(lines).map((l) => l.key)).toEqual(['good1']);
   });
 
   test('thin sets: made again, never written over a fuller one, and made on the page meanwhile', () => {
-    const set = (legs, stars, all, extra = {}) => ({
+    const set = (legs, slip, extra = {}) => ({
       lg: 'nba',
       legs: Array.from({ length: legs }, (_, i) => ({ key: `k${i}` })),
-      slips: { stars: Array.from({ length: stars }, (_, i) => `k${i}`), all: Array.from({ length: all }, (_, i) => `k${i}`) },
+      slips: { model: Array.from({ length: slip }, (_, i) => `k${i}`) },
       ...extra,
     });
-    const full = set(30, 4, 4);
-    const early = set(3, 2, 3);
+    const full = set(30, 4);
+    const early = set(3, 2);
     expect(thinSet('nba', setCounts(full))).toBe(false);
     expect(thinSet('nba', setCounts(early))).toBe(true);
-    expect(thinSet('nba', setCounts(set(30, 3, 4)))).toBe(true); // STARS short of 4
-    expect(thinSet('nfl', setCounts(set(30, 4, 4, { noBook: true })))).toBe(true); // no NFL prices
+    expect(thinSet('nba', setCounts(set(30, 3)))).toBe(true); // short of 4
+    expect(thinSet('nfl', setCounts(set(30, 4, { noBook: true })))).toBe(true); // no NFL prices
+    // a 1.3 set (STARS and ALL PLAYERS): its STARS slip is the MODEL slip
+    expect(setCounts({ legs: [], slips: { stars: ['a', 'b', 'c', 'd'], all: [] } }).model).toBe(4);
+    expect(hydrateParlaySet({ v: 2, lg: 'nba', legs: [], slips: { stars: ['a'], all: ['b'] } }).slips).toEqual({ model: ['a'] });
     // the job: a thin new set never replaces a full one, nor a thin one with more legs
     expect(keepStored('nba', setCounts(full), setCounts(early))).toBe(true);
     expect(keepStored('nba', setCounts(early), setCounts(full))).toBe(false);
-    expect(keepStored('nba', setCounts(set(9, 2, 3)), setCounts(early))).toBe(true);
+    expect(keepStored('nba', setCounts(set(9, 2)), setCounts(early))).toBe(true);
     expect(keepStored('nba', null, setCounts(early))).toBe(false);
-    // the page: can it open both slips?
+    // the page: can it open a full slip?
     expect(opensFull(full)).toBe(true);
     expect(opensFull(early)).toBe(false);
     expect(opensFull(null)).toBe(false);

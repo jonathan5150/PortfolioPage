@@ -115,16 +115,30 @@ const parseProbables = (competitor) =>
     })(),
   }))[0] || null;
 
+// an NBA team's 3-pointers and free throws in a finished game (the scoring
+// ratings take shooting luck out of the scores: nbaScoring.js), or null
+const parseShots = (competitor) => {
+  const at = (name) => num((competitor?.statistics || []).find((s) => s.name === name)?.displayValue);
+  const shots = {
+    tpm: at('threePointFieldGoalsMade'),
+    tpa: at('threePointFieldGoalsAttempted'),
+    ftm: at('freeThrowsMade'),
+    fta: at('freeThrowsAttempted'),
+  };
+  return shots.tpa && shots.fta && shots.tpm !== null && shots.ftm !== null ? shots : null;
+};
+
 export const parseLeagueScoreboard = (json, lg) => {
   const events = (json?.events || []).map((event) => {
     const game = parseEvent(event);
     const comp = event?.competitions?.[0] || {};
     const raw = (side) => (comp.competitors || []).find((c) => c.homeAway === side);
+    const shots = (side) => (lg === 'nba' && game.status.state === 'post' ? { shots: parseShots(raw(side)) } : {});
     return {
       ...game,
       league: lg,
-      away: tag(lg)(game.away && { ...game.away, probable: parseProbables(raw('away')) }),
-      home: tag(lg)(game.home && { ...game.home, probable: parseProbables(raw('home')) }),
+      away: tag(lg)(game.away && { ...game.away, ...shots('away'), probable: parseProbables(raw('away')) }),
+      home: tag(lg)(game.home && { ...game.home, ...shots('home'), probable: parseProbables(raw('home')) }),
       situation: game.status.state === 'in' ? parseLeagueSituation(comp.situation) : null,
       periodPrefix: comp.status?.periodPrefix || event?.status?.periodPrefix || '',
     };
@@ -156,6 +170,7 @@ const compactSide = (c) =>
   c && {
     teamId: c.teamId,
     score: c.score,
+    ...(c.shots ? { shots: c.shots } : {}),
     winner: c.winner,
     team: c.team && {
       id: c.team.id,
@@ -175,7 +190,8 @@ const compactGame = (g) => ({
   away: compactSide(g.away),
   home: compactSide(g.home),
 });
-const dayStore = (lg) => `${lg}Days:v2`;
+// (the NBA's v3 has each team's shots)
+const dayStore = (lg) => `${lg}Days:${lg === 'nba' ? 'v3' : 'v2'}`;
 export const getDayGames = async (lg, key) => {
   const saved = readPreference(dayStore(lg), {});
   if (saved[key]) return saved[key];

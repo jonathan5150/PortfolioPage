@@ -89,9 +89,19 @@ export const propOfPairs = (pairs) => {
     // a yes/no "to score" market: an over half a point (1+ on the chart)
     return { line: 0.5, atLeast: 1, over: list[0].price, under: null, ...opening };
   }
-  // milestones: the lowest target, as an over just under it
-  const lowest = list.filter((x) => x.target !== null).sort((a, b) => a.target - b.target)[0];
-  return { line: lowest.target - 0.5, atLeast: lowest.target, over: lowest.price, under: null, milestone: true, ...opening };
+  // milestones: the lowest target, as an over just under it; rungs: all of
+  // them, [[target, price], ...] from the lowest (rungsFor)
+  const ladder = list.filter((x) => x.target !== null).sort((a, b) => a.target - b.target);
+  const [lowest] = ladder;
+  return {
+    line: lowest.target - 0.5,
+    atLeast: lowest.target,
+    over: lowest.price,
+    under: null,
+    milestone: true,
+    ...(ladder.length > 1 ? { rungs: ladder.map((x) => [x.target, x.price]) } : {}),
+    ...opening,
+  };
 };
 
 // one athlete's stored lines ({ typeId: pairs }) -> { typeId: prop }, the
@@ -238,14 +248,14 @@ const GOALIE = /^G$/;
 // which ESPN doesn't give for the NFL)
 export const PLAYER_STATS = {
   nba: [
-    { key: 'pts', label: 'POINTS', props: ['1'], value: sum('points') },
-    { key: 'reb', label: 'REBOUNDS', props: ['3'], value: sum('totalRebounds') },
-    { key: 'ast', label: 'ASSISTS', props: ['2'], value: sum('assists') },
-    { key: '3pm', label: '3-POINTERS MADE', props: ['4'], value: sum('threePointFieldGoalsMade') },
-    { key: 'pra', label: 'PTS + REB + AST', props: ['90'], value: sum('points', 'totalRebounds', 'assists') },
-    { key: 'pr', label: 'PTS + REB', props: ['88'], value: sum('points', 'totalRebounds') },
-    { key: 'pa', label: 'PTS + AST', props: ['87'], value: sum('points', 'assists') },
-    { key: 'ra', label: 'REB + AST', props: ['89'], value: sum('totalRebounds', 'assists') },
+    { key: 'pts', label: 'POINTS', props: ['1'], ladder: '218', value: sum('points') },
+    { key: 'reb', label: 'REBOUNDS', props: ['3'], ladder: '220', value: sum('totalRebounds') },
+    { key: 'ast', label: 'ASSISTS', props: ['2'], ladder: '219', value: sum('assists') },
+    { key: '3pm', label: '3-POINTERS MADE', props: ['4'], ladder: '221', value: sum('threePointFieldGoalsMade') },
+    { key: 'pra', label: 'PTS + REB + AST', props: ['90'], ladder: '225', value: sum('points', 'totalRebounds', 'assists') },
+    { key: 'pr', label: 'PTS + REB', props: ['88'], ladder: '227', value: sum('points', 'totalRebounds') },
+    { key: 'pa', label: 'PTS + AST', props: ['87'], ladder: '226', value: sum('points', 'assists') },
+    { key: 'ra', label: 'REB + AST', props: ['89'], ladder: '327', value: sum('totalRebounds', 'assists') },
     { key: 'stl', label: 'STEALS', props: [], value: sum('steals') },
     { key: 'blk', label: 'BLOCKS', props: [], value: sum('blocks') },
   ],
@@ -392,6 +402,10 @@ export const propFor = (props, playerId, stat) => {
   const type = stat.props.find((t) => mine[t]);
   return type ? mine[type] : null;
 };
+
+// DraftKings' ladder for a player's stat ("10+ points", "15+", ...): [[target,
+// price], ...], or [] (the NBA; a stat's `ladder` is its ESPN type id)
+export const rungsFor = (props, playerId, stat) => (stat?.ladder && props?.[playerId]?.[stat.ladder]?.rungs) || [];
 
 // ---------- recent games ----------
 

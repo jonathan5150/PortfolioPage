@@ -8,7 +8,7 @@ import PlayerStatsPanel from './PlayerStatsPanel';
 import ParlayResults from './ParlayResults';
 import { hydrateParlaySet } from '../api/parlaySets';
 
-// DATA > PARLAY's STARS / ALL PLAYERS / USER and MODEL > PARLAY RESULTS on a
+// DATA > PARLAY's MODEL / USER and MODEL > PARLAY RESULTS on a
 // made-up NBA game, with every request stubbed
 
 const game = {
@@ -43,10 +43,11 @@ const rawLeg = (playerId, statKey, side, line, price, p, star) => ({
   star,
   rows: [{ cat: 'SEASON', text: 'Over in 8 of 10', tone: 'for' }],
 });
-const setFor = (g) =>
+const SLIP_KEYS = ['3|ast|over', '1|pts|over', '2|reb|under', '5|reb|over'];
+const setFor = (g, slip = SLIP_KEYS) =>
   hydrateParlaySet({
     v: 2,
-    model: '1.3',
+    model: '1.4',
     lg: 'nba',
     gameId: g.id,
     madeAt: '2026-12-22T12:00:00Z',
@@ -58,7 +59,7 @@ const setFor = (g) =>
       rawLeg('4', 'pts', 'under', 12.5, -200, 0.66, 4),
       rawLeg('5', 'reb', 'over', 4.5, -130, 0.56, 3),
     ],
-    slips: { stars: ['3|ast|over', '1|pts|over', '2|reb|under', '5|reb|over'], all: ['4|pts|under', '3|ast|over', '1|pts|over', '2|reb|under'] },
+    slips: { model: slip },
   });
 
 jest.mock('../api/parlaySets', () => {
@@ -103,22 +104,18 @@ const openParlay = async () => {
     </div>,
   );
   fireEvent.click(screen.getByRole('tab', { name: /PARLAY/ }));
-  // (the last view picked comes back while the page is open: STARS here)
-  fireEvent.click(screen.getByRole('tab', { name: 'STARS' }));
-  await screen.findByText('4-LEG STARS PARLAY');
+  // (the last view picked comes back while the page is open: MODEL here)
+  fireEvent.click(screen.getByRole('tab', { name: 'MODEL' }));
+  await screen.findByText('4-LEG PARLAY');
 };
 
 describe('DATA > PARLAY', () => {
-  test('STARS by default, ALL PLAYERS from everyone, USER empty until a hold', async () => {
+  test('two tabs: MODEL by default, USER empty until a hold', async () => {
     await openParlay();
-    const views = screen.getAllByRole('tab').filter((t) => ['STARS', 'ALL PLAYERS', 'USER'].includes(t.textContent));
-    expect(views.map((t) => t.textContent)).toEqual(['STARS', 'ALL PLAYERS', 'USER']);
-    expect(screen.queryByText('OVERS')).toBeNull();
+    const views = screen.getAllByRole('tab').filter((t) => ['MODEL', 'STARS', 'ALL PLAYERS', 'USER'].includes(t.textContent));
+    expect(views.map((t) => t.textContent)).toEqual(['MODEL', 'USER']);
     expect(screen.getByText('Road Star')).toBeInTheDocument();
     expect(screen.queryByText('Bench Guy')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'ALL PLAYERS' }));
-    expect(screen.getByText('4-LEG PARLAY')).toBeInTheDocument();
-    expect(screen.getByText('Bench Guy')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'USER' }));
     expect(screen.getByText(/Hold any line in the game to add it/)).toBeInTheDocument();
   });
@@ -145,7 +142,7 @@ describe('DATA > PARLAY', () => {
       expect(screen.getAllByText('Road Star').length).toBeGreaterThan(0);
       // the floating slip has it too
       expect(screen.getByText('1 leg')).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('tab', { name: 'STARS' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'MODEL' }));
       hold();
       expect(card().className).not.toMatch(/selected/);
       expect(within(screen.getByRole('tab', { name: /USER/ })).queryByText('1')).toBeNull();
@@ -156,7 +153,11 @@ describe('DATA > PARLAY', () => {
 });
 
 describe('MODEL > PARLAY RESULTS', () => {
-  test("each game's two slips and the record once they're settled", async () => {
+  test("each game's slip and the record once they're settled", async () => {
+    const won = { ...final, id: '403' };
+    loadParlaySet.mockImplementation((lg, g) =>
+      Promise.resolve(setFor(g, g.id === '403' ? ['4|pts|under', '3|ast|over', '1|pts|over', '2|reb|under'] : SLIP_KEYS)),
+    );
     getGameStats.mockImplementation(() =>
       Promise.resolve({
         1: { points: 25, rebounds: 5, assists: 4 },
@@ -168,16 +169,15 @@ describe('MODEL > PARLAY RESULTS', () => {
     );
     render(
       <div className="nfl-data-container">
-        <ParlayResults lg="nba" games={[game, final]} stake={100} />
+        <ParlayResults lg="nba" games={[game, final, won]} stake={100} />
       </div>,
     );
     fireEvent.click(screen.getByRole('button', { name: /PARLAY RESULTS/ }));
-    // the finished game: STARS lost (Role Man's rebounds), ALL PLAYERS won
+    // one finished game's slip lost (Role Man's rebounds), the other's won
     await screen.findByText('LOST');
     expect(screen.getByText('WON')).toBeInTheDocument();
-    const rows = screen.getAllByText(/^(STARS|ALL PLAYERS)$/).map((el) => el.closest('.prediction-record-row'));
-    expect(within(rows[0]).getByText('0-1')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('1-0')).toBeInTheDocument();
+    const row = screen.getByText('PARLAYS').closest('.prediction-record-row');
+    expect(within(row).getByText('1-1')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: /DET @ OKC/ })[1]);
     expect(screen.getAllByText('✕').length).toBeGreaterThan(0);
   });
