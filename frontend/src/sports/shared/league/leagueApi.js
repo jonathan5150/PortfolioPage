@@ -247,6 +247,24 @@ export const getSeasonFinished = async (lg, { fromDay = null } = {}) => {
     .filter((g) => g.status.state === 'post' && isPlayed(g) && g.seasonType !== 1 && !seen.has(g.id) && seen.add(g.id));
 };
 
+// The season just finished, in an offseason (ESPN's own list has already moved
+// on to the next one, with nothing played): its finished games by date, from
+// the last 330 days of scoreboards. Slow, so only the picks job uses it.
+export const getLastSeasonFinished = async (lg) => {
+  const keys = [];
+  const d = new Date();
+  d.setDate(d.getDate() - 330);
+  for (; d <= new Date(); d.setDate(d.getDate() + 1)) keys.push(dayKey(d));
+  const days = await runWithConcurrency(
+    keys.map((k) => () => getDayGames(lg, k)),
+    4,
+  );
+  const seen = new Set();
+  return days
+    .flatMap((r) => (r.ok ? r.value : []))
+    .filter((g) => g.status?.state === 'post' && isPlayed(g) && g.seasonType !== 1 && !seen.has(g.id) && seen.add(g.id));
+};
+
 // ESPN's game days of the current season (YYYYMMDD, sorted), including ones
 // still to come. In an offseason it's the next season's schedule.
 // eslint-disable-next-line no-use-before-define

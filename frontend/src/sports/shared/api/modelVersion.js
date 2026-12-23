@@ -8,9 +8,9 @@
 // versions existed have no stamp: they're 1.0.
 //
 // When how picks or parlays are made changes, bump MODEL_VERSION and add a
-// line to MODEL_HISTORY. (GRADES_KEYS in modelGrading.js is only bumped when
-// the whole season should be picked and graded again under new rules: that
-// throws the stored picks away.)
+// line to MODEL_HISTORY. When the LINES picks change, bump GRADES_KEYS
+// (modelGrading.js) with it: Jonathan wants every past game graded with the
+// current model (Dec 24), and that regrades the season.
 
 export const MODEL_VERSION = '1.5';
 

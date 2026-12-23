@@ -3,7 +3,7 @@
 // (leaguePicks.js, model 1.5). The hourly job and the season replay
 // (scripts/backtest/season/replay.js) both build it here, so a pick made live
 // and the same pick replayed see the same numbers.
-import { getSeasonFinished } from './leagueApi';
+import { getLastSeasonFinished, getSeasonFinished } from './leagueApi';
 
 const HOUR = 3600 * 1000;
 // a game counts once it's over: it started at least this long before
@@ -79,11 +79,13 @@ export const formBefore = (lg, form, game) => {
   return { home, away, scoring: (home.scored + home.allowed + away.scored + away.allowed) / 2 };
 };
 
-// this season's form, loaded once a page (or a job run)
+// this season's form (in an offseason, the season just finished: regrading
+// MLB in December reads 2026's), loaded once a page or a job run
 const loads = {};
 export const loadTeamForm = (lg) => {
   if (!loads[lg]) {
     loads[lg] = getSeasonFinished(lg)
+      .then((games) => (games.length ? games : getLastSeasonFinished(lg)))
       .then(buildForm)
       .catch((error) => {
         delete loads[lg];

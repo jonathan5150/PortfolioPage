@@ -7,7 +7,6 @@ import { graderFor, seasonLoaderFor } from '../api/modelGrading';
 import { runWithConcurrency } from '../api/http';
 import { betReturn } from '../api/picks';
 import { fmtOdds } from '../api/betting';
-import SeasonReplay from './SeasonReplay';
 
 // How the pick engine did: moneyline, spread and over/under records for every
 // finished game shown (a week for the NFL, a day for the NBA / MLB), plus the
@@ -72,6 +71,27 @@ export const betDays = (finished, gradedById, filter, stake, minOdds) => {
 };
 
 export const pct = ({ W, L }) => (W + L ? `${Math.round((W / (W + L)) * 100)}%` : '—');
+
+// Past games are graded with today's model (modelGrading.js): the ones it
+// picked only after they were played (`late`) are never passed off as picks
+// made in advance. "MODEL 1.5" when one model made every pick, for the title:
+export const modelTitle = (grades) => {
+  const models = new Set(grades.map((g) => g.model || null));
+  const [model] = models;
+  return models.size === 1 && model ? `MODEL ${model} · ` : '';
+};
+// and the line under the numbers, while any of them hold such picks
+export const LateNote = ({ grades, games = 'games' }) => {
+  const late = grades.filter((g) => g.late && g.date);
+  if (!late.length) return null;
+  const last = late.reduce((a, g) => (g.date > a ? g.date : a), '');
+  const day = new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return (
+    <div className="season-precomputed">
+      Model {late[0].model} picked {late.length === grades.length ? `these ${games}` : `${games} through ${day}`} after the fact.
+    </div>
+  );
+};
 
 // ---------- season to date ----------
 
@@ -144,7 +164,7 @@ const useSeasonGrades = (loadSeason, gradeGame) => {
 };
 
 // The model's season record and flat-bet profit for each market, at `stake`.
-const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, lg }) => {
+const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets }) => {
   const { grades, done, total, error, lastSeason } = useSeasonGrades(loadSeason, gradeGame);
   if (error && !grades) return <div className="prediction-record-loading">Couldn't load the season's games.</div>;
   if (!grades) {
@@ -177,7 +197,9 @@ const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, 
   return (
     <div className="season-totals">
       <div className="prediction-record-title">
-        {lastSeason ? 'LAST SEASON' : 'AS PICKED'} · {grades.length} GAMES
+        {lastSeason ? 'LAST SEASON · ' : ''}
+        {modelTitle(grades)}
+        {grades.length} GAMES
       </div>
       {/* the TOTAL / MONEYLINE / SPREAD / O/U buttons pick which lines show */}
       {(filter === 'all'
@@ -196,8 +218,7 @@ const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, 
         </div>
       ))}
       <SkippedNote minOdds={minOdds} skipped={skipped} />
-      <div className="season-precomputed">Graded on the site's server once each game is final, updated hourly.</div>
-      <SeasonReplay lg={lg} markets={markets} stake={stake} filter={filter} minOdds={minOdds} />
+      <LateNote grades={grades} />
     </div>
   );
 };
@@ -380,6 +401,7 @@ export const ModelResults = ({
               skipped={skipped}
               showTotal={false}
             />
+            <LateNote grades={graded.data} />
             {finished.length > graded.data.length && (
               <div className="model-filter-note">
                 {finished.length - graded.data.length} finished{' '}
@@ -398,7 +420,6 @@ export const ModelResults = ({
           loadSeason={loadSeason}
           gradeGame={gradeGame}
           markets={markets}
-          lg={lg}
         />
       </ModelSection>
       {/* PARLAY RESULTS (ParlayResults.js), before ABOUT THE MODEL */}

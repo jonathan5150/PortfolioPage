@@ -30,3 +30,6 @@ __pycache__/
 
 # Session notes (local only)
 notes/
+
+# a regrade made on this PC for the dev server (scripts/model-picks/run.js --preview)
+frontend/public/model-preview/

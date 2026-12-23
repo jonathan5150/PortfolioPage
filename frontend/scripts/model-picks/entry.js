@@ -7,17 +7,28 @@
 //   - not started: (re)make its picks and store them, unless they're frozen
 //   - started: freeze the stored picks (the last ones made before it started);
 //     a game it never saw before it started gets picks made now (from the
-//     closing lines) and frozen at once
+//     closing lines), marked `late` and frozen at once
 //   - final: grade the frozen picks and store the grade (once, forever)
+// That first run is how the season is regraded when the rules change: every
+// finished game is picked again by today's model, except those today's model
+// had already picked before they started (alreadyPicked).
 // db is { query(sql, params) -> rows } (D1's HTTP API, see run.js), or null
 // for a dry run that changes nothing.
 import './shim';
-import { GRADES_KEYS, makePicks, gradeFromPicks, espnSeasonGames, recentSeasonGames } from '../../src/sports/shared/api/modelGrading';
+import {
+  GRADES_KEYS,
+  PREVIOUS_KEYS,
+  makePicks,
+  gradeFromPicks,
+  espnSeasonGames,
+  recentSeasonGames,
+} from '../../src/sports/shared/api/modelGrading';
+import { MODEL_HISTORY, MODEL_VERSION, modelOf } from '../../src/sports/shared/api/modelVersion';
 import { getScoreboard } from '../../src/sports/shared/api/espnService';
 import { dayKey, getDayGames } from '../../src/sports/shared/league/leagueApi';
 import { currentCardFights, ufcYearFights } from '../../src/sports/ufc/api/ufcGrading';
 import { etDay } from '../../src/sports/ufc/api/ufcApi';
-import { runWithConcurrency } from '../../src/sports/shared/api/http';
+import { fetchJson, runWithConcurrency } from '../../src/sports/shared/api/http';
 
 const DAY = 24 * 3600 * 1000;
 const MAX_PARAMS = 100; // D1 takes up to 100 bound values in one statement
@@ -61,6 +72,34 @@ const seasonGames = async (lg) => {
   if (lg === 'ufc') return ufcYearFights();
   const games = await espnSeasonGames(lg);
   return games.length || lg === 'nfl' ? games : recentSeasonGames(lg);
+};
+
+// Regrading a season: the started games today's model had really picked before
+// they started, under the rules version before (read through the site, like
+// the grades): id -> { found, at, frozenAt }. They keep those picks. A failed
+// request throws, so the league waits for the next run instead of losing them.
+const CURRENT_SINCE = Date.parse(MODEL_HISTORY[MODEL_HISTORY.length - 1].from);
+const IDS_AT_ONCE = 50; // the most /api/model-picks takes
+export const alreadyPicked = async (lg, games) => {
+  const startOf = new Map(
+    games
+      .filter((g) => g.status?.state !== 'pre' && Date.parse(g.date) >= CURRENT_SINCE)
+      .map((g) => [String(g.id), Date.parse(g.date)]),
+  );
+  const ids = [...startOf.keys()];
+  const kept = new Map();
+  for (let i = 0; i < ids.length; i += IDS_AT_ONCE) {
+    const part = ids.slice(i, i + IDS_AT_ONCE).join(',');
+    // eslint-disable-next-line no-await-in-loop
+    const json = await fetchJson(`/api/model-picks/${lg}?key=${encodeURIComponent(PREVIOUS_KEYS[lg])}&ids=${part}`);
+    Object.entries(json?.picks || {}).forEach(([id, row]) => {
+      const mine = modelOf(row.picks) === MODEL_VERSION && !row.picks.late;
+      if (mine && row.updatedAt && row.updatedAt < startOf.get(id)) {
+        kept.set(id, { found: row.picks, at: row.updatedAt, frozenAt: row.frozenAt || null });
+      }
+    });
+  }
+  return kept;
 };
 
 // ---------- the database ----------
@@ -115,7 +154,8 @@ const store = (db, key, lg, dry) => ({
       );
     }
   },
-  // picks made after a game started (it was never seen before): stored frozen
+  // picks made after a game started (it was never seen before), or kept from
+  // the rules version before: stored frozen
   async insertFrozen(rows) {
     if (!db || dry) return;
     for (const part of chunks(rows, 7, 0, PICK_ROWS)) {
@@ -123,7 +163,7 @@ const store = (db, key, lg, dry) => ({
       await db.query(
         `INSERT INTO model_picks (grades_key, game_id, league, game_date, picks, updated_at, frozen_at) VALUES ${valuesOf(part, 7)}
          ON CONFLICT (grades_key, game_id) DO NOTHING`,
-        part.flatMap((r) => [key, r.id, lg, r.date, JSON.stringify(r.found), r.at, r.at]),
+        part.flatMap((r) => [key, r.id, lg, r.date, JSON.stringify(r.found), r.at, r.frozenAt || r.at]),
       );
     }
   },
@@ -170,10 +210,11 @@ export const runLeague = async (lg, { db = null, dry = false, backfill = false, 
   }
   const seen = new Set();
   games = games.filter((g) => g?.id && !seen.has(String(g.id)) && seen.add(String(g.id)));
+  const kept = firstRun ? await alreadyPicked(lg, games) : new Map();
 
   const now = Date.now();
   const open = []; // { id, date, found, at }
-  const lateFrozen = [];
+  const lateFrozen = []; // the same, and frozenAt
   const toFreeze = [];
   const toGrade = []; // games to grade
   const made = new Map(); // id -> found (made this run)
@@ -202,13 +243,22 @@ export const runLeague = async (lg, { db = null, dry = false, backfill = false, 
       // started (in progress or final)
       if (stored.get(id) === 'open') toFreeze.push(id);
       else if (!stored.has(id) && !graded.has(id)) {
-        const found = await makePicks(lg, game).catch(() => null);
+        const real = kept.get(id);
+        const found = real ? real.found : await makePicks(lg, game).catch(() => null);
         if (!found) {
           counts.noLines += 1;
           return;
         }
         made.set(id, found);
-        if (!found.noOdds) lateFrozen.push({ id, date: game.date || null, found, at: now });
+        if (!found.noOdds) {
+          lateFrozen.push({
+            id,
+            date: game.date || null,
+            found,
+            at: real ? real.at : now,
+            frozenAt: (real && real.frozenAt) || now,
+          });
+        }
       }
       if (state === 'post' && !graded.has(id)) toGrade.push(game);
     }),
@@ -237,12 +287,14 @@ export const runLeague = async (lg, { db = null, dry = false, backfill = false, 
     games: games.length,
     picksMade: counts.made,
     frozen: toFreeze.length + lateFrozen.length,
+    ...(firstRun ? { kept: kept.size } : {}),
     graded: grades.length,
     noLines: counts.noLines,
     outOfTime: skipped,
   };
   log(`${lg}: ${JSON.stringify(summary)}`);
-  return summary;
+  // (run.js --preview keeps the grades and the past games' picks)
+  return { ...summary, key, grades, past: lateFrozen };
 };
 
 export const LEAGUES = Object.keys(GRADES_KEYS);

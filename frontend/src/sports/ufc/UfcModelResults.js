@@ -4,6 +4,8 @@ import ModelSection from '../shared/components/ModelSection';
 import {
   betDays,
   countSkipped,
+  LateNote,
+  modelTitle,
   PeriodProfit,
   pct,
   signedMoney,
@@ -16,7 +18,6 @@ import { runWithConcurrency } from '../shared/api/http';
 import { betReturn } from '../shared/api/picks';
 import { etDay } from './api/ufcApi';
 import { MODEL_NOTES } from '../shared/components/modelNotes';
-import SeasonReplay from '../shared/components/SeasonReplay';
 
 // The UFC MODEL dropdown's results, laid out like the other sports':
 // THIS CARD'S RESULTS (the record, the card's profit and each bet), MONTH TO
@@ -101,13 +102,14 @@ const RecordRows = ({ rows }) => (
 );
 
 // MONTH TO DATE / YEAR TO DATE from the year's graded fights
-const PeriodTotals = ({ title, fights, settings, from = null }) => {
+const PeriodTotals = ({ fights, settings, from = null }) => {
   if (!fights) return <div className="prediction-record-loading">Loading the year's fights…</div>;
   const rows = records(fights, settings);
   return (
     <div className="season-totals">
       <div className="prediction-record-title">
-        {title} · {fights.length} FIGHTS
+        {modelTitle(fights)}
+        {fights.length} FIGHTS
       </div>
       {from ? <div className="model-filter-note">{from}</div> : null}
       {fights.length ? (
@@ -119,6 +121,7 @@ const PeriodTotals = ({ title, fights, settings, from = null }) => {
         minOdds={settings.minOdds}
         skipped={skippedIn(fights, settings.filter, settings.minOdds)}
       />
+      <LateNote grades={fights} games="fights" />
     </div>
   );
 };
@@ -156,11 +159,12 @@ const UfcModelResults = ({ event, stake, filter = 'all', minOdds = null }) => {
     return results.map((r) => (r.ok ? r.value : null)).filter((g) => g && g.date && !g.noOdds);
   }, []);
   const now = etDay(new Date().toISOString());
-  // ESPN keeps fight odds for about three months: say where the year's record starts
+  // the fighters' data already holds the results before its end date, and ESPN
+  // keeps fight odds for about three months: say where the year's record starts
   const first = year.data?.length ? year.data.map((g) => g.date).sort()[0] : null;
   const yearFrom =
     first && etDay(first).slice(4, 6) !== '01'
-      ? `From ${new Date(first).toLocaleDateString([], { month: 'short', day: 'numeric' })}: ESPN only keeps UFC odds for about three months, so earlier cards can't be graded. Every card from here on is kept.`
+      ? `From ${new Date(first).toLocaleDateString([], { month: 'short', day: 'numeric' })}: the model's fighter data already includes the results before that, so picking those cards now would be cheating.`
       : null;
   const month = year.data ? year.data.filter((g) => etDay(g.date).slice(0, 6) === now.slice(0, 6)) : null;
 
@@ -198,6 +202,7 @@ const UfcModelResults = ({ event, stake, filter = 'all', minOdds = null }) => {
               minOdds={minOdds}
               skipped={skippedIn(cardGrades, filter, minOdds)}
             />
+            <LateNote grades={cardGrades} games="fights" />
           </>
         )}
       </ModelSection>
@@ -205,17 +210,14 @@ const UfcModelResults = ({ event, stake, filter = 'all', minOdds = null }) => {
         {year.error && !year.data ? (
           <div className="prediction-record-loading">Couldn't load this year's fights.</div>
         ) : (
-          <PeriodTotals title="MONTH TO DATE" fights={month} settings={settings} />
+          <PeriodTotals fights={month} settings={settings} />
         )}
       </ModelSection>
       <ModelSection title="YEAR TO DATE">
         {year.error && !year.data ? (
           <div className="prediction-record-loading">Couldn't load this year's fights.</div>
         ) : (
-          <>
-            <PeriodTotals title="AS PICKED" fights={year.data} settings={settings} from={yearFrom} />
-            <SeasonReplay lg="ufc" markets={UFC_MARKETS} stake={stake} filter={filter} minOdds={minOdds} />
-          </>
+          <PeriodTotals fights={year.data} settings={settings} from={yearFrom} />
         )}
       </ModelSection>
       <ModelSection title="ABOUT THE MODEL">

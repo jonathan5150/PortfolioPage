@@ -285,7 +285,11 @@ const FightPanel = ({ eventId, fight, details }) => {
           )}
           {!picks && (
             <div className="bet-message small">
-              {modelPicks.loading ? 'Loading the picks…' : 'No picks yet: the server makes them hourly once odds are posted.'}
+              {modelPicks.loading
+                ? 'Loading the picks…'
+                : final
+                  ? 'No model pick for this fight.'
+                  : 'No picks yet: the server makes them hourly once odds are posted.'}
             </div>
           )}
           <PicksStamp found={found} />

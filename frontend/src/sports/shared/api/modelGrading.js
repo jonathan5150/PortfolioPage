@@ -9,6 +9,12 @@
 // sees the same picks and grades, and a frozen pick or a grade never changes.
 // The dev server alone falls back to making a game's picks itself when the
 // database has none yet, marked as a local preview.
+//
+// Past games show what TODAY'S model makes of them (Jonathan, Dec 24): when
+// the pick rules change, the whole season is picked and graded again
+// (GRADES_KEYS). A pick made once its game had started is marked `late`, and
+// the page says so wherever it's shown or counted: it was never a pick made in
+// advance.
 import { fetchJson, runWithConcurrency } from './http';
 import { getScoreboard } from './espnService';
 import { gradeLinePicks, linePickBets } from './picks';
@@ -16,8 +22,8 @@ import { getNflLinePicks } from './bettingService';
 import {
   dayFromKey,
   dayKey,
-  getDayGames,
   getEarlierGames,
+  getLastSeasonFinished,
   getLeagueOdds,
   getLeaguePredictor,
   getSeasonDays,
@@ -30,12 +36,24 @@ import { formBefore, loadTeamForm } from '../league/teamForm';
 import { gradeFightFromPicks, makeFightPicks } from '../../ufc/api/ufcGrading';
 import { etDay } from '../../ufc/api/ufcApi';
 import { gameFacts, pickRows } from './gameReasons';
-import { MODEL_VERSION, isOlderModel } from './modelVersion';
+import { MODEL_VERSION, isOlderModel, modelOf } from './modelVersion';
 
-// Bump a league's version when its pick rules or grading change: picks and
-// grades stored under an old version are ignored (and the hourly job makes
-// the new version's, grading the season so far on its first run).
+// Bump a league's version when its pick rules or grading change, and move the
+// old one to PREVIOUS_KEYS: the job's next run picks and grades the whole
+// season again with the current model (scripts/model-picks/entry.js). Only the
+// games this same model had picked before they started keep those picks. The
+// old version's rows stay in the database, unused.
+// (v11 / v10 / v5 / v4 / v2, Dec 24: the season regraded with model 1.5)
 export const GRADES_KEYS = {
+  nfl: 'gradedPicks:v11',
+  nba: 'nbaGradedPicks:v10',
+  mlb: 'mlbGradedPicks:v5',
+  nhl: 'nhlGradedPicks:v4',
+  ufc: 'ufcGradedPicks:v2',
+};
+// The version before: what the pages read until the job has stored the new
+// one's grades (its first run after the push), so nothing goes blank.
+export const PREVIOUS_KEYS = {
   nfl: 'gradedPicks:v10',
   nba: 'nbaGradedPicks:v9',
   mlb: 'mlbGradedPicks:v4',
@@ -67,10 +85,13 @@ const leagueLinePicks = async (lg, game) => {
 // null when there's nothing to pick from yet.
 // Stamped with the betting model's version (modelVersion.js); every pick
 // carries its reason rows (gameReasons.js: the history first, then the model's).
+// late: made once the game had started (the season regraded, or a game the job
+// never saw before its start), from what was known before it.
 export const makePicks = async (lg, game) => {
+  const late = game.status?.state === 'pre' ? {} : { late: true };
   if (lg === 'ufc') {
     const fight = await makeFightPicks(game); // a fight, with its eventId
-    return fight && !fight.noOdds ? { ...fight, model: fight.model || MODEL_VERSION } : fight;
+    return fight && !fight.noOdds ? { ...fight, ...late, model: fight.model || MODEL_VERSION } : fight;
   }
   const found = await (lg === 'nfl' ? getNflLinePicks(game) : leagueLinePicks(lg, game));
   if (!found) return found;
@@ -81,22 +102,28 @@ export const makePicks = async (lg, game) => {
   Object.entries(rest.picks || {}).forEach(([key, pick]) => {
     picks[key] = pick ? { ...pick, rows: pickRows(lg, game, facts, pick, rest.lines, predictor) } : pick;
   });
-  return { ...rest, picks, model: MODEL_VERSION };
+  return { ...rest, picks, ...late, model: MODEL_VERSION };
 };
 
 // A finished game graded from its picks: { winner, spread, total: 'W' | 'L' |
 // 'P' | null, bets, date } (UFC: winner, rounds, method). date: when it
 // started, so the season's stored grades know which season they're in.
+// model, late: which model made the picks, and whether after the game had
+// started (makePicks).
 // (a postponed or cancelled game, 0-0 to ESPN, isn't graded: until Dec 23 its
 // unders and +1.5s counted as wins)
 export const gradeFromPicks = async (lg, game, found) => {
   if (!found || (lg !== 'ufc' && !isPlayed(game))) return null;
-  if (lg === 'ufc') return gradeFightFromPicks(game, found);
-  return {
-    ...gradeLinePicks(found.picks, game, found.lines),
-    bets: linePickBets(found.picks, game, found.lines),
-    date: game.date || null,
-  };
+  const grade =
+    lg === 'ufc'
+      ? await gradeFightFromPicks(game, found)
+      : {
+          ...gradeLinePicks(found.picks, game, found.lines),
+          bets: linePickBets(found.picks, game, found.lines),
+          date: game.date || null,
+        };
+  if (!grade || grade.noOdds) return grade;
+  return { ...grade, model: modelOf(found), ...(found.late ? { late: true } : {}) };
 };
 
 // A finished game's picks made now and graded at once (the job's first run,
@@ -116,15 +143,38 @@ const played = (lg, grades) => {
   return { grades: kept, games: Object.keys(kept).length };
 };
 
-// The stored grades for the league's current rules: { grades, games } or null.
+const gradesUnder = async (lg, key) => {
+  const file = await fetchJson(api(`model-results/${lg}?key=${encodeURIComponent(key)}`), { ttlMs: FRESH_MS });
+  return file?.key === key && file.grades ? played(lg, file.grades) : null;
+};
+// The dev server alone: the season regraded on this PC (run.js --preview,
+// public/model-preview/, git-ignored), to look at before it goes live: every
+// grade in one file, the picks in one a day.
+const localFile = async (lg, name) => {
+  if (process.env.NODE_ENV !== 'development') return null;
+  const file = await fetchJson(`${process.env.PUBLIC_URL || ''}/model-preview/${name}.json`, { ttlMs: FRESH_MS }).catch(() => null);
+  return file?.key === GRADES_KEYS[lg] ? file : null;
+};
+const localRegrade = async (lg) => {
+  const file = await localFile(lg, lg);
+  return file?.grades ? played(lg, file.grades) : null;
+};
+const localPicks = async (lg, game) =>
+  (await localFile(lg, `${lg}/${String(game.date || '').slice(0, 10)}`))?.picks?.[game.id] || null;
+
+// The stored grades for the league's current rules: { grades, games } or null
+// (couldn't be read). pending: the job hasn't stored any under this version
+// yet, so these are the version before's (or the dev server's own).
 const stored = {};
 const loadStoredGrades = (lg) => {
   const hit = stored[lg];
   if (hit && Date.now() - hit.at < FRESH_MS) return hit.promise;
-  const key = GRADES_KEYS[lg];
-  const promise = fetchJson(api(`model-results/${lg}?key=${encodeURIComponent(key)}`), { ttlMs: FRESH_MS })
-    .then((file) => (file?.key === key && file.grades ? played(lg, file.grades) : null))
-    .catch(() => null);
+  const promise = (async () => {
+    const current = await gradesUnder(lg, GRADES_KEYS[lg]);
+    if (!current || current.games) return current;
+    const before = (await localRegrade(lg)) || (await gradesUnder(lg, PREVIOUS_KEYS[lg]).catch(() => null));
+    return before ? { ...before, pending: true } : current;
+  })().catch(() => null);
   stored[lg] = { at: Date.now(), promise };
   return promise;
 };
@@ -177,24 +227,35 @@ export const graderFor = (lg) => {
   return graders[lg];
 };
 
-// A game's stored picks: { picks, lines, updatedAt, frozen } or null. The
-// requests of games asked for together are sent as one.
+// A game's stored picks: { picks, lines, model, late?, updatedAt, frozen } or
+// null. The requests of games asked for together are sent as one.
 const queues = {};
 const STORED_PICKS_MS = 60 * 1000;
+const picksUnder = (lg, key, ids) =>
+  fetchJson(api(`model-picks/${lg}?key=${encodeURIComponent(key)}&ids=${ids.join(',')}`), { ttlMs: STORED_PICKS_MS })
+    .then((json) => json?.picks || {})
+    .catch(() => ({}));
+// (the version before's for the games without any, until the job has stored
+// this version's: loadStoredGrades' pending)
+const storedRows = async (lg, ids) => {
+  const rows = await picksUnder(lg, GRADES_KEYS[lg], ids);
+  const missing = ids.filter((id) => !rows[id]);
+  if (!missing.length || !(await loadStoredGrades(lg))?.pending) return rows;
+  return { ...(await picksUnder(lg, PREVIOUS_KEYS[lg], missing)), ...rows };
+};
 const flush = (lg) => {
   const queue = queues[lg];
   delete queues[lg];
   const ids = [...new Set(queue.map((q) => q.id))];
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50);
-    const url = api(`model-picks/${lg}?key=${encodeURIComponent(GRADES_KEYS[lg])}&ids=${chunk.join(',')}`);
-    fetchJson(url, { ttlMs: STORED_PICKS_MS })
-      .catch(() => null)
-      .then((json) =>
+    storedRows(lg, chunk)
+      .catch(() => ({}))
+      .then((rows) =>
         queue
           .filter((q) => chunk.includes(q.id))
           .forEach((q) => {
-            const row = json?.picks?.[q.id];
+            const row = rows[q.id];
             q.resolve(
               row?.picks
                 ? { ...row.picks, updatedAt: row.updatedAt || null, frozen: Boolean(row.frozenAt) }
@@ -218,12 +279,18 @@ export const getStoredPicks = (lg, gameId) =>
 // Kept for a minute, so a game's LINES opens at once on picks loaded in the
 // background (the pages' useBackgroundPrefetch asks for every game's together).
 const picksMemo = new Map(); // `${lg}:${id}:${state}` -> { at, promise }
-// (The dev server also previews the current model on an upcoming game whose
-// stored picks an older model made, until the job remakes them.)
+// (The dev server also previews the current model where an older one made the
+// stored picks: made here for an upcoming game until the job remakes them, and
+// from the season regraded on this PC until the job has regraded it.)
 const loadPicksForGame = async (lg, game) => {
   const found = await getStoredPicks(lg, game.id);
   if (process.env.NODE_ENV !== 'development') return found;
-  if (found && !(isOlderModel(found) && game.status?.state === 'pre')) return found;
+  const upcoming = game.status?.state === 'pre';
+  if (!upcoming && isOlderModel(found)) {
+    const file = await loadStoredGrades(lg);
+    if (file?.pending) return file.grades[game.id]?.noOdds ? null : (await localPicks(lg, game)) || found;
+  }
+  if (found && !(upcoming && isOlderModel(found))) return found;
   const local = await makePicks(lg, game).catch(() => null);
   return local && !local.noOdds ? { ...local, local: true } : found;
 };
@@ -264,23 +331,10 @@ const nflSeasonGames = async () => {
 // for every week or game day). The backtest collector uses this.
 export const espnSeasonGames = (lg) => (lg === 'nfl' ? nflSeasonGames() : getSeasonFinished(lg));
 
-// The most recent season's finished games by date (the last 330 days of
-// scoreboards): for the hourly job's first run in an offseason, when nothing is stored
-// yet (MLB from November until spring training).
-export const recentSeasonGames = async (lg) => {
-  const keys = [];
-  const d = new Date();
-  d.setDate(d.getDate() - 330);
-  for (; d <= new Date(); d.setDate(d.getDate() + 1)) keys.push(dayKey(d));
-  const days = await runWithConcurrency(
-    keys.map((k) => () => getDayGames(lg, k)),
-    4,
-  );
-  const seen = new Set();
-  return days
-    .flatMap((r) => (r.ok ? r.value : []))
-    .filter((g) => g.status?.state === 'post' && isPlayed(g) && g.seasonType !== 1 && !seen.has(g.id) && seen.add(g.id));
-};
+// The most recent season's finished games: for the hourly job's first run in
+// an offseason, when nothing is stored yet (MLB from November until spring
+// training).
+export const recentSeasonGames = getLastSeasonFinished;
 
 // When the league's current season starts (YYYYMMDD, a day early so no time
 // zone loses a game) and whether it has started: the NFL's from its
