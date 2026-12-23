@@ -10,13 +10,18 @@ import { gradeUfcPicks, loadUfcModel, ufcPicks } from './ufcModel';
 // A fight (with its eventId): { picks, lines } (lines: its odds), or
 // { noOdds: true } when ESPN has no odds for it (it keeps them for only about
 // three months). A failed request throws, so nothing is stored and the next
-// run tries again.
+// run tries again. A finished fight from before the end of the fighters' data
+// (data_through) is left out the same way: their records already hold its
+// result, so a pick made for it now would know who won.
 export const makeFightPicks = async (fight) => {
   if (!fight?.eventId) return null;
-  const odds = await getUfcOdds(fight.eventId, fight.id, { final: fight.status?.state !== 'pre' });
+  const started = fight.status?.state !== 'pre';
+  const fighters = await loadUfcModel();
+  if (started && fighters && String(fight.date || '') <= `${fighters.model.data_through}T23:59Z`) return { noOdds: true };
+  const odds = await getUfcOdds(fight.eventId, fight.id, { final: started });
   if (!odds || !Object.keys(odds.byId || {}).length) return { noOdds: true };
   const [model, red, blue] = await Promise.all([
-    loadUfcModel(),
+    fighters,
     fight.red ? getUfcFighter(fight.red.id).catch(() => null) : null,
     fight.blue ? getUfcFighter(fight.blue.id).catch(() => null) : null,
   ]);

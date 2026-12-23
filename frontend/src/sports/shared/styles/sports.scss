@@ -4314,18 +4314,13 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   color: #ffb27a;
 }
 
+/* under a record that holds picks made after the games were played */
 .nfl-data-container .season-precomputed {
   margin-top: 6px;
-  font-size: 9.5px;
-  color: rgba(255, 255, 255, 0.45);
-  text-align: left;
-}
-
-/* today's rules replayed on the season: says it's a replay, readable */
-.nfl-data-container .season-replay .season-precomputed {
   font-size: 10.5px;
   line-height: 1.4;
-  color: rgba(255, 255, 255, 0.75);
+  color: rgba(255, 255, 255, 0.7);
+  text-align: center;
 }
 
 /* a start time inside a day's container (8:30AM, 12:00PM ...) */

@@ -1,12 +1,14 @@
 import React from 'react';
 
 // Under a game's picks: where they came from. The site's server makes them
-// (scripts/model-picks, hourly) and locks them once the game starts; on the
-// dev server a game the server hasn't done yet shows picks made here.
+// (scripts/model-picks, hourly) and locks them once the game starts; a past
+// game picked again by today's model says so (late); on the dev server a game
+// the server hasn't done yet shows picks made here.
 const PicksStamp = ({ found }) => {
   if (!found) return null;
   let text;
   if (found.local) text = `Local preview of betting model ${found.model || ''}: the server hasn't made this game's picks with it yet.`;
+  else if (found.late) text = `Model ${found.model || ''} picked this one after the fact.`;
   else if (found.frozen) text = 'Locked when the game started.';
   else {
     const at = found.updatedAt

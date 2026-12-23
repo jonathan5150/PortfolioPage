@@ -6,8 +6,14 @@
 // src/sports/shared/api/modelGrading.js).
 //
 //   node scripts/model-picks/run.js [--leagues=nfl,nba,mlb,nhl,ufc] [--minutes=40] [--backfill] [--dry]
+//   node scripts/model-picks/run.js --preview [--leagues=...]
 //   node scripts/model-picks/run.js --props [--leagues=...] [--minutes=20] [--past=100] [--dry]
 //   node scripts/model-picks/run.js --parlays [--leagues=nfl,nba,nhl,mlb] [--minutes=25] [--dry]
+//
+// --preview regrades the season on this PC with the rules in this checkout and
+// touches no database: the grades go to public/model-preview/ (git-ignored),
+// which the dev server's pages show until the live database has that rules
+// version. For looking at new rules before they go live.
 //
 // --props records player prop lines instead (propLines.js; the live database
 // only): every game's DraftKings lines (a pregame snapshot, then the final
@@ -31,7 +37,8 @@ const flag = (name) => args.includes(`--${name}`);
 const log = (...m) => console.log('[model-picks]', ...m);
 
 const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token, D1_DATABASE_ID: database } = process.env;
-const dry = flag('dry') || !(account && token && database);
+const preview = flag('preview');
+const dry = preview || flag('dry') || !(account && token && database);
 const leagues = opt('leagues', 'nfl,nba,mlb,nhl,ufc').split(',');
 const minutes = Number(opt('minutes', '40'));
 
@@ -114,6 +121,25 @@ const d1 = {
   },
 };
 
+// --preview: every grade in <league>.json, the past games' picks in one file a
+// day (the date in ESPN's start time), in the shapes the API answers with
+const savePreview = (lg, { key, grades, past }) => {
+  const dir = path.join(process.env.MODEL_RESULTS_PUBLIC, 'model-preview');
+  fs.rmSync(path.join(dir, lg), { recursive: true, force: true });
+  fs.mkdirSync(path.join(dir, lg), { recursive: true });
+  const byId = Object.fromEntries(grades.map((g) => [g.id, g.grade]));
+  fs.writeFileSync(path.join(dir, `${lg}.json`), JSON.stringify({ key, league: lg, games: grades.length, grades: byId }));
+  const days = {};
+  past.forEach((p) => {
+    const day = String(p.date || '').slice(0, 10);
+    days[day] = days[day] || {};
+    days[day][p.id] = { ...p.found, updatedAt: p.at, frozen: true };
+  });
+  Object.entries(days).forEach(([day, picks]) =>
+    fs.writeFileSync(path.join(dir, lg, `${day}.json`), JSON.stringify({ key, picks })),
+  );
+};
+
 const main = async () => {
   if (typeof fetch !== 'function') throw new Error(`Node ${process.version} has no fetch`);
   // on GitHub a missing secret must fail the run, not quietly do a dry run
@@ -159,7 +185,8 @@ const main = async () => {
   for (const lg of leagues) {
     try {
       // eslint-disable-next-line no-await-in-loop
-      await app.runLeague(lg, { db: dry ? null : d1, dry, backfill: flag('backfill'), deadline, log });
+      const result = await app.runLeague(lg, { db: dry ? null : d1, dry, backfill: flag('backfill'), deadline, log });
+      if (preview) savePreview(lg, result);
     } catch (error) {
       failed += 1;
       log(`${lg}: failed (${error.message})`);
