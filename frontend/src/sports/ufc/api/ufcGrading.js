@@ -26,8 +26,9 @@ export const makeFightPicks = async (fight) => {
 
 // A finished fight graded from its picks: { winner, rounds, method: 'W' | 'L'
 // | 'P' | null, bets, date, card }. bets holds the winner pick as a flat bet at
-// its price (`bet`: one of the model's value bets, or a lean); the rounds and
-// method picks have no price, so they count in the record only. A fight with
+// its price (`bet`: one of the model's value bets, or a lean) and the rounds
+// pick at its own (since Dec 23); the method pick has no price, so it counts
+// in the record only. A fight with
 // no odds gets { noOdds: true, date }: stored so it isn't asked about again,
 // and left out of every record.
 export const gradeFightFromPicks = async (fight, found) => {
@@ -38,11 +39,27 @@ export const gradeFightFromPicks = async (fight, found) => {
   if (!g) return null;
   const w = found.picks.winner;
   const name = (w.fighter?.lastName || w.fighter?.name || 'PICK').toUpperCase();
+  const r = found.picks.rounds;
+  const roundsPrice = r?.side === 'over' ? r?.overOdds : r?.underOdds;
   return {
     ...g,
-    bets: w.price
-      ? [{ key: 'winner', label: `${name} ML`, price: w.price, result: g.winner, bet: Boolean(w.bet), ...(w.underdog ? { upset: true } : {}) }]
-      : [],
+    bets: [
+      w.price && {
+        key: 'winner',
+        label: `${name} ML`,
+        price: w.price,
+        result: g.winner,
+        bet: Boolean(w.bet),
+        ...(w.underdog ? { upset: true } : {}),
+      },
+      r?.posted && roundsPrice && g.rounds && {
+        key: 'rounds',
+        label: `${r.side === 'over' ? 'OVER' : 'UNDER'} ${r.line} RDS`,
+        price: roundsPrice,
+        result: g.rounds,
+        bet: false,
+      },
+    ].filter(Boolean),
     date: fight.date || null,
     card: fight.card || null,
   };

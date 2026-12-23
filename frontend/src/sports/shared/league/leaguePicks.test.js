@@ -159,6 +159,57 @@ describe('league picks (NBA / MLB / NHL)', () => {
     expect(tickets.find((t) => t.key === 'total').result).toBe('W');
   });
 
+  describe('model 1.5: how the teams have been playing', () => {
+    const f = (home, away, scoring = 0) => ({ home: { lastMargin: null, lastOpponent: null, shotEdge: 0, ...home }, away: { lastMargin: null, lastOpponent: null, shotEdge: 0, ...away }, scoring });
+    const teams = { ...game(), home: { ...game().home, teamId: 'H' }, away: { ...game().away, teamId: 'A' } };
+
+    it('NBA: an underdog off a 15+ point win; the points against a big favourite', () => {
+      const pick = (form, o = opening, rest = null) => buildLeaguePicks({ lg: 'nba', game: teams, odds: o, predictor: null, rest, scoring: seasoned, form });
+      const hot = pick(f({}, { lastMargin: 15 }));
+      expect(hot.winner).toMatchObject({ side: 'away', bet: true, upset: true, odds: 'ML +205' });
+      expect(hot.spread).toMatchObject({ side: 'away', bet: false });
+      expect(pick(f({}, { lastMargin: 14 })).winner).toMatchObject({ side: 'home', bet: false });
+      // rest comes first
+      expect(pick(f({}, { lastMargin: 30 }), opening, { home: 4, away: 1 }).winner).toMatchObject({ side: 'home', bet: true });
+      // a -250 favourite wins too rarely by less than the spread; a -600 one often does
+      expect(pick(f({}, {})).spread.side).toBe('home');
+      const big = { ...opening, home: { ...opening.home, openMoneyLine: -600, openSpreadLine: -12.5 }, away: { ...opening.away, openMoneyLine: 430, openSpreadLine: 12.5 } };
+      const points = pick(f({}, {}), big);
+      expect(points.winner.side).toBe('home');
+      expect(points.spread).toMatchObject({ side: 'away', bet: false, headline: 'BUCKS +12.5' });
+    });
+
+    const nhl = (h, a, over = -110, under = -110) => ({ homeSpread: h <= a ? -1.5 : 1.5, home: { moneyLine: h, spreadLine: h <= a ? -1.5 : 1.5, spreadOdds: 150 }, away: { moneyLine: a, spreadLine: h <= a ? 1.5 : -1.5, spreadOdds: -180 }, total: { line: 6.5, overOdds: over, underOdds: under } });
+    it('NHL: the puck line by shots, a clear favourite or the road team, and the total by price', () => {
+      const pick = (form, o) => buildLeaguePicks({ lg: 'nhl', game: teams, odds: o, predictor: null, form });
+      const big = nhl(-220, 180);
+      expect(pick(f({ shotEdge: 3 }, { shotEdge: -1 }), big).spread).toMatchObject({ side: 'home', bet: false });
+      expect(pick(f({ shotEdge: 2 }, { shotEdge: 0 }), big).spread).toMatchObject({ side: 'away' });
+      expect(pick(f({}, {}), big).winner.side).toBe('home');
+      // a close game: the road team, and with a short home favourite the road +1.5 is still the bet
+      const close = pick(f({}, {}), nhl(-125, 105));
+      expect(close.winner.side).toBe('away');
+      expect(close.spread).toMatchObject({ side: 'away', bet: true });
+      expect(pick(f({}, {}), nhl(-220, 180, -120, 100)).total.side).toBe('over');
+      expect(pick(f({}, {}), nhl(-220, 180, 105, -125)).total.side).toBe('under');
+      expect(pick(f({}, {}), nhl(-220, 180, 125, -150)).total.side).toBe('over');
+    });
+
+    it('MLB: scoring, the last game and the series', () => {
+      const o = { homeSpread: -1.5, home: { moneyLine: -130, spreadLine: -1.5, spreadOdds: 160 }, away: { moneyLine: 110, spreadLine: 1.5, spreadOdds: -190 }, total: { line: 8, overOdds: -110, underOdds: -110 } };
+      const pick = (form) => buildLeaguePicks({ lg: 'mlb', game: teams, odds: o, predictor: null, form });
+      const sides = (p) => [p.winner.side, p.spread.side, p.total.side];
+      expect(sides(pick(f({ lastMargin: 2 }, {}, 8)))).toEqual(['away', 'away', 'over']); // a new series: the dog, +1.5, over
+      expect(sides(pick(f({ lastMargin: -3 }, {}, 8)))).toEqual(['home', 'home', 'over']); // the favourite off a loss
+      expect(sides(pick(f({ lastMargin: -3, lastOpponent: 'A' }, {}, 9)))[0]).toBe('away'); // high scoring, just lost to them
+      expect(pick(f({ lastMargin: -3, lastOpponent: 'A' }, {}, 9)).total.side).toBe('under');
+      expect(pick(f({ lastMargin: 3, lastOpponent: 'A' }, {}, 7)).total.side).toBe('over');
+      expect(pick(f({ lastMargin: 3, lastOpponent: 'A' }, {}, 9)).total.side).toBe('under');
+      // no form yet: the old leans
+      expect(sides(pick(null))).toEqual(['home', 'away', 'under'].map((x, k) => (k === 1 ? sides(pick(null))[1] : x)));
+    });
+  });
+
   it('NBA: the moneyline is priced at the opener', () => {
     const opened = { ...odds, home: { ...odds.home, openMoneyLine: -220, openSpreadLine: -5.5 }, away: { ...odds.away, openMoneyLine: 180, openSpreadLine: 5.5 } };
     const picks = buildLeaguePicks({ lg: 'nba', game: game(), odds: opened, predictor: null });

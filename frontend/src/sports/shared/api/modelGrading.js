@@ -22,9 +22,11 @@ import {
   getLeaguePredictor,
   getSeasonDays,
   getSeasonFinished,
+  isPlayed,
 } from '../league/leagueApi';
 import { buildLeaguePicks, restDays } from '../league/leaguePicks';
 import { loadNbaScoring, scoringFor } from '../league/nbaScoring';
+import { formBefore, loadTeamForm } from '../league/teamForm';
 import { gradeFightFromPicks, makeFightPicks } from '../../ufc/api/ufcGrading';
 import { etDay } from '../../ufc/api/ufcApi';
 import { gameFacts, pickRows } from './gameReasons';
@@ -46,16 +48,17 @@ export const GRADES_KEYS = {
 // { picks, lines } for an NBA / MLB / NHL game, from what's known now
 const leagueLinePicks = async (lg, game) => {
   const started = game.status?.state !== 'pre';
-  const [odds, predictor, earlier, scoringData] = await Promise.all([
+  const [odds, predictor, earlier, scoringData, formData] = await Promise.all([
     getLeagueOdds(lg, game.id, { final: started }).catch(() => null),
     getLeaguePredictor(lg, game.id).catch(() => null),
     lg === 'nba' ? getEarlierGames(lg, game).catch(() => []) : [],
     lg === 'nba' ? loadNbaScoring().catch(() => null) : null,
+    loadTeamForm(lg).catch(() => null),
   ]);
   if (!odds) return null;
   const rest = lg === 'nba' ? restDays(game, earlier) : null;
   const scoring = lg === 'nba' ? scoringFor(scoringData, game) : null;
-  const picks = buildLeaguePicks({ lg, game, odds, predictor, rest, scoring });
+  const picks = buildLeaguePicks({ lg, game, odds, predictor, rest, scoring, form: formBefore(lg, formData, game) });
   return picks ? { picks, lines: odds, predictor } : null;
 };
 
@@ -84,8 +87,10 @@ export const makePicks = async (lg, game) => {
 // A finished game graded from its picks: { winner, spread, total: 'W' | 'L' |
 // 'P' | null, bets, date } (UFC: winner, rounds, method). date: when it
 // started, so the season's stored grades know which season they're in.
+// (a postponed or cancelled game, 0-0 to ESPN, isn't graded: until Dec 23 its
+// unders and +1.5s counted as wins)
 export const gradeFromPicks = async (lg, game, found) => {
-  if (!found) return null;
+  if (!found || (lg !== 'ufc' && !isPlayed(game))) return null;
   if (lg === 'ufc') return gradeFightFromPicks(game, found);
   return {
     ...gradeLinePicks(found.picks, game, found.lines),
@@ -103,6 +108,14 @@ export const gradeGame = async (lg, game) => gradeFromPicks(lg, game, await make
 const api = (path) => `${process.env.PUBLIC_URL || ''}/api/${path}`;
 const FRESH_MS = 5 * 60 * 1000; // re-read the stored grades after this long
 
+// Stored grades without the postponed games graded before Dec 23 as 0-0
+// finals: a moneyline push, which can't happen in these three sports.
+const NO_TIES = ['nba', 'mlb', 'nhl'];
+const played = (lg, grades) => {
+  const kept = NO_TIES.includes(lg) ? Object.fromEntries(Object.entries(grades).filter(([, g]) => g.winner !== 'P')) : grades;
+  return { grades: kept, games: Object.keys(kept).length };
+};
+
 // The stored grades for the league's current rules: { grades, games } or null.
 const stored = {};
 const loadStoredGrades = (lg) => {
@@ -110,7 +123,7 @@ const loadStoredGrades = (lg) => {
   if (hit && Date.now() - hit.at < FRESH_MS) return hit.promise;
   const key = GRADES_KEYS[lg];
   const promise = fetchJson(api(`model-results/${lg}?key=${encodeURIComponent(key)}`), { ttlMs: FRESH_MS })
-    .then((file) => (file?.key === key && file.grades ? { grades: file.grades, games: Object.keys(file.grades).length } : null))
+    .then((file) => (file?.key === key && file.grades ? played(lg, file.grades) : null))
     .catch(() => null);
   stored[lg] = { at: Date.now(), promise };
   return promise;
@@ -266,7 +279,7 @@ export const recentSeasonGames = async (lg) => {
   const seen = new Set();
   return days
     .flatMap((r) => (r.ok ? r.value : []))
-    .filter((g) => g.status?.state === 'post' && g.seasonType !== 1 && !seen.has(g.id) && seen.add(g.id));
+    .filter((g) => g.status?.state === 'post' && isPlayed(g) && g.seasonType !== 1 && !seen.has(g.id) && seen.add(g.id));
 };
 
 // When the league's current season starts (YYYYMMDD, a day early so no time

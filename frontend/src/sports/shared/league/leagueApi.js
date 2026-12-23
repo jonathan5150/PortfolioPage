@@ -128,12 +128,20 @@ const parseShots = (competitor) => {
   return shots.tpa && shots.fta && shots.tpm !== null && shots.ftm !== null ? shots : null;
 };
 
+// an NHL team's saves in a finished game (the shots on goal behind the puck
+// line pick: teamForm.js), or null
+const parseSaves = (competitor) => num((competitor?.statistics || []).find((s) => s.name === 'saves')?.displayValue);
+
 export const parseLeagueScoreboard = (json, lg) => {
   const events = (json?.events || []).map((event) => {
     const game = parseEvent(event);
     const comp = event?.competitions?.[0] || {};
     const raw = (side) => (comp.competitors || []).find((c) => c.homeAway === side);
-    const shots = (side) => (lg === 'nba' && game.status.state === 'post' ? { shots: parseShots(raw(side)) } : {});
+    const shots = (side) => {
+      if (game.status.state !== 'post') return {};
+      if (lg === 'nba') return { shots: parseShots(raw(side)) };
+      return lg === 'nhl' ? { saves: parseSaves(raw(side)) } : {};
+    };
     return {
       ...game,
       league: lg,
@@ -171,6 +179,7 @@ const compactSide = (c) =>
     teamId: c.teamId,
     score: c.score,
     ...(c.shots ? { shots: c.shots } : {}),
+    ...(Number.isFinite(c.saves) ? { saves: c.saves } : {}),
     winner: c.winner,
     team: c.team && {
       id: c.team.id,
@@ -180,18 +189,21 @@ const compactSide = (c) =>
       league: c.team.league,
     },
   };
+export const isPlayed = (g) => !g.off && !(g.status?.state === 'post' && g.status.completed === false);
 const compactGame = (g) => ({
   id: g.id,
   date: g.date,
   status: { state: g.status.state },
+  // postponed or cancelled: ESPN calls it over, 0-0 (never graded: isPlayed)
+  ...(isPlayed(g) ? {} : { off: true }),
   seasonType: g.seasonType ?? null,
   homeId: g.home?.teamId,
   awayId: g.away?.teamId,
   away: compactSide(g.away),
   home: compactSide(g.home),
 });
-// (the NBA's v3 has each team's shots)
-const dayStore = (lg) => `${lg}Days:${lg === 'nba' ? 'v3' : 'v2'}`;
+// (v3: the NBA's shots; v4: the NHL's saves, and which games weren't played)
+const dayStore = (lg) => `${lg}Days:v4`;
 export const getDayGames = async (lg, key) => {
   const saved = readPreference(dayStore(lg), {});
   if (saved[key]) return saved[key];
@@ -232,7 +244,7 @@ export const getSeasonFinished = async (lg, { fromDay = null } = {}) => {
   const seen = new Set();
   return days
     .flatMap((r) => (r.ok ? r.value : []))
-    .filter((g) => g.status.state === 'post' && g.seasonType !== 1 && !seen.has(g.id) && seen.add(g.id));
+    .filter((g) => g.status.state === 'post' && isPlayed(g) && g.seasonType !== 1 && !seen.has(g.id) && seen.add(g.id));
 };
 
 // ESPN's game days of the current season (YYYYMMDD, sorted), including ones

@@ -921,7 +921,11 @@ export const touchdownChance = ({ games, position, season, oppId, oppAbbr, ranki
 //     and the other +3 (about 1 in 7). In hockey and baseball, where the line is
 //     always 1.5, it's whether one-goal / one-run wins are common at these
 //     prices (hockey's usually are).
-// Otherwise the two picks go on one team: the weaker pick follows the
+// Otherwise the two picks go on one team. In the NFL the winner pick follows the
+// spread pick, unless it's a value bet (model 1.5, Dec 23: moving the spread
+// lost 6.1u this season and 17.2u over 2019-25; this way the spread went from
+// -0.6u to +7.4u and from +24.7u to +47.4u, the winner from +9.2u to +12.2u and
+// -7.6u to -13.3u). In the NHL and MLB the weaker pick follows the
 // stronger one. A backtested rule is strongest, then a model lean with a
 // reason of its own (`firm`: the NFL team model's value side, a primetime
 // underdog, the NHL's money move), then a plain lean; with the two even, the
@@ -983,7 +987,7 @@ export const buildLinePicks = ({ game, odds, predictor, awayTrends, homeTrends, 
   let spread = pickSpread(ctx);
   let winner = matchWinner(ctx, pickWinner(ctx), spread);
   if (winner && spread && !splitMakesSense(winner, spread, odds)) {
-    if (splitMover(winner, spread) === 'spread') spread = spreadOn(ctx, winner.side) || spread;
+    if (winner.bet) spread = spreadOn(ctx, winner.side) || spread;
     else {
       winner = winnerOn(
         ctx,

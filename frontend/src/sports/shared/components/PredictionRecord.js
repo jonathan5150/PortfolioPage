@@ -7,6 +7,7 @@ import { graderFor, seasonLoaderFor } from '../api/modelGrading';
 import { runWithConcurrency } from '../api/http';
 import { betReturn } from '../api/picks';
 import { fmtOdds } from '../api/betting';
+import SeasonReplay from './SeasonReplay';
 
 // How the pick engine did: moneyline, spread and over/under records for every
 // finished game shown (a week for the NFL, a day for the NBA / MLB), plus the
@@ -176,7 +177,7 @@ const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, 
   return (
     <div className="season-totals">
       <div className="prediction-record-title">
-        {lastSeason ? 'LAST SEASON' : 'SEASON TO DATE'} · {grades.length} GAMES
+        {lastSeason ? 'LAST SEASON' : 'AS PICKED'} · {grades.length} GAMES
       </div>
       {/* the TOTAL / MONEYLINE / SPREAD / O/U buttons pick which lines show */}
       {(filter === 'all'
@@ -196,6 +197,7 @@ const SeasonTotals = ({ stake, minOdds, filter, loadSeason, gradeGame, markets, 
       ))}
       <SkippedNote minOdds={minOdds} skipped={skipped} />
       <div className="season-precomputed">Graded on the site's server once each game is final, updated hourly.</div>
+      <SeasonReplay lg={lg} markets={markets} stake={stake} filter={filter} minOdds={minOdds} />
     </div>
   );
 };

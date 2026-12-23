@@ -1,4 +1,4 @@
-import { GRADES_KEYS, getStoredPicks, graderFor, storedGradesInfo } from './modelGrading';
+import { GRADES_KEYS, getStoredPicks, gradeFromPicks, graderFor, storedGradesInfo } from './modelGrading';
 
 // what the site's database hands out (filled by the hourly job, scripts/model-picks)
 const grades = { key: GRADES_KEYS.nba, league: 'nba', games: 1, grades: { 11: { winner: 'W', spread: 'L', total: 'W', bets: [] } } };
@@ -45,5 +45,13 @@ describe('model grading (read from the server)', () => {
     expect(b).toMatchObject({ frozen: true });
     expect(c).toBeNull();
     expect(asked.filter((u) => u.includes('/api/model-picks/'))).toHaveLength(1);
+  });
+
+  test("a postponed game (ESPN's 0-0 final) is never graded", async () => {
+    const found = { picks: { total: { key: 'total', side: 'under' } }, lines: { total: { line: 8.5, overOdds: -110, underOdds: -110 } } };
+    const game = { id: '9', status: { state: 'post' }, away: { score: 0 }, home: { score: 0 } };
+    expect(await gradeFromPicks('mlb', { ...game, off: true }, found)).toBeNull();
+    expect(await gradeFromPicks('nfl', { ...game, status: { state: 'post', completed: false } }, found)).toBeNull();
+    expect(await gradeFromPicks('mlb', { ...game, home: { score: 3 } }, found)).toMatchObject({ total: 'W' });
   });
 });

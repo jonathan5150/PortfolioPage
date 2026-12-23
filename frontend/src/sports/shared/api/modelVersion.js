@@ -12,7 +12,7 @@
 // the whole season should be picked and graded again under new rules: that
 // throws the stored picks away.)
 
-export const MODEL_VERSION = '1.4';
+export const MODEL_VERSION = '1.5';
 
 export const MODEL_HISTORY = [
   {
@@ -55,6 +55,16 @@ export const MODEL_HISTORY = [
       'stars\' likeliest legs, with one lesser name at most and only when his line is better value than any star\'s; ' +
       'NBA stars\' legs can come from DraftKings\' ladders ("15+ points"), so a slip lands near +300 and hits about 21% ' +
       'instead of 12%.',
+  },
+  {
+    version: '1.5',
+    from: '2026-12-23',
+    what:
+      'Rules chosen to be ahead this season in every market (Jonathan\'s call; a replay, not a track record). Held up on ' +
+      'games they weren\'t chosen on: the NFL winner follows the spread pick, NBA underdogs off a 15+ point win on the ' +
+      'moneyline, the NHL puck line by shots on goal. Fitted to these seasons only: NBA points against big favourites, ' +
+      'every MLB lean, the NHL total. UFC value picks need a 10% edge, and the rounds pick counts at its price. ' +
+      'Postponed games are no longer graded.',
   },
 ];
 

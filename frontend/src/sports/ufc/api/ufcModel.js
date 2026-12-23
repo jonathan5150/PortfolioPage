@@ -4,8 +4,10 @@
 // CC BY 4.0) and tested on the last year of it, which it never saw:
 //   winner - the betting market's chance plus each fighter's UFC history
 //            (age, reach, KO power vs chin, striking, wrestling, layoff, ...).
-//            A BET when that chance beats the price by 4%+ in expected value
+//            A BET when that chance beats the price by 10%+ in expected value
 //            (often an underdog); otherwise a lean on the likelier fighter.
+//            (4%+ until model 1.5: on the 101 fights since the fighters'
+//            table was made, 4% is -0.4u, 10% to 15% +5.8u.)
 //   rounds - chance the fight goes past the rounds line (60% right on the
 //            held-out year vs 53% for always taking the commoner side).
 //   method - KO/TKO, submission or decision (49% right vs 42% for always
@@ -126,6 +128,9 @@ const sideFeatures = (s, o, marketChance) => ({
 
 const real = (n) => n !== null && n !== undefined && Math.abs(n) >= 100;
 
+// the expected value a winner pick needs to be taken on value
+export const VALUE_EDGE = 0.1;
+
 // ---------- the three picks for one fight ----------
 // fight: parsed ESPN fight; odds: getUfcOdds(); tape: { red, blue } ESPN fighters (optional)
 export const ufcPicks = ({ model, fighters }, fight, odds, tape = {}) => {
@@ -149,7 +154,7 @@ export const ufcPicks = ({ model, fighters }, fight, odds, tape = {}) => {
     { corner: 'blue', fighter: fight.blue, p: 1 - pRed, market: 1 - marketRed, price: bluePrice, profile: blue, opp: red },
   ].map((s) => ({ ...s, ev: s.p * decimalPrice(s.price) - 1 }));
   const value = sides
-    .filter((s) => s.ev >= W.min_edge && decimalPrice(s.price) <= W.max_price)
+    .filter((s) => s.ev >= VALUE_EDGE && decimalPrice(s.price) <= W.max_price)
     .sort((a, b) => b.ev - a.ev)[0];
   const likelier = sides[0].p >= sides[1].p ? sides[0] : sides[1];
   const winPick = value || likelier;

@@ -16,6 +16,7 @@ import { runWithConcurrency } from '../shared/api/http';
 import { betReturn } from '../shared/api/picks';
 import { etDay } from './api/ufcApi';
 import { MODEL_NOTES } from '../shared/components/modelNotes';
+import SeasonReplay from '../shared/components/SeasonReplay';
 
 // The UFC MODEL dropdown's results, laid out like the other sports':
 // THIS CARD'S RESULTS (the record, the card's profit and each bet), MONTH TO
@@ -23,8 +24,9 @@ import { MODEL_NOTES } from '../shared/components/modelNotes';
 // graded on the site's server (modelGrading.js, GRADES_KEYS.ufc); this only
 // reads the stored grades.
 //
-// Markets: the winner pick is a flat bet at its price; the rounds over/under
-// and method picks have no price, so they count in the record only.
+// Markets: the winner pick is a flat bet at its price, and so is the rounds
+// over/under where its price was kept (fights graded since Dec 23); the method
+// pick has no price, so it counts in the record only.
 export const UFC_MARKETS = [
   { key: 'winner', label: 'Winner' },
   { key: 'rounds', label: 'Rounds O/U' },
@@ -56,6 +58,8 @@ const records = (grades, { stake, filter, minOdds }) => {
       }
       const r = g[key];
       if (r === 'W' || r === 'L') rec[r] += 1;
+      const priced = inScope(g.bets).find((b) => b.key === key);
+      if (priced) rec.profit = (rec.profit || 0) + betReturn(stake, priced.price, priced.result) - stake;
     });
     return rec;
   });
@@ -162,7 +166,7 @@ const UfcModelResults = ({ event, stake, filter = 'all', minOdds = null }) => {
 
   const cardGrades = card.data || [];
   const byId = Object.fromEntries(cardGrades.map((g) => [g.id, g]));
-  const days = betDays(finished, byId, filter === 'all' || filter === 'winner' ? 'all' : '-', stake, minOdds);
+  const days = betDays(finished, byId, filter, stake, minOdds);
 
   return (
     <>
@@ -208,7 +212,10 @@ const UfcModelResults = ({ event, stake, filter = 'all', minOdds = null }) => {
         {year.error && !year.data ? (
           <div className="prediction-record-loading">Couldn't load this year's fights.</div>
         ) : (
-          <PeriodTotals title="YEAR TO DATE" fights={year.data} settings={settings} from={yearFrom} />
+          <>
+            <PeriodTotals title="AS PICKED" fights={year.data} settings={settings} from={yearFrom} />
+            <SeasonReplay lg="ufc" markets={UFC_MARKETS} stake={stake} filter={filter} minOdds={minOdds} />
+          </>
         )}
       </ModelSection>
       <ModelSection title="ABOUT THE MODEL">

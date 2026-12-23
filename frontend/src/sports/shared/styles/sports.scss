@@ -4321,6 +4321,13 @@ html[data-quality='low'] .nfl-data-container .kickoff-bar .kickoff-swap-b {
   text-align: left;
 }
 
+/* today's rules replayed on the season: says it's a replay, readable */
+.nfl-data-container .season-replay .season-precomputed {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.75);
+}
+
 /* a start time inside a day's container (8:30AM, 12:00PM ...) */
 .nfl-data-container .game-group-subtime {
   padding: 5px 12px 1px;
